@@ -69,10 +69,6 @@ Dialog {
         id: hwr
         category: "hwr"
         property bool search: false
-        property string backend: "builtin"
-        property string url: ""
-        property string model: ""
-        property string key: ""
         /// Percent of the processor's cores the built-in recognizer may use.
         property int processor: 50
         /// The handwriting languages, as codes: "de,en"; "" follows the system.
@@ -235,42 +231,6 @@ Dialog {
                     color: "white"
                     Behavior on x { NumberAnimation { duration: 120 } }
                 }
-            }
-        }
-    }
-
-    component Field: GridLayout {
-        id: fieldRow
-        property string label
-        property string hint
-        property alias text: input.text
-        property alias placeholder: input.placeholderText
-        property bool secret: false
-        signal edited(string text)
-        Layout.fillWidth: true
-        columns: dialog.narrow ? 1 : 2
-        rowSpacing: 6
-        columnSpacing: 12
-        Described {
-            label: fieldRow.label
-            hint: fieldRow.hint
-        }
-        TextField {
-            id: input
-            objectName: fieldRow.objectName + "Input"
-            Layout.preferredWidth: 240
-            Layout.fillWidth: dialog.narrow
-            echoMode: fieldRow.secret ? TextInput.Password : TextInput.Normal
-            color: Theme.text
-            placeholderTextColor: Theme.textDisabled
-            font.pixelSize: 13
-            selectByMouse: true
-            onTextEdited: fieldRow.edited(text)
-            background: Rectangle {
-                radius: 6
-                color: Theme.dark ? "#24222c" : "#f6f5f9"
-                border.width: 1
-                border.color: input.activeFocus ? Theme.accent : Theme.separator
             }
         }
     }
@@ -727,16 +687,7 @@ Dialog {
                     hint: qsTr("Select handwriting with the lasso and choose Text or Formula, or use Draw › Page to text.")
                 }
                 Choice {
-                    objectName: "hwrBackend"
-                    label: qsTr("Recognizer")
-                    readonly property var kinds: ["builtin", "server"]
-                    options: [qsTr("Built-in"), qsTr("Vision model server")]
-                    value: Math.max(0, kinds.indexOf(hwr.backend))
-                    onPicked: (index) => hwr.backend = kinds[index]
-                }
-                Choice {
                     objectName: "hwrProcessor"
-                    visible: hwr.backend !== "server"
                     label: qsTr("Processor use")
                     hint: qsTr("How much of the processor reading handwriting may take. Less keeps the device cool and quiet; more reads faster.")
                     readonly property var shares: [25, 50, 80, 100]
@@ -852,9 +803,8 @@ Dialog {
                         required property var modelData
                         readonly property bool loading: Models.busy === modelData.id
                         // The readers for the chosen languages, formulas, and whatever is already here.
-                        visible: hwr.backend !== "server"
-                                 && (modelData.id === "math" || modelData.installed
-                                     || Models.textModels(langs.chosen.join(",")).includes(modelData.id))
+                        visible: modelData.id === "math" || modelData.installed
+                                 || Models.textModels(langs.chosen.join(",")).includes(modelData.id)
                         Layout.fillWidth: true
                         spacing: 12
                         Described {
@@ -875,7 +825,7 @@ Dialog {
                 }
                 TransferProgress {
                     objectName: "modelProgress"
-                    visible: hwr.backend !== "server" && Models.busy !== ""
+                    visible: Models.busy !== ""
                     Layout.fillWidth: true
                     label: {
                         const model = Models.entries.find(e => e.id === Models.busy)
@@ -885,48 +835,12 @@ Dialog {
                     onCancelled: Models.cancel()
                 }
                 Label {
-                    visible: hwr.backend !== "server" && Models.error.length > 0
+                    visible: Models.error.length > 0
                     Layout.fillWidth: true
                     text: Models.error
                     color: Theme.danger
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
-                }
-                Field {
-                    objectName: "hwrUrl"
-                    visible: hwr.backend === "server"
-                    label: qsTr("Server")
-                    hint: qsTr("An OpenAI-compatible API: Ollama, LM Studio, llama.cpp or a cloud service.")
-                    placeholder: "http://localhost:11434/v1"
-                    text: hwr.url
-                    onEdited: (text) => hwr.url = text
-                }
-                Field {
-                    objectName: "hwrModel"
-                    visible: hwr.backend === "server"
-                    label: qsTr("Model")
-                    hint: qsTr("A model that reads images, e.g. qwen2.5vl.")
-                    placeholder: "qwen2.5vl"
-                    text: hwr.model
-                    onEdited: (text) => hwr.model = text
-                }
-                Field {
-                    objectName: "hwrKey"
-                    visible: hwr.backend === "server"
-                    label: qsTr("API key")
-                    hint: qsTr("Only for services that ask for one.")
-                    secret: true
-                    text: hwr.key
-                    onEdited: (text) => hwr.key = text
-                }
-                Described {
-                    visible: hwr.backend === "server"
-                    readonly property bool local: hwr.url.length === 0 || AppController.isLocalUrl(hwr.url)
-                    label: local ? qsTr("Your handwriting stays on your computer or network.")
-                                 : qsTr("Your handwriting is sent to this server.")
-                    hint: local ? ""
-                          : !hwr.url.startsWith("https://") ? qsTr("Servers outside your network need an https:// address.")
-                          : qsTr("Line images leave your computer. Use a cloud service only if you are fine with that.")
                 }
 
                 Heading { text: qsTr("Search") }

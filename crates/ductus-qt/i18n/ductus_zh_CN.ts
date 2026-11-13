@@ -2323,14 +2323,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>用套索选中手写内容，然后选择“文字”或“公式”，或使用 绘图 › 页面转文字。</translation>
     </message>
     <message>
-        <source>Built-in</source>
-        <translation>内置</translation>
-    </message>
-    <message>
-        <source>Vision model server</source>
-        <translation>视觉模型服务器</translation>
-    </message>
-    <message>
         <source>Processor use</source>
         <translation>处理器占用</translation>
     </message>
@@ -2369,46 +2361,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Downloading “%1”…</source>
         <translation>正在下载“%1”…</translation>
-    </message>
-    <message>
-        <source>Server</source>
-        <translation>服务器</translation>
-    </message>
-    <message>
-        <source>An OpenAI-compatible API: Ollama, LM Studio, llama.cpp or a cloud service.</source>
-        <translation>兼容 OpenAI 的 API：Ollama、LM Studio、llama.cpp 或云服务。</translation>
-    </message>
-    <message>
-        <source>Model</source>
-        <translation>模型</translation>
-    </message>
-    <message>
-        <source>A model that reads images, e.g. qwen2.5vl.</source>
-        <translation>能读取图片的模型，例如 qwen2.5vl。</translation>
-    </message>
-    <message>
-        <source>API key</source>
-        <translation>API 密钥</translation>
-    </message>
-    <message>
-        <source>Only for services that ask for one.</source>
-        <translation>仅用于需要密钥的服务。</translation>
-    </message>
-    <message>
-        <source>Your handwriting stays on your computer or network.</source>
-        <translation>你的手写内容保留在你的电脑或网络中。</translation>
-    </message>
-    <message>
-        <source>Your handwriting is sent to this server.</source>
-        <translation>你的手写内容会发送到此服务器。</translation>
-    </message>
-    <message>
-        <source>Servers outside your network need an https:// address.</source>
-        <translation>网络外的服务器需要 https:// 地址。</translation>
-    </message>
-    <message>
-        <source>Line images leave your computer. Use a cloud service only if you are fine with that.</source>
-        <translation>行图像会离开你的电脑。只有在你接受的情况下才使用云服务。</translation>
     </message>
     <message>
         <source>Search</source>

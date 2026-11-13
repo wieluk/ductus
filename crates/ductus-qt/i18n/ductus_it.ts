@@ -2328,14 +2328,6 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <translation>Seleziona la scrittura con il lazo e scegli Testo o Formula, oppure usa Disegna › Pagina in testo.</translation>
     </message>
     <message>
-        <source>Built-in</source>
-        <translation>Integrato</translation>
-    </message>
-    <message>
-        <source>Vision model server</source>
-        <translation>Server con modello di visione</translation>
-    </message>
-    <message>
         <source>Processor use</source>
         <translation>Uso del processore</translation>
     </message>
@@ -2374,46 +2366,6 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>Downloading “%1”…</source>
         <translation>Download di «%1»…</translation>
-    </message>
-    <message>
-        <source>Server</source>
-        <translation>Server</translation>
-    </message>
-    <message>
-        <source>An OpenAI-compatible API: Ollama, LM Studio, llama.cpp or a cloud service.</source>
-        <translation>Un’API compatibile con OpenAI: Ollama, LM Studio, llama.cpp o un servizio cloud.</translation>
-    </message>
-    <message>
-        <source>Model</source>
-        <translation>Modello</translation>
-    </message>
-    <message>
-        <source>A model that reads images, e.g. qwen2.5vl.</source>
-        <translation>Un modello che legge le immagini, ad es. qwen2.5vl.</translation>
-    </message>
-    <message>
-        <source>API key</source>
-        <translation>Chiave API</translation>
-    </message>
-    <message>
-        <source>Only for services that ask for one.</source>
-        <translation>Solo per i servizi che la richiedono.</translation>
-    </message>
-    <message>
-        <source>Your handwriting stays on your computer or network.</source>
-        <translation>La tua scrittura resta sul tuo computer o nella tua rete.</translation>
-    </message>
-    <message>
-        <source>Your handwriting is sent to this server.</source>
-        <translation>La tua scrittura viene inviata a questo server.</translation>
-    </message>
-    <message>
-        <source>Servers outside your network need an https:// address.</source>
-        <translation>I server fuori dalla tua rete richiedono un indirizzo https://.</translation>
-    </message>
-    <message>
-        <source>Line images leave your computer. Use a cloud service only if you are fine with that.</source>
-        <translation>Le immagini delle righe lasciano il tuo computer. Usa un servizio cloud solo se ti sta bene.</translation>
     </message>
     <message>
         <source>Search</source>

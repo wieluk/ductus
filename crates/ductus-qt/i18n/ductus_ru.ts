@@ -2333,14 +2333,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Выделите рукописный текст лассо и выберите «Текст» или «Формула» либо используйте Рисование › Страница в текст.</translation>
     </message>
     <message>
-        <source>Built-in</source>
-        <translation>Встроенный</translation>
-    </message>
-    <message>
-        <source>Vision model server</source>
-        <translation>Сервер модели зрения</translation>
-    </message>
-    <message>
         <source>Processor use</source>
         <translation>Нагрузка на процессор</translation>
     </message>
@@ -2379,46 +2371,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Downloading “%1”…</source>
         <translation>Скачивание «%1»…</translation>
-    </message>
-    <message>
-        <source>Server</source>
-        <translation>Сервер</translation>
-    </message>
-    <message>
-        <source>An OpenAI-compatible API: Ollama, LM Studio, llama.cpp or a cloud service.</source>
-        <translation>API, совместимый с OpenAI: Ollama, LM Studio, llama.cpp или облачный сервис.</translation>
-    </message>
-    <message>
-        <source>Model</source>
-        <translation>Модель</translation>
-    </message>
-    <message>
-        <source>A model that reads images, e.g. qwen2.5vl.</source>
-        <translation>Модель, которая читает изображения, например qwen2.5vl.</translation>
-    </message>
-    <message>
-        <source>API key</source>
-        <translation>Ключ API</translation>
-    </message>
-    <message>
-        <source>Only for services that ask for one.</source>
-        <translation>Только для сервисов, которые его требуют.</translation>
-    </message>
-    <message>
-        <source>Your handwriting stays on your computer or network.</source>
-        <translation>Ваш рукописный текст остаётся на вашем компьютере или в вашей сети.</translation>
-    </message>
-    <message>
-        <source>Your handwriting is sent to this server.</source>
-        <translation>Ваш рукописный текст отправляется на этот сервер.</translation>
-    </message>
-    <message>
-        <source>Servers outside your network need an https:// address.</source>
-        <translation>Серверам вне вашей сети нужен адрес https://.</translation>
-    </message>
-    <message>
-        <source>Line images leave your computer. Use a cloud service only if you are fine with that.</source>
-        <translation>Изображения строк покидают ваш компьютер. Используйте облачный сервис, только если вас это устраивает.</translation>
     </message>
     <message>
         <source>Search</source>

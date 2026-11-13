@@ -11,7 +11,7 @@ finish-args:
   - --device=dri
   - --filesystem=xdg-documents
   - --socket=cups
-  # Handwriting recognizer servers and the update check.
+  # Model downloads and the update check.
   - --share=network
 build-options:
   no-debuginfo: true

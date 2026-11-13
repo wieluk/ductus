@@ -2328,14 +2328,6 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Selecione a escrita com o laço e escolha Texto ou Fórmula, ou use Desenhar › Página para texto.</translation>
     </message>
     <message>
-        <source>Built-in</source>
-        <translation>Integrado</translation>
-    </message>
-    <message>
-        <source>Vision model server</source>
-        <translation>Servidor de modelo de visão</translation>
-    </message>
-    <message>
         <source>Processor use</source>
         <translation>Uso do processador</translation>
     </message>
@@ -2374,46 +2366,6 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Downloading “%1”…</source>
         <translation>Baixando “%1”…</translation>
-    </message>
-    <message>
-        <source>Server</source>
-        <translation>Servidor</translation>
-    </message>
-    <message>
-        <source>An OpenAI-compatible API: Ollama, LM Studio, llama.cpp or a cloud service.</source>
-        <translation>Uma API compatível com OpenAI: Ollama, LM Studio, llama.cpp ou um serviço em nuvem.</translation>
-    </message>
-    <message>
-        <source>Model</source>
-        <translation>Modelo</translation>
-    </message>
-    <message>
-        <source>A model that reads images, e.g. qwen2.5vl.</source>
-        <translation>Um modelo que lê imagens, p. ex. qwen2.5vl.</translation>
-    </message>
-    <message>
-        <source>API key</source>
-        <translation>Chave de API</translation>
-    </message>
-    <message>
-        <source>Only for services that ask for one.</source>
-        <translation>Só para serviços que pedem uma.</translation>
-    </message>
-    <message>
-        <source>Your handwriting stays on your computer or network.</source>
-        <translation>Sua escrita fica no seu computador ou na sua rede.</translation>
-    </message>
-    <message>
-        <source>Your handwriting is sent to this server.</source>
-        <translation>Sua escrita é enviada para este servidor.</translation>
-    </message>
-    <message>
-        <source>Servers outside your network need an https:// address.</source>
-        <translation>Servidores fora da sua rede precisam de um endereço https://.</translation>
-    </message>
-    <message>
-        <source>Line images leave your computer. Use a cloud service only if you are fine with that.</source>
-        <translation>As imagens das linhas saem do seu computador. Use um serviço em nuvem só se você concordar com isso.</translation>
     </message>
     <message>
         <source>Search</source>

@@ -2328,14 +2328,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Wähle Handschrift mit dem Lasso aus und tippe auf Text oder Formel, oder nutze Zeichnen › Seite zu Text.</translation>
     </message>
     <message>
-        <source>Built-in</source>
-        <translation>Eingebaut</translation>
-    </message>
-    <message>
-        <source>Vision model server</source>
-        <translation>Server mit Bildmodell</translation>
-    </message>
-    <message>
         <source>Processor use</source>
         <translation>Prozessorauslastung</translation>
     </message>
@@ -2374,46 +2366,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Downloading “%1”…</source>
         <translation>„%1“ wird heruntergeladen…</translation>
-    </message>
-    <message>
-        <source>Server</source>
-        <translation>Server</translation>
-    </message>
-    <message>
-        <source>An OpenAI-compatible API: Ollama, LM Studio, llama.cpp or a cloud service.</source>
-        <translation>Eine OpenAI-kompatible API: Ollama, LM Studio, llama.cpp oder ein Cloud-Dienst.</translation>
-    </message>
-    <message>
-        <source>Model</source>
-        <translation>Modell</translation>
-    </message>
-    <message>
-        <source>A model that reads images, e.g. qwen2.5vl.</source>
-        <translation>Ein Modell, das Bilder liest, z. B. qwen2.5vl.</translation>
-    </message>
-    <message>
-        <source>API key</source>
-        <translation>API-Schlüssel</translation>
-    </message>
-    <message>
-        <source>Only for services that ask for one.</source>
-        <translation>Nur für Dienste, die einen verlangen.</translation>
-    </message>
-    <message>
-        <source>Your handwriting stays on your computer or network.</source>
-        <translation>Deine Handschrift bleibt auf deinem Computer oder in deinem Netzwerk.</translation>
-    </message>
-    <message>
-        <source>Your handwriting is sent to this server.</source>
-        <translation>Deine Handschrift wird an diesen Server gesendet.</translation>
-    </message>
-    <message>
-        <source>Servers outside your network need an https:// address.</source>
-        <translation>Server außerhalb deines Netzwerks brauchen eine https://-Adresse.</translation>
-    </message>
-    <message>
-        <source>Line images leave your computer. Use a cloud service only if you are fine with that.</source>
-        <translation>Zeilenbilder verlassen deinen Computer. Nutze einen Cloud-Dienst nur, wenn du damit einverstanden bist.</translation>
     </message>
     <message>
         <source>Search</source>

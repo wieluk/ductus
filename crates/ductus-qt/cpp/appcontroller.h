@@ -216,7 +216,6 @@ public:
     Q_INVOKABLE QString defaultNotebookLocation() const;
     /// A folder as "Library › Notebook › Section", notebooks under their names.
     Q_INVOKABLE QString placeLabel(const QString &folder) const;
-    Q_INVOKABLE static bool isLocalUrl(const QString &url);
     /// Every notebook as {path, name}, in the user's order.
     Q_INVOKABLE QVariantList notebookList() const;
     /// Notebooks and sections as {path, label}, the Inbox first.
@@ -396,7 +395,7 @@ private:
     QTimer m_recognitionPoll;
     QElapsedTimer m_lastInput;
     QString m_recognitionStatus;
-    /// "off", "server" or "fixed:<text>" (tests).
+    /// "off", "builtin" or "fixed:<text>" (tests).
     QString recognizerKind() const;
     /// A model the chosen handwriting languages need but that isn't downloaded, or "".
     QString missingTextModel() const;

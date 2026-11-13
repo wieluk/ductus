@@ -1,4 +1,4 @@
-//! Handwriting recognition: ink lines found from geometry, read by built-in ONNX models or a vision model.
+//! Handwriting recognition: ink lines found from geometry, read by built-in ONNX models.
 
 pub mod backend;
 pub mod builtin;

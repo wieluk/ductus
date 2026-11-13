@@ -2323,14 +2323,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>投げなわで手書きを選択して テキスト または 数式 を選ぶか、描画 › ページをテキストに を使ってください。</translation>
     </message>
     <message>
-        <source>Built-in</source>
-        <translation>内蔵</translation>
-    </message>
-    <message>
-        <source>Vision model server</source>
-        <translation>画像認識モデルのサーバー</translation>
-    </message>
-    <message>
         <source>Processor use</source>
         <translation>プロセッサーの使用量</translation>
     </message>
@@ -2369,46 +2361,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Downloading “%1”…</source>
         <translation>「%1」をダウンロード中…</translation>
-    </message>
-    <message>
-        <source>Server</source>
-        <translation>サーバー</translation>
-    </message>
-    <message>
-        <source>An OpenAI-compatible API: Ollama, LM Studio, llama.cpp or a cloud service.</source>
-        <translation>OpenAI 互換の API：Ollama、LM Studio、llama.cpp、またはクラウドサービス。</translation>
-    </message>
-    <message>
-        <source>Model</source>
-        <translation>モデル</translation>
-    </message>
-    <message>
-        <source>A model that reads images, e.g. qwen2.5vl.</source>
-        <translation>画像を読み取れるモデル（例：qwen2.5vl）。</translation>
-    </message>
-    <message>
-        <source>API key</source>
-        <translation>API キー</translation>
-    </message>
-    <message>
-        <source>Only for services that ask for one.</source>
-        <translation>キーを求めるサービスのみ。</translation>
-    </message>
-    <message>
-        <source>Your handwriting stays on your computer or network.</source>
-        <translation>手書きはあなたのコンピューターまたはネットワーク内に留まります。</translation>
-    </message>
-    <message>
-        <source>Your handwriting is sent to this server.</source>
-        <translation>手書きはこのサーバーに送信されます。</translation>
-    </message>
-    <message>
-        <source>Servers outside your network need an https:// address.</source>
-        <translation>ネットワーク外のサーバーには https:// のアドレスが必要です。</translation>
-    </message>
-    <message>
-        <source>Line images leave your computer. Use a cloud service only if you are fine with that.</source>
-        <translation>行の画像がコンピューターの外に送られます。クラウドサービスは、それで問題ない場合にだけ使ってください。</translation>
     </message>
     <message>
         <source>Search</source>

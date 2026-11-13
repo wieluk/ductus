@@ -2113,19 +2113,12 @@ QString testRecognizer()
 }
 }
 
-bool AppController::isLocalUrl(const QString &url)
-{
-    return is_local_url(toStd(url));
-}
-
 QString AppController::recognizerKind() const
 {
     if (const QString fixed = testRecognizer(); !fixed.isEmpty())
         return fixed;
-    QSettings settings;
-    if (!settings.value(QStringLiteral("hwr/search"), false).toBool())
-        return QStringLiteral("off");
-    return settings.value(QStringLiteral("hwr/backend"), QStringLiteral("builtin")).toString();
+    return QSettings().value(QStringLiteral("hwr/search"), false).toBool() ? QStringLiteral("builtin")
+                                                                            : QStringLiteral("off");
 }
 
 void AppController::recognizeNow()
@@ -2145,20 +2138,13 @@ void AppController::recognizeOpenPage()
     const QString kind = recognizerKind();
     if (kind == u"off")
         return;
-    QSettings settings;
-    QString url = settings.value(QStringLiteral("hwr/url")).toString();
-    QString model = settings.value(QStringLiteral("hwr/model")).toString();
-    if (kind == u"builtin") {
-        url = Models::dir();
-        model = QStringLiteral("text");
-        if (!missingTextModel().isEmpty()) {
-            setRecognitionStatus(tr("Download a handwriting model in Settings › Handwriting."));
-            return;
-        }
+    if (kind == u"builtin" && !missingTextModel().isEmpty()) {
+        setRecognitionStatus(tr("Download a handwriting model in Settings › Handwriting."));
+        return;
     }
-    set_processor_share(settings.value(QStringLiteral("hwr/processor"), 50).toUInt());
-    (*m_recognizer)->configure(toStd(kind), toStd(url), toStd(model),
-                               toStd(settings.value(QStringLiteral("hwr/key")).toString()));
+    set_processor_share(QSettings().value(QStringLiteral("hwr/processor"), 50).toUInt());
+    // "text" reads with the models of all chosen languages.
+    (*m_recognizer)->configure(toStd(kind), toStd(Models::dir()), "text");
     const QString lang = Models::languages();
     if ((*m_library)->queue_recognition(m_canvas->engine(), **m_recognizer, toStd(lang)) > 0)
         m_recognitionPoll.start();
@@ -2181,22 +2167,18 @@ void AppController::convertSelection(const QString &kind)
     const bool math = kind == u"math";
     if (kind == u"page")
         m_canvas->selectAll();
-    QSettings settings;
-    QString recognizer = settings.value(QStringLiteral("hwr/backend"), QStringLiteral("builtin")).toString();
-    QString url = Models::dir();
     // "text" reads with the models of all chosen languages.
-    QString model = math ? QStringLiteral("math") : QStringLiteral("text");
-    const QString missing = math ? (Models::installed(model) ? QString() : model) : missingTextModel();
-    if (const QString fixed = testRecognizer(); !fixed.isEmpty()) {
-        recognizer = fixed;
-    } else if (recognizer == u"server") {
-        url = settings.value(QStringLiteral("hwr/url")).toString();
-        model = settings.value(QStringLiteral("hwr/model")).toString();
-    } else if (!missing.isEmpty()) {
-        Q_EMIT modelsNeeded(missing);
-        return;
+    const QString model = math ? QStringLiteral("math") : QStringLiteral("text");
+    QString recognizer = testRecognizer();
+    if (recognizer.isEmpty()) {
+        recognizer = QStringLiteral("builtin");
+        const QString missing = math ? (Models::installed(model) ? QString() : model) : missingTextModel();
+        if (!missing.isEmpty()) {
+            Q_EMIT modelsNeeded(missing);
+            return;
+        }
     }
-    set_processor_share(settings.value(QStringLiteral("hwr/processor"), 50).toUInt());
+    set_processor_share(QSettings().value(QStringLiteral("hwr/processor"), 50).toUInt());
     rust::Vec<LineJob> jobs = m_canvas->engine().selection_jobs(math);
     if (jobs.empty()) {
         Q_EMIT notice(tr("Select some handwriting first."));
@@ -2206,9 +2188,8 @@ void AppController::convertSelection(const QString &kind)
     m_converting = true;
     Q_EMIT convertingChanged();
     Q_EMIT notice(tr("Reading the handwriting…"));
-    (*m_converter)->start(toStd(recognizer), toStd(url), toStd(model),
-                          toStd(settings.value(QStringLiteral("hwr/key")).toString()),
-                          toStd(Models::languages()), std::move(jobs));
+    (*m_converter)->start(toStd(recognizer), toStd(Models::dir()), toStd(model), toStd(Models::languages()),
+                          std::move(jobs));
     m_convertPoll.start();
 }
 

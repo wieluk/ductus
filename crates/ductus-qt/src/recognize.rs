@@ -18,7 +18,7 @@ struct Job {
     lang: String,
 }
 
-type Config = (String, String, String, String);
+type Config = (String, String, String);
 
 #[derive(Default)]
 struct Shared {
@@ -65,7 +65,7 @@ pub fn open_recognizer() -> Box<RecognitionHandle> {
                 let wanted = (config, ductus_hwr::threads());
                 if current.as_ref().is_none_or(|(c, _)| *c != wanted) {
                     let c = &wanted.0;
-                    let r = ductus_hwr::from_settings(&c.0, &c.1, &c.2, &c.3);
+                    let r = ductus_hwr::from_settings(&c.0, &c.1, &c.2);
                     current = Some((wanted, r));
                 }
                 let png = ductus_hwr::line_png(&job.ink, &job.line, 96);
@@ -105,9 +105,9 @@ pub fn open_recognizer() -> Box<RecognitionHandle> {
 }
 
 impl RecognitionHandle {
-    pub fn configure(&self, kind: &str, url: &str, model: &str, key: &str) {
+    pub fn configure(&self, kind: &str, dir: &str, model: &str) {
         if let Ok(mut s) = self.shared.lock() {
-            s.config = (kind.into(), url.into(), model.into(), key.into());
+            s.config = (kind.into(), dir.into(), model.into());
         }
     }
 

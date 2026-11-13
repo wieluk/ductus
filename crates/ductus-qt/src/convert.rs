@@ -4,7 +4,7 @@ use crate::ffi::qobject::{ConvertState, LineJob};
 use ductus_hwr::Recognizer;
 use std::sync::{Arc, Mutex};
 
-type Config = (String, String, String, String);
+type Config = (String, String, String);
 
 #[derive(Default)]
 struct Shared {
@@ -29,15 +29,7 @@ pub fn open_converter() -> Box<ConvertHandle> {
 impl ConvertHandle {
     /// Reads `jobs` with the recognizer from `ductus_hwr::from_settings`; results joined by line breaks.
     /// Lines read as nothing (a drawing, say) are left out, and so are their strokes.
-    pub fn start(
-        &self,
-        kind: &str,
-        url: &str,
-        model: &str,
-        key: &str,
-        lang: &str,
-        jobs: Vec<LineJob>,
-    ) {
+    pub fn start(&self, kind: &str, dir: &str, model: &str, lang: &str, jobs: Vec<LineJob>) {
         {
             let Ok(mut s) = self.shared.lock() else {
                 return;
@@ -50,12 +42,7 @@ impl ConvertHandle {
             s.strokes.clear();
             s.error.clear();
         }
-        let config = (
-            kind.to_owned(),
-            url.to_owned(),
-            model.to_owned(),
-            key.to_owned(),
-        );
+        let config = (kind.to_owned(), dir.to_owned(), model.to_owned());
         let lang = lang.to_owned();
         let shared = Arc::clone(&self.shared);
         std::thread::Builder::new()
@@ -63,9 +50,8 @@ impl ConvertHandle {
             .spawn(move || {
                 let mut recognizer = shared.lock().ok().and_then(|mut s| s.recognizer.take());
                 if recognizer.as_ref().is_none_or(|(c, _)| *c != config) {
-                    recognizer =
-                        ductus_hwr::from_settings(&config.0, &config.1, &config.2, &config.3)
-                            .map(|r| (config.clone(), r));
+                    recognizer = ductus_hwr::from_settings(&config.0, &config.1, &config.2)
+                        .map(|r| (config.clone(), r));
                 }
                 let mut lines = Vec::new();
                 let mut strokes = Vec::new();
