@@ -10,7 +10,7 @@ use typst::layout::{Frame, FrameItem};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook, TextItem};
 use typst::utils::LazyHash;
-use typst::visualize::{CurveItem, Geometry, Paint, Shape as TypstShape};
+use typst::visualize::{CurveItem, Geometry, Shape as TypstShape};
 use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 
@@ -39,15 +39,9 @@ impl Syntax {
 
 #[derive(Debug, Clone)]
 pub struct Formula {
-    pub shapes: Vec<(BezPath, Rgba)>,
+    shapes: Vec<BezPath>,
     pub width: f64,
     pub height: f64,
-}
-
-impl Formula {
-    pub fn bounds(&self) -> Rect {
-        Rect::new(0.0, 0.0, self.width, self.height)
-    }
 }
 
 /// The formula inside `$…$`, `$$…$$`, `\[…\]` or `\(…\)`: recognizers and pastes bring them along.
@@ -122,11 +116,8 @@ pub fn render(source: &str, syntax: Syntax, size: f64) -> Result<Formula, String
     let compiled = typst::compile::<PagedDocument>(&world)
         .output
         .map_err(|errors| {
-            errors
-                .iter()
-                .map(|e| e.message.to_string())
-                .collect::<Vec<_>>()
-                .join("; ")
+            let messages: Vec<&str> = errors.iter().map(|e| e.message.as_str()).collect();
+            messages.join("; ")
         })?;
     let page = compiled
         .pages()
@@ -181,12 +172,7 @@ fn drawn(math: &MathBox) -> (Arc<Result<Formula, String>>, Option<Rgba>) {
     (layout(&source), Some(MISTAKE))
 }
 
-const MISTAKE: Rgba = Rgba {
-    r: 0.8,
-    g: 0.1,
-    b: 0.1,
-    a: 1.0,
-};
+const MISTAKE: Rgba = Rgba::rgb(0.8, 0.1, 0.1);
 
 pub fn size(math: &MathBox) -> Option<(f64, f64)> {
     let formula = drawn(math).0;
@@ -203,26 +189,16 @@ pub fn outlines(math: &MathBox) -> Vec<(BezPath, Rgba)> {
     let m = Affine::translate((math.x, math.y)) * Affine::scale(UNITS_PER_POINT * math.scale);
     f.shapes
         .iter()
-        .map(|(path, _)| (m * path.clone(), mistake.unwrap_or(math.color)))
+        .map(|path| (m * path, mistake.unwrap_or(math.color)))
         .collect()
-}
-
-fn color(paint: &Paint) -> Rgba {
-    match paint {
-        Paint::Solid(c) => {
-            let [r, g, b, a] = c.to_vec4();
-            Rgba { r, g, b, a }
-        }
-        // Gradients and tilings don't occur in plain formulas.
-        _ => Rgba::BLACK,
-    }
 }
 
 fn pt(p: typst::layout::Point) -> Point {
     Point::new(p.x.to_pt(), p.y.to_pt())
 }
 
-fn collect(frame: &Frame, at: Affine, out: &mut Vec<(BezPath, Rgba)>) {
+/// Colors don't matter: a formula is drawn in one.
+fn collect(frame: &Frame, at: Affine, out: &mut Vec<BezPath>) {
     for (pos, item) in frame.items() {
         let here = at * Affine::translate(pt(*pos).to_vec2());
         match item {
@@ -270,11 +246,10 @@ impl ttf_parser::OutlineBuilder for Outline {
     }
 }
 
-fn text_outlines(text: &TextItem, at: Affine, out: &mut Vec<(BezPath, Rgba)>) {
+fn text_outlines(text: &TextItem, at: Affine, out: &mut Vec<BezPath>) {
     let size = text.size.to_pt();
     let face = text.font.ttf();
     let scale = size / text.font.units_per_em();
-    let fill = color(&text.fill);
     let mut x = 0.0;
     for glyph in &text.glyphs {
         let dx = x + glyph.x_offset.at(text.size).to_pt();
@@ -284,13 +259,13 @@ fn text_outlines(text: &TextItem, at: Affine, out: &mut Vec<(BezPath, Rgba)>) {
         if face.outline_glyph(id, &mut outline).is_some() {
             // Font units are y-up.
             let m = at * Affine::translate((dx, dy)) * Affine::scale_non_uniform(scale, -scale);
-            out.push((m * outline.0, fill));
+            out.push(m * outline.0);
         }
         x += glyph.x_advance.at(text.size).to_pt();
     }
 }
 
-fn shape_outlines(shape: &TypstShape, at: Affine, out: &mut Vec<(BezPath, Rgba)>) {
+fn shape_outlines(shape: &TypstShape, at: Affine, out: &mut Vec<BezPath>) {
     let path = match &shape.geometry {
         Geometry::Line(to) => {
             let mut p = BezPath::new();
@@ -312,14 +287,14 @@ fn shape_outlines(shape: &TypstShape, at: Affine, out: &mut Vec<(BezPath, Rgba)>
             p
         }
     };
-    if let Some(fill) = &shape.fill {
-        out.push((at * path.clone(), color(fill)));
+    if shape.fill.is_some() {
+        out.push(at * &path);
     }
     if let Some(stroke) = &shape.stroke {
         // Strokes (fraction bars, roots) become filled outlines too.
         let style = kurbo::Stroke::new(stroke.thickness.to_pt());
         let outline = kurbo::stroke(path, &style, &kurbo::StrokeOpts::default(), 0.01);
-        out.push((at * outline, color(&stroke.paint)));
+        out.push(at * outline);
     }
 }
 

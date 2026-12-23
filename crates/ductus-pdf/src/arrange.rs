@@ -1,79 +1,49 @@
 //! Moving, turning, deleting and adding pages of a PDF.
 
 use crate::Error;
-use crate::annot::{KEY_BASE, PageGeometry, inherited};
+use crate::annot::KEY_BASE;
+use crate::tree::{PageGeometry, blank_page, keep_inherited, page_ids, saved, set_pages};
 use ductus_core::SheetEdit;
-use lopdf::{Dictionary, Object, ObjectId, Stream, dictionary};
 use std::collections::HashSet;
 
 /// The PDF with just the given pages, in that order. Everything beside the pages stays, such as
 /// its table of contents; what was only on a deleted page is gone from the file.
 pub fn arrange_pages(bytes: &[u8], edits: &[SheetEdit]) -> Result<Vec<u8>, Error> {
     let mut pdf = lopdf::Document::load_mem(bytes)?;
-    let pages: Vec<ObjectId> = pdf.get_pages().into_values().collect();
+    let old = page_ids(&pdf);
     let root = pdf.catalog()?.get(b"Pages")?.as_reference()?;
-    let mut kids = Vec::with_capacity(edits.len());
+    let mut new = Vec::with_capacity(edits.len());
     let mut used = HashSet::new();
     for edit in edits {
-        let &page = pages
+        let &page = old
             .get(edit.from)
             .ok_or_else(|| Error::Invalid(format!("The PDF has no page {}.", edit.from + 1)))?;
         let geometry = PageGeometry::of(&pdf, page);
-        let rotate = (geometry.rotate + 90 * i64::from(edit.turns)).rem_euclid(360);
-        if edit.blank {
-            let contents = pdf.add_object(Stream::new(Dictionary::new(), Vec::new()));
-            let blank = pdf.add_object(dictionary! {
-                "Type" => "Page",
-                "Parent" => root,
-                "MediaBox" => vec![
-                    geometry.llx.into(),
-                    geometry.lly.into(),
-                    geometry.urx.into(),
-                    geometry.ury.into(),
-                ],
-                "Rotate" => rotate,
-                "Resources" => Dictionary::new(),
-                "Contents" => contents,
-            });
-            kids.push(Object::Reference(blank));
-            continue;
-        }
-        if !used.insert(page) {
+        let page = if edit.blank {
+            let blank = blank_page(&mut pdf, geometry.area);
+            pdf.add_object(blank)
+        } else if used.insert(page) {
+            keep_inherited(&mut pdf, page)?;
+            page
+        } else {
             return Err(Error::Invalid("A page can't be in a PDF twice.".into()));
-        }
-        // The page tree becomes flat, so pages take along what they inherited from it.
-        let own: Vec<(&[u8], Object)> = [&b"MediaBox"[..], b"CropBox", b"Resources"]
-            .into_iter()
-            .filter_map(|key| inherited(&pdf, page, key).map(|v| (key, v.clone())))
-            .collect();
-        let dict = pdf.get_dictionary_mut(page)?;
-        for (key, value) in own {
-            if !dict.has(key) {
-                dict.set(key, value);
-            }
-        }
-        dict.set("Rotate", rotate);
-        dict.set("Parent", root);
-        kids.push(Object::Reference(page));
+        };
+        let rotate = (geometry.rotate + 90 * i64::from(edit.turns)).rem_euclid(360);
+        pdf.get_dictionary_mut(page)?.set("Rotate", rotate);
+        new.push(page);
     }
     if used.is_empty() {
         return Err(Error::Invalid("A PDF keeps at least one page.".into()));
     }
     // Links to a deleted page lead nowhere, which readers ignore.
-    for page in pages.iter().filter(|p| !used.contains(p)) {
+    for page in old.iter().filter(|p| !used.contains(p)) {
         pdf.objects.remove(page);
     }
-    let count = kids.len() as i64;
-    pdf.objects.insert(
-        root,
-        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }),
-    );
+    set_pages(&mut pdf, root, &new)?;
     // Written whole: nothing of the file as it was is left to go back to.
-    pdf.trailer.remove(KEY_BASE.as_bytes());
+    pdf.trailer.remove(KEY_BASE);
     pdf.prune_objects();
-    let mut out = Vec::with_capacity(bytes.len());
-    pdf.save_to(&mut out)?;
-    Ok(out)
+    saved(&mut pdf)
 }
 
 #[cfg(test)]
@@ -88,7 +58,7 @@ mod tests {
             .into_values()
             .map(|p| {
                 let g = PageGeometry::of(&doc, p);
-                (g.size(), g.rotate)
+                (g.area.size().into(), g.rotate)
             })
             .collect()
     }

@@ -1,28 +1,22 @@
-//! Downloading and removing the built-in recognition models, on a worker thread.
+//! Downloading and removing the built-in recognition models.
 
 use crate::ffi::qobject::{LanguageRow, ModelRow, ModelsState};
+use crate::worker::Worker;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
 
 #[derive(Default)]
-struct Shared {
-    busy: String,
+struct Download {
+    model: String,
     received: u64,
     total: u64,
-    error: String,
 }
 
-pub struct ModelsHandle {
-    shared: Arc<Mutex<Shared>>,
-    cancel: Arc<AtomicBool>,
-}
+#[derive(Default)]
+pub struct ModelsHandle(Worker<Download>);
 
 pub fn open_models() -> Box<ModelsHandle> {
-    Box::new(ModelsHandle {
-        shared: Arc::default(),
-        cancel: Arc::default(),
-    })
+    Box::default()
 }
 
 pub fn model_rows(dir: &str) -> Vec<ModelRow> {
@@ -68,55 +62,40 @@ pub fn remove_model(dir: &str, id: &str) -> String {
 
 impl ModelsHandle {
     pub fn install(&self, dir: &str, id: &str) {
-        {
-            let Ok(mut s) = self.shared.lock() else {
-                return;
-            };
-            if !s.busy.is_empty() {
-                return;
-            }
-            *s = Shared {
-                busy: id.into(),
-                ..Default::default()
-            };
-        }
-        self.cancel.store(false, Ordering::Relaxed);
         let (dir, id) = (PathBuf::from(dir), id.to_owned());
-        let (shared, cancel) = (Arc::clone(&self.shared), Arc::clone(&self.cancel));
-        std::thread::Builder::new()
-            .name("models".into())
-            .spawn(move || {
-                let outcome = crate::guarded(|| {
-                    ductus_hwr::builtin::install(&dir, &id, &cancel, |done, total| {
-                        if let Ok(mut s) = shared.lock() {
-                            (s.received, s.total) = (done, total);
-                        }
-                    })
+        let download = Download {
+            model: id.clone(),
+            ..Download::default()
+        };
+        self.0.start(
+            "models",
+            |state| *state = download,
+            move |worker| {
+                let cancel = worker.cancelled();
+                let outcome = ductus_hwr::builtin::install(&dir, &id, cancel, |done, total| {
+                    let state = &mut worker.status().state;
+                    (state.received, state.total) = (done, total);
                 });
-                if let Ok(mut s) = shared.lock() {
-                    // A cancel is no error to report.
-                    s.error = match cancel.load(Ordering::Relaxed) {
-                        true => String::new(),
-                        false => outcome.err().unwrap_or_default(),
-                    };
-                    s.busy.clear();
-                }
-            })
-            .expect("a thread can be started");
+                // A cancel is no error to report.
+                outcome.or_else(|e| cancel.load(Ordering::Relaxed).then_some(()).ok_or(e))
+            },
+        );
     }
 
     pub fn cancel(&self) {
-        self.cancel.store(true, Ordering::Relaxed);
+        self.0.cancel();
     }
 
     pub fn state(&self) -> ModelsState {
-        let Ok(s) = self.shared.lock() else {
-            return ModelsState::default();
-        };
+        let s = self.0.status();
         ModelsState {
-            busy: s.busy.clone(),
-            received: s.received,
-            total: s.total,
+            busy: if s.busy {
+                s.state.model.clone()
+            } else {
+                String::new()
+            },
+            received: s.state.received,
+            total: s.state.total,
             error: s.error.clone(),
         }
     }

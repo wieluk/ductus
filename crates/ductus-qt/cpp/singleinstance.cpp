@@ -10,13 +10,15 @@
 #include <windows.h>
 #endif
 
+using namespace Qt::StringLiterals;
+
 QString SingleInstance::serverName()
 {
     // Tests and portable setups have their own settings folder, and their own instance.
-    QString name = QStringLiteral("ductus");
+    QString name = u"ductus"_s;
     const QString configDir = qEnvironmentVariable("DUCTUS_CONFIG_DIR");
     if (!configDir.isEmpty())
-        name += QLatin1Char('-')
+        name += u'-'
                 + QString::fromLatin1(QCryptographicHash::hash(configDir.toUtf8(), QCryptographicHash::Sha1)
                                           .toHex()
                                           .left(12));
@@ -24,16 +26,16 @@ QString SingleInstance::serverName()
     // Named pipes are machine-wide: the session keeps other users' pipes apart.
     DWORD session = 0;
     ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    return name + QLatin1Char('-') + qEnvironmentVariable("USERNAME") + QLatin1Char('-') + QString::number(session);
+    return name + u'-' + qEnvironmentVariable("USERNAME") + u'-' + QString::number(session);
 #else
     // A Flatpak sandbox shares only its app folder in the runtime directory with its other copies.
     QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     const QString flatpak = qEnvironmentVariable("FLATPAK_ID");
     if (!flatpak.isEmpty())
-        dir += QStringLiteral("/app/") + flatpak;
+        dir += u"/app/"_s + flatpak;
     if (dir.isEmpty() || !QDir(dir).exists())
         return name;
-    return dir + QLatin1Char('/') + name + QStringLiteral(".socket");
+    return dir + u'/' + name + u".socket"_s;
 #endif
 }
 
@@ -66,6 +68,8 @@ bool SingleInstance::claim(const QStringList &files)
     connect(&m_server, &QLocalServer::newConnection, this, [this] {
         while (QLocalSocket *socket = m_server.nextPendingConnection()) {
             connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+            // A line longer than any path is never read.
+            socket->setReadBufferSize(64 * 1024);
             // The first line is the token, which may be empty; an empty line after it ends the files.
             auto lines = std::make_shared<QStringList>();
             connect(socket, &QLocalSocket::readyRead, this, [this, socket, lines] {

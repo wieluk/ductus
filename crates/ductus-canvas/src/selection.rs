@@ -1,11 +1,11 @@
-use crate::math::{math_paths, math_rect};
-use crate::{Canvas, Gesture, PASTE_OFFSET, SELECTION_COLOR, TileLayer, ToolMode};
-use ductus_core::{Command, Image, MathBox, PageKind, Rgba, Stroke, StrokeId, TextBox, Tool};
-use ductus_render::{Layer, Picture, StrokePath, Viewport};
+use crate::math::math_paths;
+use crate::{Canvas, Gesture, PASTE_OFFSET, SELECTION_COLOR, TileLayer, ToolMode, union};
+use ductus_core::{Command, Image, Item, ItemRef, PageKind, Png, Rgba, Stroke, StrokeId, Tool};
+use ductus_ink::item_rect;
+use ductus_render::{Picture, StrokePath, Viewport};
 use kurbo::{Affine, Point, Rect, Vec2};
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 use tiny_skia::Pixmap;
 
 const FRAME_PAD: f64 = 6.0;
@@ -21,7 +21,7 @@ pub type NewPicture = (Vec<u8>, Option<(f64, f64)>);
 const PICTURE_GAP: f64 = 16.0;
 
 pub(crate) struct PictureData {
-    bytes: Rc<[u8]>,
+    bytes: Png,
     /// Decoded when first drawn, so a page opens without decoding pictures out of sight.
     picture: OnceCell<Option<Picture>>,
     dark: OnceCell<Option<Picture>>,
@@ -48,26 +48,10 @@ impl PictureData {
 
 #[derive(Default, Clone)]
 pub(crate) struct Clipboard {
-    strokes: Vec<Stroke>,
-    images: Vec<Image>,
-    texts: Vec<TextBox>,
-    maths: Vec<MathBox>,
+    /// Bottom first.
+    items: Vec<Item>,
     /// PNG bytes of the copied pictures, by source name, so they paste onto other pages too.
-    pictures: HashMap<String, Rc<[u8]>>,
-    /// Where the copied items lay, so pasting stacks them alike.
-    stacking: HashMap<StrokeId, (i64, StrokeId)>,
-}
-
-impl Clipboard {
-    fn bounds(&self) -> Option<Rect> {
-        self.strokes
-            .iter()
-            .map(ductus_ink::bounds)
-            .chain(self.images.iter().map(image_rect))
-            .chain(self.texts.iter().map(text_rect))
-            .chain(self.maths.iter().map(math_rect))
-            .reduce(|a, b| a.union(b))
-    }
+    pictures: HashMap<String, Png>,
 }
 
 fn inside(polygon: &[Point], p: Point) -> bool {
@@ -82,41 +66,47 @@ fn inside(polygon: &[Point], p: Point) -> bool {
     result
 }
 
-pub(crate) fn image_rect(image: &Image) -> Rect {
-    Rect::new(
-        image.x,
-        image.y,
-        image.x + image.width,
-        image.y + image.height,
-    )
-}
-
-pub(crate) fn text_rect(text: &TextBox) -> Rect {
-    Rect::new(text.x, text.y, text.x + text.width, text.y + text.height)
-}
-
-pub(crate) fn transform_text(text: &TextBox, t: Affine) -> TextBox {
-    let r = t.transform_rect_bbox(text_rect(text));
-    TextBox {
-        x: r.x0,
-        y: r.y0,
-        width: r.width(),
-        height: r.height(),
-        scale: text.scale * scale_of(t),
-        ..text.clone()
+pub(crate) fn transformed(item: ItemRef, t: Affine) -> Item {
+    let rect = match item {
+        ItemRef::Stroke(_) => Rect::ZERO,
+        _ => {
+            let rect = item_rect(item);
+            upright(t, rect).transform_rect_bbox(rect)
+        }
+    };
+    let place = |x: &mut f64, y: &mut f64, width: &mut f64, height: &mut f64| {
+        (*x, *y, *width, *height) = (rect.x0, rect.y0, rect.width(), rect.height());
+    };
+    let mut out = item.to_item();
+    match &mut out {
+        Item::Stroke(s) => {
+            for p in &mut s.points {
+                let q = t * Point::new(p.x, p.y);
+                (p.x, p.y) = (q.x, q.y);
+            }
+            s.style.width *= scale_of(t);
+        }
+        Item::Image(i) => place(&mut i.x, &mut i.y, &mut i.width, &mut i.height),
+        Item::Text(b) => {
+            place(&mut b.x, &mut b.y, &mut b.width, &mut b.height);
+            b.scale *= scale_of(t);
+        }
+        Item::Math(m) => {
+            place(&mut m.x, &mut m.y, &mut m.width, &mut m.height);
+            m.scale *= scale_of(t);
+        }
     }
+    out
 }
 
-fn transform_math(math: &MathBox, t: Affine) -> MathBox {
-    let r = t.transform_rect_bbox(math_rect(math));
-    MathBox {
-        x: r.x0,
-        y: r.y0,
-        width: r.width(),
-        height: r.height(),
-        scale: math.scale * scale_of(t),
-        ..math.clone()
-    }
+/// Clockwise from the top left.
+pub(crate) fn corners(r: Rect) -> [Point; 4] {
+    [
+        Point::new(r.x0, r.y0),
+        Point::new(r.x1, r.y0),
+        Point::new(r.x1, r.y1),
+        Point::new(r.x0, r.y1),
+    ]
 }
 
 /// Boxes can't be stored turned: under a rotation they move along but stay upright.
@@ -131,30 +121,12 @@ fn upright(t: Affine, rect: Rect) -> Affine {
         * Affine::translate(-center.to_vec2())
 }
 
+pub(crate) fn around(center: Vec2, t: Affine) -> Affine {
+    Affine::translate(center) * t * Affine::translate(-center)
+}
+
 fn scale_of(t: Affine) -> f64 {
     t.determinant().abs().sqrt()
-}
-
-fn transform_stroke(stroke: &Stroke, t: Affine) -> Stroke {
-    let mut out = stroke.clone();
-    for p in &mut out.points {
-        let q = t * Point::new(p.x, p.y);
-        p.x = q.x;
-        p.y = q.y;
-    }
-    out.style.width *= scale_of(t);
-    out
-}
-
-fn transform_image(image: &Image, t: Affine) -> Image {
-    let r = t.transform_rect_bbox(image_rect(image));
-    Image {
-        x: r.x0,
-        y: r.y0,
-        width: r.width(),
-        height: r.height(),
-        ..image.clone()
-    }
 }
 
 /// Touching edges don't count, unlike Rect::overlaps.
@@ -227,41 +199,21 @@ impl Canvas {
             || self.math_draft_target() == Some(id)
     }
 
-    fn selected_strokes(&self) -> impl Iterator<Item = &Stroke> {
+    pub(crate) fn selected_strokes(&self) -> impl Iterator<Item = &Stroke> {
         self.doc
             .strokes()
             .iter()
             .filter(|s| self.selection.contains(&s.id))
     }
 
-    pub(crate) fn selected_texts(&self) -> impl Iterator<Item = &TextBox> {
+    fn selected(&self) -> impl Iterator<Item = ItemRef<'_>> {
         self.doc
-            .texts()
-            .iter()
-            .filter(|t| self.selection.contains(&t.id))
-    }
-
-    fn selected_maths(&self) -> impl Iterator<Item = &MathBox> {
-        self.doc
-            .maths()
-            .iter()
-            .filter(|m| self.selection.contains(&m.id))
-    }
-
-    fn selected_images(&self) -> impl Iterator<Item = &Image> {
-        self.doc
-            .images()
-            .iter()
-            .filter(|i| self.selection.contains(&i.id))
+            .unordered()
+            .filter(|i| self.selection.contains(&i.id()))
     }
 
     pub(crate) fn selection_bounds(&self) -> Option<Rect> {
-        self.selected_strokes()
-            .map(ductus_ink::bounds)
-            .chain(self.selected_images().map(image_rect))
-            .chain(self.selected_texts().map(text_rect))
-            .chain(self.selected_maths().map(math_rect))
-            .reduce(|a, b| a.union(b))
+        union(self.selected().map(item_rect))
     }
 
     /// Keeps a move on the sheets, which exports cut off at; paper grows downwards, PDFs don't.
@@ -354,15 +306,7 @@ impl Canvas {
     }
 
     pub fn select_all(&mut self) {
-        self.selection = self
-            .doc
-            .strokes()
-            .iter()
-            .map(|s| s.id)
-            .chain(self.doc.images().iter().map(|i| i.id))
-            .chain(self.doc.texts().iter().map(|t| t.id))
-            .chain(self.doc.maths().iter().map(|m| m.id))
-            .collect();
+        self.selection = self.doc.unordered().map(|i| i.id()).collect();
         self.redraw_overlay();
     }
 
@@ -390,47 +334,29 @@ impl Canvas {
 
     /// A drag on a corner grip scales the selection; inside its frame, it moves.
     fn grab_selection(&mut self, at: Point) -> Option<Gesture> {
-        if let (Some(frame), Some(bounds)) = (self.selection_frame(), self.selection_bounds()) {
-            let reach = GRIP_REACH / self.view.zoom;
-            let corners = [
-                (
-                    Point::new(frame.x0, frame.y0),
-                    Point::new(frame.x1, frame.y1),
-                ),
-                (
-                    Point::new(frame.x1, frame.y0),
-                    Point::new(frame.x0, frame.y1),
-                ),
-                (
-                    Point::new(frame.x1, frame.y1),
-                    Point::new(frame.x0, frame.y0),
-                ),
-                (
-                    Point::new(frame.x0, frame.y1),
-                    Point::new(frame.x1, frame.y0),
-                ),
-            ];
-            let turn = Point::new(frame.center().x, frame.y1 + ROTATE_GRIP / self.view.zoom);
-            if (at - turn).hypot() <= reach {
-                self.tiles.invalidate(TileLayer::Base, bounds);
-                return Some(Gesture::RotatingSelection {
-                    center: bounds.center(),
-                    start: at,
-                });
+        let (frame, bounds) = (self.selection_frame()?, self.selection_bounds()?);
+        let reach = GRIP_REACH / self.view.zoom;
+        let near = |p: Point| (at - p).hypot() <= reach;
+        let turn = Point::new(frame.center().x, frame.y1 + ROTATE_GRIP / self.view.zoom);
+        let corners = corners(frame);
+        let gesture = if near(turn) {
+            Gesture::RotatingSelection {
+                center: bounds.center(),
+                start: at,
             }
-            let grip = corners
-                .into_iter()
-                .find(|(corner, _)| (at - *corner).hypot() <= reach);
-            if grip.is_some() || frame.contains(at) {
-                // The selection moves from the base layer to the overlay.
-                self.tiles.invalidate(TileLayer::Base, bounds);
-                return Some(match grip {
-                    Some((start, anchor)) => Gesture::ScalingSelection { anchor, start },
-                    None => Gesture::MovingSelection { start: at },
-                });
+        } else if let Some(i) = corners.iter().position(|&c| near(c)) {
+            Gesture::ScalingSelection {
+                anchor: corners[(i + 2) % 4],
+                start: corners[i],
             }
-        }
-        None
+        } else if frame.contains(at) {
+            Gesture::MovingSelection { start: at }
+        } else {
+            return None;
+        };
+        // The selection moves from the base layer to the overlay.
+        self.tiles.invalidate(TileLayer::Base, bounds);
+        Some(gesture)
     }
 
     pub(crate) fn finish_lasso(&mut self, points: &[Point]) {
@@ -445,74 +371,50 @@ impl Canvas {
         }
     }
 
+    pub(crate) fn topmost(&self, hit: impl Fn(ItemRef) -> bool) -> Option<StrokeId> {
+        let hits = self.doc.unordered().filter(|i| hit(*i));
+        hits.map(|i| i.id())
+            .max_by_key(|id| self.doc.stack_key(*id))
+    }
+
+    /// Whether anything but ink is there; formulas are a little easier to hit.
+    pub(crate) fn box_covers(&self, item: ItemRef, at: Point) -> bool {
+        let slack = match item {
+            ItemRef::Stroke(_) => return false,
+            ItemRef::Math(_) => TAP_REACH / self.view.zoom,
+            _ => 0.0,
+        };
+        item_rect(item).inflate(slack, slack).contains(at)
+    }
+
     /// The topmost item there.
     fn item_at(&self, at: Point) -> Option<StrokeId> {
         let reach = TAP_REACH / self.view.zoom;
-        let ink = self
-            .doc
-            .strokes()
-            .iter()
-            .filter(|s| ductus_ink::hits_circle(s, at, reach))
-            .map(|s| s.id);
-        self.objects_at(at)
-            .chain(ink)
-            .max_by_key(|id| self.doc.stack_key(*id))
+        self.topmost(|i| match i {
+            ItemRef::Stroke(s) => ductus_ink::hits_circle(s, at, reach),
+            _ => self.box_covers(i, at),
+        })
     }
 
     /// What the hand picks up: everything but ink, which it would otherwise grab when panning.
     fn object_at(&self, at: Point) -> Option<StrokeId> {
-        self.objects_at(at).max_by_key(|id| self.doc.stack_key(*id))
-    }
-
-    fn objects_at(&self, at: Point) -> impl Iterator<Item = StrokeId> {
-        self.text_at(at)
-            .into_iter()
-            .chain(self.math_at(at))
-            .chain(self.image_at(at))
-    }
-
-    fn image_at(&self, at: Point) -> Option<StrokeId> {
-        self.doc
-            .images()
-            .iter()
-            .filter(|i| image_rect(i).contains(at))
-            .map(|i| i.id)
-            .max_by_key(|id| self.doc.stack_key(*id))
+        self.topmost(|i| self.box_covers(i, at))
     }
 
     pub(crate) fn select_inside(&mut self, lasso: &[Point]) {
         self.selection = if lasso.len() < 3 {
             HashSet::new()
         } else {
-            let strokes = self.doc.strokes().iter().filter(|s| {
-                let hits = s
-                    .points
-                    .iter()
-                    .filter(|p| inside(lasso, Point::new(p.x, p.y)))
-                    .count();
-                hits * 2 > s.points.len()
-            });
-            let images = self
-                .doc
-                .images()
-                .iter()
-                .filter(|i| inside(lasso, image_rect(i).center()));
-            let texts = self
-                .doc
-                .texts()
-                .iter()
-                .filter(|t| inside(lasso, text_rect(t).center()));
-            let maths = self
-                .doc
-                .maths()
-                .iter()
-                .filter(|m| inside(lasso, math_rect(m).center()));
-            strokes
-                .map(|s| s.id)
-                .chain(images.map(|i| i.id))
-                .chain(texts.map(|t| t.id))
-                .chain(maths.map(|m| m.id))
-                .collect()
+            let taken = |item: &ItemRef| match item {
+                ItemRef::Stroke(s) => {
+                    let points = s.points.iter();
+                    let hits = points.filter(|p| inside(lasso, Point::new(p.x, p.y)));
+                    hits.count() * 2 > s.points.len()
+                }
+                _ => inside(lasso, item_rect(*item).center()),
+            };
+            let items = self.doc.unordered().filter(taken);
+            items.map(|i| i.id()).collect()
         };
         self.redraw_overlay();
     }
@@ -535,49 +437,12 @@ impl Canvas {
             TileLayer::Base,
             t.transform_rect_bbox(bounds).inflate(4.0, 4.0),
         );
-        let strokes: Vec<Stroke> = self.selected_strokes().cloned().collect();
-        let images: Vec<Image> = self.selected_images().cloned().collect();
-        let texts: Vec<TextBox> = self.selected_texts().cloned().collect();
-        let moved_texts = texts
-            .iter()
-            .map(|x| transform_text(x, upright(t, text_rect(x))))
-            .collect();
-        let maths: Vec<MathBox> = self.selected_maths().cloned().collect();
-        let moved_maths = maths
-            .iter()
-            .map(|m| transform_math(m, upright(t, math_rect(m))))
-            .collect();
-        let moved: Vec<Stroke> = strokes.iter().map(|s| transform_stroke(s, t)).collect();
-        for s in &moved {
-            self.paths.remove(&s.id);
-            self.outlined = None;
+        let before: Vec<Item> = self.selected().map(ItemRef::to_item).collect();
+        let after = before.iter().map(|i| transformed(i.as_ref(), t)).collect();
+        for id in &self.selection {
+            self.paths.remove(id);
         }
-        let moved_images = images
-            .iter()
-            .map(|i| transform_image(i, upright(t, image_rect(i))))
-            .collect();
-        let cmd = Command::batch([
-            (!strokes.is_empty()).then_some(Command::Replace {
-                before: strokes,
-                after: moved,
-            }),
-            (!images.is_empty()).then_some(Command::ReplaceImages {
-                before: images,
-                after: moved_images,
-            }),
-            (!texts.is_empty()).then_some(Command::ReplaceTexts {
-                before: texts,
-                after: moved_texts,
-            }),
-            (!maths.is_empty()).then_some(Command::ReplaceMaths {
-                before: maths,
-                after: moved_maths,
-            }),
-        ]);
-        if let Some(cmd) = cmd {
-            self.history.apply(&mut self.doc, cmd);
-            self.sync_layout();
-        }
+        self.commit(Command::Replace { before, after });
         self.redraw_overlay();
     }
 
@@ -594,13 +459,9 @@ impl Canvas {
         let Some(bounds) = self.selection_bounds() else {
             return;
         };
-        let center = bounds.center();
-        let t = if horizontal {
-            Affine::translate(Vec2::new(2.0 * center.x, 0.0)) * Affine::scale_non_uniform(-1.0, 1.0)
-        } else {
-            Affine::translate(Vec2::new(0.0, 2.0 * center.y)) * Affine::scale_non_uniform(1.0, -1.0)
-        };
-        self.apply_transform(t);
+        let center = bounds.center().to_vec2();
+        let (x, y) = if horizontal { (-1.0, 1.0) } else { (1.0, -1.0) };
+        self.apply_transform(around(center, Affine::scale_non_uniform(x, y)));
     }
 
     pub fn rotate_selection(&mut self, quarter_turns: i32) {
@@ -612,8 +473,7 @@ impl Canvas {
         };
         let center = bounds.center().to_vec2();
         let angle = std::f64::consts::FRAC_PI_2 * f64::from(quarter_turns);
-        let t = Affine::translate(center) * Affine::rotate(angle) * Affine::translate(-center);
-        self.apply_transform(t);
+        self.apply_transform(around(center, Affine::rotate(angle)));
     }
 
     /// Moves the selection up or down the one stack every kind of item shares.
@@ -645,46 +505,26 @@ impl Canvas {
         if let Some(b) = self.selection_bounds() {
             self.tiles.invalidate(TileLayer::Base, b);
         }
-        let ids: Vec<StrokeId> = self.selection.iter().copied().collect();
-        let cmd = Command::batch([
-            Command::remove(&self.doc, &ids),
-            Command::remove_images(&self.doc, &ids),
-            Command::remove_texts(&self.doc, &ids),
-            Command::remove_maths(&self.doc, &ids),
-        ]);
-        if let Some(cmd) = cmd {
-            self.history.apply(&mut self.doc, cmd);
-            self.sync_layout();
+        if let Some(cmd) = Command::remove(&self.doc, &self.selection) {
+            self.commit(cmd);
         }
         self.clear_selection();
     }
 
     pub fn copy_selection(&mut self) {
-        let strokes = self.selected_strokes().cloned().collect();
-        let images: Vec<Image> = self.selected_images().cloned().collect();
+        let items = self.doc.items().into_iter();
+        let items: Vec<Item> = items
+            .filter(|i| self.selection.contains(&i.id()))
+            .map(ItemRef::to_item)
+            .collect();
+        let images = items.iter().filter_map(|i| match i {
+            Item::Image(image) => Some(&image.source),
+            _ => None,
+        });
         let pictures = images
-            .iter()
-            .filter_map(|i| {
-                self.pictures
-                    .get(&i.source)
-                    .map(|p| (i.source.clone(), p.bytes.clone()))
-            })
+            .filter_map(|name| Some((name.clone(), self.pictures.get(name)?.bytes.clone())))
             .collect();
-        let texts = self.selected_texts().cloned().collect();
-        let maths = self.selected_maths().cloned().collect();
-        let stacking = self
-            .selection
-            .iter()
-            .map(|id| (*id, self.doc.stack_key(*id)))
-            .collect();
-        *self.clipboard.borrow_mut() = Clipboard {
-            strokes,
-            images,
-            texts,
-            maths,
-            pictures,
-            stacking,
-        };
+        *self.clipboard.borrow_mut() = Clipboard { items, pictures };
     }
 
     pub fn cut_selection(&mut self) {
@@ -693,151 +533,64 @@ impl Canvas {
     }
 
     pub fn can_paste(&self) -> bool {
-        let clipboard = self.clipboard.borrow();
-        !clipboard.strokes.is_empty()
-            || !clipboard.images.is_empty()
-            || !clipboard.texts.is_empty()
-            || !clipboard.maths.is_empty()
+        !self.clipboard.borrow().items.is_empty()
     }
 
     pub fn paste(&mut self) {
-        if !self.can_paste() {
+        let Clipboard { items, pictures } = self.clipboard.borrow().clone();
+        let Some(bounds) = union(items.iter().map(|i| item_rect(i.as_ref()))) else {
             return;
-        }
-        let clipboard = std::mem::take(&mut *self.clipboard.borrow_mut());
+        };
         let visible = self.view.visible_doc_rect();
         // Copied out of view (further down, or on another page), the paste lands in view.
-        let t = Affine::translate(match clipboard.bounds() {
-            Some(b) if !overlaps(b, visible) => visible.center() - b.center(),
-            _ => Vec2::new(PASTE_OFFSET, PASTE_OFFSET),
+        let t = Affine::translate(if overlaps(bounds, visible) {
+            Vec2::new(PASTE_OFFSET, PASTE_OFFSET)
+        } else {
+            visible.center() - bounds.center()
         });
-        let strokes: Vec<Stroke> = clipboard
-            .strokes
-            .iter()
-            .map(|s| Stroke {
-                id: self.doc.alloc_id(),
-                ..transform_stroke(s, t)
-            })
-            .collect();
-        let images: Vec<Image> = clipboard
-            .images
-            .iter()
-            .map(|i| Image {
-                id: self.doc.alloc_id(),
-                ..transform_image(i, t)
-            })
-            .collect();
-        let texts: Vec<TextBox> = clipboard
-            .texts
-            .iter()
-            .map(|x| TextBox {
-                id: self.doc.alloc_id(),
-                ..transform_text(x, t)
-            })
-            .collect();
-        let maths: Vec<MathBox> = clipboard
-            .maths
-            .iter()
-            .map(|m| MathBox {
-                id: self.doc.alloc_id(),
-                ..transform_math(m, t)
-            })
-            .collect();
         // The pasted pictures render here, on whatever page receives the paste.
-        for (name, bytes) in &clipboard.pictures {
+        for (name, bytes) in &pictures {
             if !self.pictures.contains_key(name) {
-                self.add_picture(name, bytes.to_vec());
+                self.add_picture(name, bytes.clone());
             }
         }
-        let copied = clipboard
-            .strokes
+        let items: Vec<Item> = items
             .iter()
-            .map(|s| s.id)
-            .chain(clipboard.images.iter().map(|i| i.id))
-            .chain(clipboard.texts.iter().map(|x| x.id))
-            .chain(clipboard.maths.iter().map(|m| m.id));
-        let pasted = strokes
-            .iter()
-            .map(|s| s.id)
-            .chain(images.iter().map(|i| i.id))
-            .chain(texts.iter().map(|x| x.id))
-            .chain(maths.iter().map(|m| m.id));
-        let mut stacked: Vec<((i64, StrokeId), StrokeId)> = copied
-            .zip(pasted)
-            .map(|(old, new)| {
-                (
-                    clipboard.stacking.get(&old).copied().unwrap_or((0, old)),
-                    new,
-                )
-            })
+            .map(|i| transformed(i.as_ref(), t).with_id(self.doc.alloc_id()))
             .collect();
-        stacked.sort_by_key(|(key, _)| *key);
-        let order: Vec<StrokeId> = stacked.iter().map(|(_, id)| *id).collect();
+        self.selection = items.iter().map(Item::id).collect();
+        for item in &items {
+            self.tiles
+                .invalidate(TileLayer::Base, item_rect(item.as_ref()));
+        }
         // The next paste lands a step further along.
-        *self.clipboard.borrow_mut() = Clipboard {
-            strokes: strokes.clone(),
-            images: images.clone(),
-            texts: texts.clone(),
-            maths: maths.clone(),
-            pictures: clipboard.pictures,
-            stacking: order
-                .iter()
-                .enumerate()
-                .map(|(z, id)| (*id, (z as i64, *id)))
-                .collect(),
-        };
-        self.doc.stack_new_on_top(&order);
-        self.selection = order.into_iter().collect();
-        for r in strokes
-            .iter()
-            .map(ductus_ink::bounds)
-            .chain(images.iter().map(image_rect))
-            .chain(maths.iter().map(math_rect))
-        {
-            self.tiles.invalidate(TileLayer::Base, r);
-        }
-        let cmd = Command::batch([
-            (!strokes.is_empty()).then_some(Command::AddMany(strokes)),
-            (!images.is_empty()).then_some(Command::AddImages(images)),
-            (!texts.is_empty()).then_some(Command::AddTexts(texts)),
-            (!maths.is_empty()).then_some(Command::AddMaths(maths)),
-        ]);
-        if let Some(cmd) = cmd {
-            self.history.apply(&mut self.doc, cmd);
-            self.sync_layout();
-        }
+        self.clipboard.borrow_mut().items.clone_from(&items);
+        self.commit(Command::Add(items));
         self.redraw_overlay();
     }
 
     pub fn recolor_selection(&mut self, color: Rgba) {
-        let before: Vec<Stroke> = self
-            .selected_strokes()
-            .filter(|s| s.style.tool == Tool::Pen && s.style.color != color)
-            .cloned()
-            .collect();
-        if before.is_empty() {
+        let changed = |s: &&Stroke| s.style.tool == Tool::Pen && s.style.color != color;
+        let strokes: Vec<Stroke> = self.selected_strokes().filter(changed).cloned().collect();
+        if strokes.is_empty() {
             return;
         }
-        let after: Vec<Stroke> = before
-            .iter()
-            .map(|s| {
-                let mut c = s.clone();
-                c.style.color = color;
-                c
-            })
-            .collect();
-        for s in &after {
+        for s in &strokes {
             self.paths.remove(&s.id);
-            self.outlined = None;
             self.tiles
                 .invalidate(TileLayer::Base, ductus_ink::bounds(s));
         }
-        self.history
-            .apply(&mut self.doc, Command::Replace { before, after });
+        let before = strokes.iter().cloned().map(Item::Stroke).collect();
+        let recolored = |mut s: Stroke| {
+            s.style.color = color;
+            Item::Stroke(s)
+        };
+        let after = strokes.into_iter().map(recolored).collect();
+        self.commit(Command::Replace { before, after });
     }
 
     /// PNG bytes the page's images show; ones that don't decode show nothing.
-    pub fn add_picture(&mut self, name: &str, bytes: Vec<u8>) {
+    pub fn add_picture(&mut self, name: &str, bytes: impl Into<Png>) {
         self.pictures.insert(
             name.to_owned(),
             PictureData {
@@ -847,12 +600,13 @@ impl Canvas {
             },
         );
         for image in self.doc.images().iter().filter(|i| i.source == name) {
-            self.tiles.invalidate(TileLayer::Base, image_rect(image));
+            self.tiles
+                .invalidate(TileLayer::Base, item_rect(ItemRef::Image(image)));
         }
     }
 
-    pub fn picture_bytes(&self, name: &str) -> Option<&[u8]> {
-        self.pictures.get(name).map(|p| &*p.bytes)
+    pub fn picture_bytes(&self, name: &str) -> Option<Png> {
+        Some(self.pictures.get(name)?.bytes.clone())
     }
 
     pub fn insert_picture(&mut self, bytes: Vec<u8>, at: Option<Point>) -> bool {
@@ -902,23 +656,22 @@ impl Canvas {
         let mut images = Vec::new();
         for (name, (w, h)) in placed {
             let (width, height) = (w * fit, h * fit);
-            images.push(Image {
+            images.push(Item::Image(Image {
                 id: self.doc.alloc_id(),
                 source: name,
                 x: (center.x - width / 2.0).round(),
                 y: y.round(),
                 width,
                 height,
-            });
+            }));
             y += height + PICTURE_GAP * fit;
         }
         for image in &images {
-            self.tiles.invalidate(TileLayer::Base, image_rect(image));
+            self.tiles
+                .invalidate(TileLayer::Base, item_rect(image.as_ref()));
         }
-        self.selection = images.iter().map(|i| i.id).collect();
-        self.history
-            .apply(&mut self.doc, Command::AddImages(images));
-        self.sync_layout();
+        self.selection = images.iter().map(Item::id).collect();
+        self.commit(Command::Add(images));
         self.tool = ToolMode::Lasso;
         self.redraw_overlay();
         true
@@ -931,48 +684,47 @@ impl Canvas {
         vp: &Viewport,
         clip: Option<&tiny_skia::Mask>,
     ) {
-        let Some(image) = self.doc.image_index_of(id).map(|i| &self.doc.images()[i]) else {
-            return;
-        };
-        if let Some(picture) = self
-            .pictures
-            .get(&image.source)
-            .and_then(|p| p.picture(self.dark_pages))
-        {
-            ductus_render::render_picture(pixmap, vp, picture, image_rect(image), clip);
+        if let Some(image) = self.doc.image(id) {
+            self.render_image(image, pixmap, vp, clip);
+        }
+    }
+
+    fn render_image(
+        &self,
+        image: &Image,
+        pixmap: &mut Pixmap,
+        vp: &Viewport,
+        clip: Option<&tiny_skia::Mask>,
+    ) {
+        let picture = self.pictures.get(&image.source);
+        if let Some(picture) = picture.and_then(|p| p.picture(self.dark_pages)) {
+            let rect = item_rect(ItemRef::Image(image));
+            ductus_render::render_picture(pixmap, vp, picture, rect, clip);
         }
     }
 
     pub(crate) fn overlay_bounds(&self) -> Option<Rect> {
         let pad = 4.0 / self.view.zoom;
-        let mut bounds = self.active.as_ref().map(|a| a.bounds);
-        if let Some(Gesture::Lasso { points }) = &self.gesture {
-            let lasso = points.iter().fold(None::<Rect>, |r, p| {
-                Some(r.map_or(Rect::from_points(*p, *p), |r| r.union_pt(*p)))
-            });
-            bounds = match (bounds, lasso) {
-                (Some(a), Some(b)) => Some(a.union(b)),
-                (a, b) => a.or(b),
-            };
-        }
-        if let Some(mark) = self.mark_bounds() {
-            bounds = Some(bounds.map_or(mark, |b| b.union(mark)));
-        }
-        for line in self.text_selection_lines() {
-            bounds = Some(bounds.map_or(line, |b| b.union(line)));
-        }
-        if let Some(draft) = self.math_draft_bounds() {
-            bounds = Some(bounds.map_or(draft, |b| b.union(draft)));
-        }
-        if let Some(line) = self.spacing_line() {
-            let line = line + self.overlay_transform().translation();
-            bounds = Some(bounds.map_or(line, |b| b.union(line)));
-        }
-        if let Some(frame) = self.frame_moved(self.overlay_transform()) {
-            let grips = frame.inflate(10.0 / self.view.zoom, 10.0 / self.view.zoom);
-            bounds = Some(bounds.map_or(grips, |b| b.union(grips)));
-        }
-        bounds.map(|b| b.inflate(pad, pad))
+        let lasso = match &self.gesture {
+            Some(Gesture::Lasso { points }) => {
+                union(points.iter().map(|p| Rect::from_points(*p, *p)))
+            }
+            _ => None,
+        };
+        let t = self.overlay_transform();
+        let grips = self
+            .frame_moved(t)
+            .map(|f| f.inflate(10.0 / self.view.zoom, 10.0 / self.view.zoom));
+        let parts = [
+            self.active.as_ref().map(|a| a.bounds),
+            lasso,
+            self.mark,
+            self.math_draft_bounds(),
+            self.spacing_line().map(|line| line + t.translation()),
+            grips,
+        ];
+        let parts = parts.into_iter().flatten();
+        union(parts.chain(self.text_selection_lines())).map(|b| b.inflate(pad, pad))
     }
 
     pub(crate) fn render_overlay(&self, pixmap: &mut Pixmap, vp: &Viewport) {
@@ -982,40 +734,26 @@ impl Canvas {
         let clip = ductus_render::ink_clip(pixmap, vp, &self.layout);
         let t = self.overlay_transform();
         if self.transforming() {
-            for image in self.selected_images() {
-                if let Some(picture) = self
-                    .pictures
-                    .get(&image.source)
-                    .and_then(|p| p.picture(self.dark_pages))
-                {
-                    let r = transform_image(image, t);
-                    ductus_render::render_picture(
-                        pixmap,
-                        vp,
-                        picture,
-                        image_rect(&r),
-                        clip.as_ref(),
-                    );
+            for item in self.selected() {
+                // Ink comes below; the frontend draws text.
+                if matches!(item, ItemRef::Stroke(_) | ItemRef::Text(_)) {
+                    continue;
                 }
-            }
-            for math in self.selected_maths() {
-                let paths = math_paths(&transform_math(math, t));
-                ductus_render::render_strokes(pixmap, vp, paths.iter(), clip.as_ref());
+                match transformed(item, t) {
+                    Item::Image(i) => self.render_image(&i, pixmap, vp, clip.as_ref()),
+                    Item::Math(m) => {
+                        let paths = math_paths(&m);
+                        ductus_render::render_strokes(pixmap, vp, paths.iter(), clip.as_ref());
+                    }
+                    _ => {}
+                }
             }
             // The cached outlines, moved: outlining every selected stroke per tile was too slow.
             let paths: Vec<&StrokePath> = self
                 .selected_strokes()
                 .filter_map(|s| self.paths.get(&s.id)?.built())
                 .collect();
-            for layer in [Layer::Highlight, Layer::Ink] {
-                ductus_render::render_strokes_moved(
-                    pixmap,
-                    vp,
-                    paths.iter().copied().filter(|p| p.layer == layer),
-                    t,
-                    clip.as_ref(),
-                );
-            }
+            ductus_render::render_layered(pixmap, vp, &paths, t, clip.as_ref());
         }
         ductus_render::render_strokes(pixmap, vp, self.active.iter(), clip.as_ref());
         self.render_math_draft(pixmap, vp);
@@ -1027,12 +765,7 @@ impl Canvas {
             let ends = [Point::new(line.x0, y), Point::new(line.x1, y)];
             ductus_render::render_guide(pixmap, vp, &ends, false, SELECTION_COLOR);
         } else if let Some(b) = self.frame_moved(t) {
-            let corners = [
-                Point::new(b.x0, b.y0),
-                Point::new(b.x1, b.y0),
-                Point::new(b.x1, b.y1),
-                Point::new(b.x0, b.y1),
-            ];
+            let corners = corners(b);
             ductus_render::render_guide(pixmap, vp, &corners, true, SELECTION_COLOR);
             for corner in corners {
                 ductus_render::render_handle(pixmap, vp, corner, SELECTION_COLOR);

@@ -1,5 +1,6 @@
 #include "ductus-qt/cpp/uitest.h"
 #include "ductus-qt/cpp/inkcanvas.h"
+#include "ductus-qt/cpp/rustconv.h"
 #include "ductus-qt/src/ffi.cxxqt.h"
 
 #include <QClipboard>
@@ -26,6 +27,8 @@
 
 #include <cstdio>
 
+using namespace Qt::StringLiterals;
+
 namespace {
 
 // Never freed: Qt keeps the registered device for the application's lifetime.
@@ -34,7 +37,7 @@ const QPointingDevice *stylus(QPointingDevice::PointerType type)
     auto make = [](qint64 id, QPointingDevice::PointerType pointer) {
         using Cap = QInputDevice::Capability;
         auto *device = new QPointingDevice(
-            QStringLiteral("Test Stylus"), id, QInputDevice::DeviceType::Stylus, pointer,
+            u"Test Stylus"_s, id, QInputDevice::DeviceType::Stylus, pointer,
             Cap::Position | Cap::Pressure | Cap::XTilt | Cap::YTilt | Cap::Hover, 1, 3,
             QString(), QPointingDeviceUniqueId::fromNumericId(id));
         QWindowSystemInterface::registerInputDevice(device);
@@ -49,7 +52,7 @@ const QPointingDevice *stylus(QPointingDevice::PointerType type)
 const QPointingDevice *touchpad()
 {
     static const QPointingDevice *device = [] {
-        auto *d = new QPointingDevice(QStringLiteral("Test Touchpad"), 4203,
+        auto *d = new QPointingDevice(u"Test Touchpad"_s, 4203,
                                       QInputDevice::DeviceType::TouchPad,
                                       QPointingDevice::PointerType::Generic,
                                       QInputDevice::Capability::Position, 1, 3);
@@ -80,7 +83,7 @@ Qt::MouseButtons sideButton(const QString &arg)
 
 QPointF parsePoint(const QString &token)
 {
-    const QStringList xy = token.split(QLatin1Char(','));
+    const QStringList xy = token.split(u',');
     return xy.size() == 2 ? QPointF(xy[0].toDouble(), xy[1].toDouble()) : QPointF();
 }
 
@@ -110,11 +113,14 @@ public:
 
     bool run(const QString &line)
     {
-        QStringList args = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        if (args.isEmpty() || args.first().startsWith(QLatin1Char('#')))
+        QStringList args = line.split(u' ', Qt::SkipEmptyParts);
+        if (args.isEmpty() || args.first().startsWith(u'#'))
             return true;
         const QString cmd = args.takeFirst();
-        const QString rest = line.section(QLatin1Char(' '), 1).trimmed();
+        const QString rest = line.section(u' ', 1).trimmed();
+        // Of `cmd A | B`.
+        const QString left = rest.section(u'|', 0, 0).trimmed();
+        const QString right = rest.section(u'|', 1).trimmed();
         std::fprintf(stderr, "[uitest] %s\n", qPrintable(line));
 
         if (cmd == u"wait") {
@@ -137,33 +143,29 @@ public:
             QTest::qWait(30);
         } else if (cmd == u"expect-active") {
             const bool want = args.value(0) != u"false";
-            for (int i = 0; i < 50 && m_window->isActive() != want; ++i)
-                QTest::qWait(20);
-            if (m_window->isActive() != want)
-                return fail(want ? QStringLiteral("window is not active") : QStringLiteral("window is active"));
+            if (!waitFor([&] { return m_window->isActive() == want; }, 1000))
+                return fail(want ? u"window is not active"_s : u"window is active"_s);
         } else if (cmd == u"pen-out") {
             QWindowSystemInterface::handleTabletEnterLeaveProximityEvent(
                 m_window, m_time += 5, stylus(QPointingDevice::PointerType::Pen), false);
             QWindowSystemInterface::flushWindowSystemEvents();
             QTest::qWait(30);
-                } else if (cmd == u"click") {
+        } else if (cmd == u"click") {
             QTest::mouseClick(m_window, Qt::LeftButton, {}, parsePoint(args.value(0)).toPoint());
         } else if (cmd == u"drag-item" || cmd == u"touchpad-drag-item") {
             // `drag-item A | B`: the mouse from item A's middle to item B's.
             QQuickItem *from = nullptr;
             QQuickItem *to = nullptr;
             // The list may still be catching up with a new row.
-            for (int i = 0; i < 40; ++i) {
-                from = findItem(m_window->contentItem(), rest.section(QLatin1Char('|'), 0, 0).trimmed());
-                to = findItem(m_window->contentItem(), rest.section(QLatin1Char('|'), 1).trimmed());
-                if (from && to)
-                    break;
-                QTest::qWait(50);
-            }
+            waitFor([&] {
+                from = findItem(m_window->contentItem(), left);
+                to = findItem(m_window->contentItem(), right);
+                return from && to;
+            }, 2000);
             if (!from || !to)
-                return fail(QStringLiteral("drag-item: no such items in ") + rest);
-            const QPoint a = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
-            const QPoint b = to->mapToScene(QPointF(to->width() / 2, to->height() / 2)).toPoint();
+                return fail(u"drag-item: no such items in "_s + rest);
+            const QPoint a = middle(from).toPoint();
+            const QPoint b = middle(to).toPoint();
             if (cmd == u"touchpad-drag-item")
                 touchpadDrag(a, b);
             else
@@ -174,12 +176,12 @@ public:
         } else if (cmd == u"click-item" || cmd == u"right-click-item" || cmd == u"ctrl-click-item") {
             const Qt::MouseButton button = cmd == u"right-click-item" ? Qt::RightButton : Qt::LeftButton;
             if (!clickItem(rest, button, cmd == u"ctrl-click-item" ? Qt::ControlModifier : Qt::NoModifier))
-                return fail(QStringLiteral("no visible item named ") + rest);
+                return fail(u"no visible item named "_s + rest);
         } else if (cmd == u"pen-tap") {
             QQuickItem *item = findItem(m_window->contentItem(), rest);
             if (!item)
-                return fail(QStringLiteral("no visible item named ") + rest);
-            const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+                return fail(u"no visible item named "_s + rest);
+            const QPointF at = middle(item);
             const auto *pen = stylus(QPointingDevice::PointerType::Pen);
             tablet(QEvent::TabletMove, pen, at, 0, Qt::NoButton);
             QTest::qWait(30);
@@ -189,15 +191,13 @@ public:
             QTest::qWait(80);
         } else if (cmd == u"type") {
             // A field that just appeared may get focus a moment later.
-            for (int i = 0; i < 40; ++i) {
+            waitFor([&] {
                 const QQuickItem *focus = m_window->activeFocusItem();
-                if (focus && (focus->flags() & QQuickItem::ItemAcceptsInputMethod))
-                    break;
-                QTest::qWait(50);
-            }
+                return focus && (focus->flags() & QQuickItem::ItemAcceptsInputMethod);
+            }, 2000);
             // QTest::keyClicks only exists for widgets.
             for (const QChar c : rest) {
-                const int key = c == QLatin1Char(' ') ? Qt::Key_Space : 0;
+                const int key = c == u' ' ? Qt::Key_Space : 0;
                 QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, QString(c));
                 QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier, QString(c));
                 QCoreApplication::sendEvent(m_window, &press);
@@ -205,52 +205,43 @@ public:
             }
             QTest::qWait(50);
         } else if (cmd == u"expect-file" || cmd == u"expect-no-file") {
-            const QString path = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/') + rest;
+            const QString path = inLibrary(rest);
             const bool want = cmd == u"expect-file";
             // Autosave runs shortly after edits.
-            for (int i = 0; i < 100 && QFileInfo::exists(path) != want; ++i)
-                QTest::qWait(100);
-            if (QFileInfo::exists(path) != want)
-                return fail((want ? QStringLiteral("missing file ") : QStringLiteral("unexpected file ")) + path);
+            if (!waitFor([&] { return QFileInfo::exists(path) == want; }, 10000))
+                return fail((want ? u"missing file "_s : u"unexpected file "_s) + path);
         } else if (cmd == u"expect-in-file" || cmd == u"expect-not-in-file") {
-            const QString path = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/')
-                + rest.section(QLatin1Char('|'), 0, 0).trimmed();
-            const QString text = rest.section(QLatin1Char('|'), 1).trimmed();
+            const QString path = inLibrary(left);
             const bool want = cmd == u"expect-in-file";
             auto contains = [&] {
                 QFile file(path);
-                return file.open(QIODevice::ReadOnly) && QString::fromUtf8(file.readAll()).contains(text);
+                return file.open(QIODevice::ReadOnly) && QString::fromUtf8(file.readAll()).contains(right);
             };
-            for (int i = 0; i < 100 && contains() != want; ++i)
-                QTest::qWait(100);
-            if (contains() != want)
-                return fail(path + (want ? QStringLiteral(" doesn't contain ") : QStringLiteral(" contains ")) + text);
+            if (!waitFor([&] { return contains() == want; }, 10000))
+                return fail(path + (want ? u" doesn't contain "_s : u" contains "_s) + right);
         } else if (cmd == u"expect-pdf-text") {
-            const QString path = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/')
-                + rest.section(QLatin1Char('|'), 0, 0).trimmed();
-            const QString text = rest.section(QLatin1Char('|'), 1).trimmed();
+            const QString path = inLibrary(left);
             const rust::String found = pdf_text(path.toStdString());
-            const QString all = QString::fromUtf8(found.data(), static_cast<qsizetype>(found.size()));
-            if (!all.contains(text))
-                return fail(path + QStringLiteral(" has no text ") + text + QStringLiteral(" (found: ") + all.left(200) + QLatin1Char(')'));
+            const QString all = toQ(found);
+            if (!all.contains(right))
+                return fail(path + u" has no text "_s + right + u" (found: "_s + all.left(200) + u')');
         } else if (cmd == u"export-folder") {
             // `export-folder FOLDER | FILE`, past the file dialog like export-pdf.
-            const QString root = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/');
+            const QString root = inLibrary({});
             bool ok = false;
             QMetaObject::invokeMethod(controller(), "exportFolder", Q_RETURN_ARG(bool, ok),
-                                      Q_ARG(QString, rest.section(QLatin1Char('|'), 0, 0).trimmed()),
-                                      Q_ARG(QString, root + rest.section(QLatin1Char('|'), 1).trimmed()));
+                                      Q_ARG(QString, left),
+                                      Q_ARG(QString, root + right));
             if (!ok)
-                return fail(QStringLiteral("export-folder failed"));
+                return fail(u"export-folder failed"_s);
         } else if (cmd == u"expect-pdf-pages") {
             // Counts page objects: enough for files Ductus wrote itself.
-            QString path = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/')
-                + rest.section(QLatin1Char('|'), 0, 0).trimmed();
+            QString path = inLibrary(left);
             // `folder/*.pdf` is the newest of them.
-            if (const QFileInfo info(path); info.fileName().contains(QLatin1Char('*')))
-                path = info.path() + QLatin1Char('/')
+            if (const QFileInfo info(path); info.fileName().contains(u'*'))
+                path = info.path() + u'/'
                     + info.dir().entryList({info.fileName()}, QDir::Files, QDir::Time).value(0);
-            const int expected = rest.section(QLatin1Char('|'), 1).trimmed().toInt();
+            const int expected = right.toInt();
             int pages = -1;
             for (int tries = 0; tries < 50 && pages != expected; ++tries) {
                 if (tries > 0)
@@ -258,142 +249,134 @@ public:
                 QFile file(path);
                 if (!file.open(QIODevice::ReadOnly))
                     continue;
-                static const QRegularExpression page(QStringLiteral("/Type\\s*/Page(?![s\\w])"));
+                static const QRegularExpression page(u"/Type\\s*/Page(?![s\\w])"_s);
                 const QString text = QString::fromLatin1(file.readAll());
                 pages = int(text.count(page));
                 // A page written on is in the file twice; the page tree Ductus writes has the count.
                 static const QRegularExpression tree(
-                    QStringLiteral("/Type\\s*/Pages\\s*/Kids\\s*\\[[^\\]]*\\]\\s*/Count (\\d+)"));
+                    u"/Type\\s*/Pages\\s*/Kids\\s*\\[[^\\]]*\\]\\s*/Count (\\d+)"_s);
                 for (const auto &m : tree.globalMatch(text))
                     pages = m.captured(1).toInt();
             }
             if (pages != expected)
-                return fail(QStringLiteral("%1 has %2 pages, expected %3").arg(path).arg(pages).arg(expected));
+                return fail(u"%1 has %2 pages, expected %3"_s.arg(path).arg(pages).arg(expected));
         } else if (cmd == u"copy-file") {
             // Replaces DST the way sync tools do: write elsewhere, then rename over it.
-            const QString root = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/');
-            const QString src = root + rest.section(QLatin1Char('|'), 0, 0).trimmed();
-            const QString dst = root + rest.section(QLatin1Char('|'), 1).trimmed();
-            const QString tmp = dst + QStringLiteral(".synctmp");
+            const QString root = inLibrary({});
+            const QString src = root + left;
+            const QString dst = root + right;
+            const QString tmp = dst + u".synctmp"_s;
             QFile::remove(tmp);
-            if (!QFile::copy(src, tmp) || !QFile::rename(tmp, dst + QStringLiteral(".x"))
+            if (!QFile::copy(src, tmp) || !QFile::rename(tmp, dst + u".x"_s)
                 || (QFile::exists(dst) && !QFile::remove(dst))
-                || !QFile::rename(dst + QStringLiteral(".x"), dst))
-                return fail(QStringLiteral("could not copy ") + src + QStringLiteral(" to ") + dst);
+                || !QFile::rename(dst + u".x"_s, dst))
+                return fail(u"could not copy "_s + src + u" to "_s + dst);
             QTest::qWait(100);
         } else if (cmd == u"block-file" || cmd == u"unblock-file") {
             // `block-file PATH`: a folder takes the file's place, so saving it fails for anyone.
-            const QString path = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/') + rest;
-            const QString aside = path + QStringLiteral(".aside");
+            const QString path = inLibrary(rest);
+            const QString aside = path + u".aside"_s;
             const bool ok = cmd == u"block-file" ? QFile::rename(path, aside) && QDir().mkdir(path)
                                                  : QDir().rmdir(path) && QFile::rename(aside, path);
             if (!ok)
-                return fail(cmd + QStringLiteral(": ") + rest);
+                return fail(cmd + u": "_s + rest);
             QTest::qWait(100);
         } else if (cmd == u"expect-clipboard") {
             const QString text = QGuiApplication::clipboard()->text();
             if (text != rest)
-                return fail(QStringLiteral("the clipboard holds \"%1\"").arg(text));
+                return fail(u"the clipboard holds \"%1\""_s.arg(text));
         } else if (cmd == u"clipboard-image") {
             const QImage image(rest);
             if (image.isNull())
-                return fail(QStringLiteral("cannot read ") + rest);
+                return fail(u"cannot read "_s + rest);
             QGuiApplication::clipboard()->setImage(image);
             QTest::qWait(100);
         } else if (cmd == u"setenv") {
-            qputenv(args.value(0).toUtf8(), rest.section(QLatin1Char(' '), 1).toUtf8());
+            qputenv(args.value(0).toUtf8(), rest.section(u' ', 1).toUtf8());
         } else if (cmd == u"put-file") {
-            const QString src = rest.section(QLatin1Char('|'), 0, 0).trimmed();
-            const QString dst = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/')
-                + rest.section(QLatin1Char('|'), 1).trimmed();
+            const QString src = left;
+            const QString dst = inLibrary(right);
             QDir().mkpath(QFileInfo(dst).absolutePath());
             if (!QFile::copy(src, dst))
-                return fail(QStringLiteral("could not copy ") + src + QStringLiteral(" to ") + dst);
+                return fail(u"could not copy "_s + src + u" to "_s + dst);
             QTest::qWait(100);
         } else if (cmd == u"import-pdf" || cmd == u"export-pdf") {
             // File dialogs can't be scripted, so these call the controller directly.
             QString result;
             bool ok = false;
             if (cmd == u"import-pdf" && args.value(0) == u"printout") {
-                QQuickItem *canvas = findItem(m_window->contentItem(), QStringLiteral("canvas"));
-                const QString file = QFileInfo(rest.section(QLatin1Char(' '), 1)).absoluteFilePath();
+                QQuickItem *canvas = findItem(m_window->contentItem(), u"canvas"_s);
+                const QString file = QFileInfo(rest.section(u' ', 1)).absoluteFilePath();
                 if (canvas)
                     QMetaObject::invokeMethod(canvas, "insertPdfFile", Q_RETURN_ARG(bool, ok), Q_ARG(QString, file));
             } else if (cmd == u"import-pdf") {
                 const bool annotate = args.value(0) == u"annotate";
-                const QString file = QFileInfo(rest.section(QLatin1Char(' '), 1)).absoluteFilePath();
+                const QString file = QFileInfo(rest.section(u' ', 1)).absoluteFilePath();
                 QString folder;
                 QMetaObject::invokeMethod(controller(), "defaultPageFolder", Q_RETURN_ARG(QString, folder));
                 QMetaObject::invokeMethod(controller(), "importPdf", Q_RETURN_ARG(QString, result),
                                           Q_ARG(QString, file), Q_ARG(bool, annotate), Q_ARG(QString, folder));
                 ok = !result.isEmpty();
             } else {
-                const QString file = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/') + rest;
+                const QString file = inLibrary(rest);
                 QMetaObject::invokeMethod(controller(), "exportPdf", Q_RETURN_ARG(bool, ok),
                                           Q_ARG(QString, file));
             }
             if (!ok)
-                return fail(cmd + QStringLiteral(" failed"));
+                return fail(cmd + u" failed"_s);
             QTest::qWait(300);
         } else if (cmd == u"import-notes") {
             // Read on a worker thread: waits until it asks where to save.
             const QString file = QFileInfo(rest).absoluteFilePath();
             QMetaObject::invokeMethod(controller(), "importNotes", Q_ARG(QString, file));
-            for (int i = 0; i < 300 && controller()->property("importing").toBool(); ++i)
-                QTest::qWait(100);
-            if (controller()->property("importing").toBool())
-                return fail(QStringLiteral("import-notes timed out"));
+            if (!waitFor([&] { return !controller()->property("importing").toBool(); }, 30000))
+                return fail(u"import-notes timed out"_s);
             QTest::qWait(300);
         } else if (cmd == u"print-pdf") {
             bool ok = false;
-            const QString file = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/') + rest;
+            const QString file = inLibrary(rest);
             QMetaObject::invokeMethod(controller(), "printToFile", Q_RETURN_ARG(bool, ok), Q_ARG(QString, file));
             if (!ok)
-                return fail(QStringLiteral("printing failed"));
+                return fail(u"printing failed"_s);
         } else if (cmd == u"expect-cursor") {
             const QCursor *cursor = QGuiApplication::overrideCursor();
-            const QString actual = cursor && cursor->shape() == Qt::BlankCursor ? QStringLiteral("hidden")
-                                                                                : QStringLiteral("shown");
+            const QString actual = cursor && cursor->shape() == Qt::BlankCursor ? u"hidden"_s
+                                                                                : u"shown"_s;
             if (actual != rest)
-                return fail(QStringLiteral("cursor is ") + actual);
+                return fail(u"cursor is "_s + actual);
         } else if (cmd == u"expect-prop") {
             // Waits a while for it: a list adds a new row's item with its next frame, and work such
             // as a screenshot or a PDF printout finishes later.
-            const QString expected = rest.section(QLatin1Char(' '), 2);
+            const QString expected = rest.section(u' ', 2);
             QString actual;
-            for (int i = 0; i < 150; ++i) {
-                QQuickItem *item = findItem(m_window->contentItem(), args.value(0));
-                actual = item ? item->property(args.value(1).toUtf8().constData()).toString()
-                              : QStringLiteral("(no item)");
-                if (actual == expected)
-                    break;
-                QTest::qWait(20);
-            }
-            if (actual != expected)
-                return fail(QStringLiteral("%1.%2 is %3, expected %4")
+            const bool ok = waitFor([&] {
+                const QQuickItem *item = findItem(m_window->contentItem(), args.value(0));
+                actual = item ? item->property(args.value(1).toUtf8().constData()).toString() : u"(no item)"_s;
+                return actual == expected;
+            }, 3000);
+            if (!ok)
+                return fail(u"%1.%2 is %3, expected %4"_s
                                 .arg(args.value(0), args.value(1), actual, expected));
         } else if (cmd == u"shot") {
             // `shot name`: a screenshot for looking at, in the shots folder.
             QTest::qWait(50);
             QDir().mkpath(m_shotDir);
-            m_window->grabWindow().save(m_shotDir + QLatin1Char('/') + rest + QStringLiteral(".png"));
+            m_window->grabWindow().save(m_shotDir + u'/' + rest + u".png"_s);
         } else if (cmd == u"expect-hidden") {
             if (findItem(m_window->contentItem(), rest))
-                return fail(rest + QStringLiteral(" is visible"));
+                return fail(rest + u" is visible"_s);
         } else if (cmd == u"expect-text") {
             const QString name = args.value(0);
-            const QString text = rest.section(QLatin1Char(' '), 1);
+            const QString text = rest.section(u' ', 1);
             // Lists create their rows a frame or two later.
             QString actual;
-            for (int i = 0; i < 20; ++i) {
-                QQuickItem *item = findItem(m_window->contentItem(), name);
+            const bool ok = waitFor([&] {
+                const QQuickItem *item = findItem(m_window->contentItem(), name);
                 actual = item ? item->property("text").toString() : QString();
-                if (item && actual.contains(text))
-                    break;
-                QTest::qWait(100);
-            }
-            if (!actual.contains(text))
-                return fail(QStringLiteral("%1 shows \"%2\", expected \"%3\"").arg(name, actual, text));
+                return actual.contains(text);
+            }, 2000);
+            if (!ok)
+                return fail(u"%1 shows \"%2\", expected \"%3\""_s.arg(name, actual, text));
         } else if (cmd == u"touch") {
             touchDrag(args);
         } else if (cmd == u"pinch") {
@@ -403,24 +386,41 @@ public:
         } else if (cmd == u"key") {
             QTest::keySequence(m_window, QKeySequence::fromString(args.value(0)));
         } else {
-            return fail(QStringLiteral("unknown command ") + cmd);
+            return fail(u"unknown command "_s + cmd);
         }
         return true;
     }
 
 private:
+    static QString inLibrary(const QString &path)
+    {
+        return qEnvironmentVariable("DUCTUS_LIBRARY") + u'/' + path;
+    }
+
+    /// Whether it comes true within `ms`.
+    template <typename Condition>
+    static bool waitFor(Condition condition, int ms)
+    {
+        return QTest::qWaitFor([&]() -> bool { return condition(); }, ms);
+    }
+
+    static QPointF middle(const QQuickItem *item)
+    {
+        return item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+    }
+
     bool fail(const QString &message)
     {
         std::fprintf(stderr, "[uitest] ERROR: %s\n", qPrintable(message));
         QDir().mkpath(m_shotDir);
-        m_window->grabWindow().save(m_shotDir + QStringLiteral("/failure.png"));
+        m_window->grabWindow().save(m_shotDir + u"/failure.png"_s);
         return false;
     }
 
     QObject *controller()
     {
-        return qmlEngine(m_window)->singletonInstance<QObject *>(QStringLiteral("Ductus"),
-                                                                 QStringLiteral("AppController"));
+        return qmlEngine(m_window)->singletonInstance<QObject *>(u"Ductus"_s,
+                                                                 u"AppController"_s);
     }
 
     void mouseDrag(QPoint a, QPoint b)
@@ -476,7 +476,7 @@ private:
             if (const Qt::MouseButtons button = sideButton(arg)) {
                 held |= button;
             } else if (arg.startsWith(u"p=")) {
-                const QStringList range = arg.mid(2).split(QLatin1Char('-'));
+                const QStringList range = arg.mid(2).split(u'-');
                 p0 = range.value(0).toDouble();
                 p1 = range.size() > 1 ? range.value(1).toDouble() : p0;
             } else {
@@ -605,7 +605,7 @@ private:
         if (!item)
             return false;
         reveal(item);
-        const QPointF center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        const QPointF center = middle(item);
         QTest::mouseClick(m_window, button, modifiers, center.toPoint());
         QTest::qWait(60);
         return true;
@@ -628,7 +628,7 @@ void startUiTest(QQuickWindow *window, const QString &scriptPath, const QString 
             status = 2;
         } else {
             Runner runner(window, shotDir);
-            const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
+            const QStringList lines = QString::fromUtf8(file.readAll()).split(u'\n');
             for (const QString &line : lines) {
                 if (!runner.run(line.trimmed())) {
                     status = 1;

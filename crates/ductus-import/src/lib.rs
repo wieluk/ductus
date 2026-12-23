@@ -6,8 +6,8 @@ mod rnote;
 mod sheets;
 mod xournal;
 
-use ductus_core::{Document, InkPoint, Rgba};
-use ductus_format::{Error, Library};
+use ductus_core::{Document, InkPoint, Png, Rgba, Stroke, StrokeId, StrokeStyle};
+use ductus_format::{Error, Library, escape_markdown};
 use std::path::Path;
 
 /// File extensions that can be imported, lower case.
@@ -19,7 +19,7 @@ pub struct ImportedPage {
     /// The PDF the page is written over.
     pub pdf: Option<Vec<u8>>,
     /// PNG pictures by the names the document's images use; saved inside the page.
-    pub pictures: Vec<(String, Vec<u8>)>,
+    pub pictures: Vec<(String, Png)>,
 }
 
 pub enum Entry {
@@ -41,6 +41,15 @@ pub struct Import {
     pub entry: Entry,
     /// What couldn't be brought over, for the user.
     pub warnings: Vec<String>,
+}
+
+impl Import {
+    fn page(page: ImportedPage, warnings: Vec<String>) -> Self {
+        Self {
+            entry: Entry::Page(Box::new(page)),
+            warnings,
+        }
+    }
 }
 
 pub struct Saved {
@@ -95,7 +104,7 @@ fn save_entry(
                 &name,
                 page.document.clone(),
                 page.pdf.as_deref(),
-                &page.pictures,
+                page.pictures.iter().cloned(),
             )?;
             first_page.get_or_insert_with(|| rel.clone());
             Ok(rel)
@@ -134,16 +143,8 @@ fn save_entry(
 
 /// A title as a file name: characters file systems refuse become dashes.
 fn file_name(title: &str) -> String {
-    let name: String = title
-        .chars()
-        .map(|c| {
-            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
-                '-'
-            } else {
-                c
-            }
-        })
-        .collect();
+    let refused = |c: char| r#"/\:*?"<>|"#.contains(c) || c.is_control();
+    let name = title.replace(refused, "-");
     let name = name.trim().trim_matches('.').trim();
     if name.is_empty() {
         "Imported".into()
@@ -152,107 +153,145 @@ fn file_name(title: &str) -> String {
     }
 }
 
-/// Unpacked data from one stream or package entry; more than this is a broken or hostile file.
-pub(crate) const MAX_UNPACKED: u64 = 512 << 20;
+/// Unpacked data from one file; more than this is a broken or hostile one.
+const MAX_UNPACKED: u64 = 512 << 20;
+
+fn too_large() -> Error {
+    Error::Invalid("The file unpacks to more than 512 MB.".into())
+}
 
 /// Reads at most `MAX_UNPACKED` bytes: a few bytes of gzip can unpack to gigabytes.
-pub(crate) fn read_unpacked(reader: impl std::io::Read) -> Result<Vec<u8>, Error> {
+fn read_unpacked(reader: impl std::io::Read) -> Result<Vec<u8>, Error> {
     use std::io::Read as _;
     let mut out = Vec::new();
     reader.take(MAX_UNPACKED + 1).read_to_end(&mut out)?;
     if out.len() as u64 > MAX_UNPACKED {
-        return Err(Error::Invalid(
-            "The file unpacks to more than 512 MB.".into(),
-        ));
+        return Err(too_large());
     }
     Ok(out)
 }
 
+/// Unpacked if it's gzipped, else as it is.
+fn gunzip(raw: Vec<u8>) -> Result<Vec<u8>, Error> {
+    if raw.starts_with(&[0x1f, 0x8b]) {
+        read_unpacked(flate2::read::MultiGzDecoder::new(&raw[..]))
+    } else {
+        Ok(raw)
+    }
+}
+
 /// A file's name without extension, or `fallback`.
-pub(crate) fn stem(path: &Path, fallback: &str) -> String {
+fn stem(path: &Path, fallback: &str) -> String {
     path.file_stem()
         .map_or_else(|| fallback.into(), |s| s.to_string_lossy().into_owned())
 }
 
-pub(crate) fn pdf_error(e: ductus_pdf::Error) -> Error {
-    Error::Invalid(e.to_string())
+const PNG_START: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// A page's pictures as PNG, named by content like pictures pasted in.
+#[derive(Default)]
+struct Pictures(Vec<(String, Png)>);
+
+impl Pictures {
+    /// The name the document uses for it.
+    fn add(&mut self, bytes: &[u8]) -> Option<String> {
+        let png = if bytes.starts_with(PNG_START) {
+            bytes.into()
+        } else {
+            Png::from(encode_png(&image::load_from_memory(bytes).ok()?)?)
+        };
+        let name = ductus_core::picture_name(&png);
+        if !self.0.iter().any(|(n, _)| *n == name) {
+            self.0.push((name.clone(), png));
+        }
+        Some(name)
+    }
 }
 
-/// Ductus stores pictures as PNG, named by content like pictures pasted in.
-pub(crate) fn picture(bytes: &[u8]) -> Option<(String, Vec<u8>)> {
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
-    let png = if bytes.starts_with(PNG) {
-        bytes.to_vec()
-    } else {
-        let decoded = image::load_from_memory(bytes).ok()?;
-        let mut out = std::io::Cursor::new(Vec::new());
-        decoded.write_to(&mut out, image::ImageFormat::Png).ok()?;
-        out.into_inner()
-    };
-    Some((ductus_core::picture_name(&png), png))
+fn encode_png(image: &image::DynamicImage) -> Option<Vec<u8>> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
+fn pixel_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    let (w, h) = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    Some((f64::from(w.max(1)), f64::from(h.max(1))))
+}
+
+/// Roughly how large text is when its box isn't stored, in the unit of its font size.
+fn text_size(text: &str, size: f64) -> (f64, f64) {
+    let longest = text.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+    let lines = text.lines().count().max(1);
+    (
+        longest.max(4) as f64 * size * 0.6,
+        lines as f64 * size * 1.35,
+    )
+}
+
+/// A stroke through (x, y, pressure).
+fn stroke(style: StrokeStyle, points: impl IntoIterator<Item = (f64, f64, f64)>) -> Stroke {
+    let points = points.into_iter().map(|(x, y, pressure)| InkPoint {
+        pressure: pressure as f32,
+        ..InkPoint::at(x, y)
+    });
+    Stroke {
+        id: StrokeId(0),
+        style,
+        points: resample(points),
+    }
 }
 
 /// Points every two units, like Ductus's own: sparse ones (shapes, rulers) would lose their
 /// corners to smoothing, and dense ones (other apps sample far more) make pages slow.
-pub(crate) fn resample(mut points: Vec<InkPoint>) -> Vec<InkPoint> {
+fn resample(points: impl Iterator<Item = InkPoint>) -> Vec<InkPoint> {
     const STEP: f64 = 2.0;
     const MIN_STEP: f64 = 0.4;
     const MAX_PER_SEGMENT: f64 = 4096.0;
     let sane = |v: f64| v.is_finite() && v.abs() <= ductus_core::MAX_COORD;
-    points.retain(|p| sane(p.x) && sane(p.y) && p.pressure.is_finite());
-    let end = points.len().saturating_sub(1);
-    let mut kept: Vec<InkPoint> = Vec::with_capacity(points.len());
-    for (i, p) in points.into_iter().enumerate() {
+    let mut points = points
+        .filter(|p| sane(p.x) && sane(p.y) && p.pressure.is_finite())
+        .peekable();
+    let mut kept: Vec<InkPoint> = Vec::new();
+    while let Some(p) = points.next() {
         match kept.last_mut() {
             // Like the pen: a press harder in place still counts.
-            Some(last) if i < end && (p.x - last.x).hypot(p.y - last.y) < MIN_STEP => {
+            Some(last)
+                if points.peek().is_some() && (p.x - last.x).hypot(p.y - last.y) < MIN_STEP =>
+            {
                 last.pressure = last.pressure.max(p.pressure);
             }
             _ => kept.push(p),
         }
     }
-    let points = kept;
-    let mut out = Vec::with_capacity(points.len());
-    for pair in points.windows(2) {
+    let mut out = Vec::with_capacity(kept.len());
+    for (a, b) in kept.iter().zip(kept.iter().skip(1)) {
         if out.len() >= ductus_core::MAX_POINTS {
             break;
         }
-        let (a, b) = (pair[0], pair[1]);
-        out.push(a);
-        let n = ((b.x - a.x).hypot(b.y - a.y) / STEP)
-            .ceil()
-            .min(MAX_PER_SEGMENT) as usize;
-        out.extend((1..n).map(|i| {
-            let t = i as f64 / n as f64;
+        out.push(*a);
+        let steps = ((b.x - a.x).hypot(b.y - a.y) / STEP).ceil();
+        let steps = steps.min(MAX_PER_SEGMENT) as usize;
+        out.extend((1..steps).map(|i| {
+            let t = i as f64 / steps as f64;
             InkPoint {
                 x: a.x + (b.x - a.x) * t,
                 y: a.y + (b.y - a.y) * t,
                 pressure: a.pressure + (b.pressure - a.pressure) * t as f32,
-                ..a
+                ..*a
             }
         }));
     }
-    out.extend(points.last());
-    out
-}
-
-/// Characters Markdown would read as formatting, escaped.
-pub(crate) fn escape_inline(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 8);
-    for c in text.chars() {
-        if matches!(
-            c,
-            '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '#' | '|' | '~'
-        ) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
+    out.extend(kept.last());
     out
 }
 
 /// Escapes a line start that would begin a list, a numbered list or a heading underline.
-pub(crate) fn guard_line_start(line: &mut String) {
+fn guard_line_start(line: &mut String) {
     let start = line.trim_start();
     let digits = start.chars().take_while(char::is_ascii_digit).count();
     let numbered = digits > 0 && matches!(start[digits..].chars().next(), Some('.' | ')'));
@@ -263,24 +302,19 @@ pub(crate) fn guard_line_start(line: &mut String) {
 }
 
 /// Plain text as Markdown that shows it unchanged.
-pub(crate) fn plain_markdown(text: &str) -> String {
-    let escape_line = |line: &str| {
-        let mut out = escape_inline(line.trim_end());
-        guard_line_start(&mut out);
-        out
+fn plain_markdown(text: &str) -> String {
+    let paragraph = |text: &str| {
+        let lines = text.lines().map(|line| {
+            let mut line = escape_markdown(line.trim_end());
+            guard_line_start(&mut line);
+            line
+        });
+        lines.collect::<Vec<_>>().join("\\\n")
     };
-    text.replace("\r\n", "\n")
-        .split("\n\n")
-        .map(|paragraph| {
-            paragraph
-                .lines()
-                .map(escape_line)
-                .collect::<Vec<_>>()
-                .join("\\\n")
-        })
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n")
+    let text = text.replace("\r\n", "\n");
+    let mut paragraphs: Vec<String> = text.split("\n\n").map(paragraph).collect();
+    paragraphs.retain(|p| !p.is_empty());
+    paragraphs.join("\n\n")
 }
 
 #[cfg(test)]
@@ -295,19 +329,12 @@ mod tests {
 
     #[test]
     fn long_gaps_get_points() {
-        let point = |x: f64| InkPoint {
-            x,
-            y: 0.0,
-            pressure: 1.0,
-            tilt_x: 0.0,
-            tilt_y: 0.0,
-            t: 0,
-        };
-        let dense = resample(vec![point(0.0), point(1.0), point(9.0)]);
+        let point = |x: f64| InkPoint::at(x, 0.0);
+        let dense = resample([0.0, 1.0, 9.0].map(point).into_iter());
         let xs: Vec<f64> = dense.iter().map(|p| p.x).collect();
         assert_eq!(xs, [0.0, 1.0, 3.0, 5.0, 7.0, 9.0]);
         // Dense samples thin out to the pen's spacing; the stroke still ends where it did.
-        let thin = resample((0..=10).map(|i| point(f64::from(i) * 0.1)).collect());
+        let thin = resample((0..=10).map(|i| point(f64::from(i) * 0.1)));
         let xs: Vec<f64> = thin.iter().map(|p| p.x).collect();
         assert_eq!(xs, [0.0, 0.4, 0.8, 1.0]);
     }

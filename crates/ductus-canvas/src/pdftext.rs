@@ -1,7 +1,7 @@
 //! Selecting the text of the PDF on the page: to copy, highlight or search for it.
 
 use crate::Canvas;
-use ductus_core::{Command, InkPoint, LinePattern, Rgba, Stroke, StrokeStyle, Tool};
+use ductus_core::{Command, InkPoint, Item, LinePattern, Rgba, Stroke, StrokeStyle, Tool};
 use ductus_render::PageChar;
 use kurbo::{BezPath, Point, Rect, Shape};
 use std::rc::Rc;
@@ -53,12 +53,9 @@ impl Canvas {
     /// The character nearest to a place on the screen, its distance, and the place beside it.
     fn nearest_char(&self, screen: Point) -> Option<(usize, usize, f64, Place)> {
         let p = self.view.to_doc(screen);
-        let sheets = self.layout().sheet_rects();
-        let below = |r: &Rect| (r.y0 - p.y).max(p.y - r.y1).max(0.0);
-        let sheet =
-            (0..sheets.len()).min_by(|&a, &b| below(&sheets[a]).total_cmp(&below(&sheets[b])))?;
+        let sheet = self.sheet_near(p.y)?;
         let chars = self.sheet_text(sheet);
-        let p = p - sheets[sheet].origin().to_vec2();
+        let p = p - self.layout.sheets[sheet].origin().to_vec2();
         let gap = |r: &Rect| {
             let dx = (r.x0 - p.x).max(p.x - r.x1).max(0.0);
             let dy = (r.y0 - p.y).max(p.y - r.y1).max(0.0);
@@ -229,20 +226,13 @@ impl Canvas {
             a: self.highlighter.color.a,
             ..color
         };
-        let strokes: Vec<Stroke> = self
+        let strokes: Vec<Item> = self
             .text_selection_lines()
             .into_iter()
             .map(|line| {
                 // Its ends are round and reach past its points.
                 let inset = (line.height() * 0.35).min(line.width() / 2.0);
-                let point = |x: f64| InkPoint {
-                    x,
-                    y: line.center().y,
-                    pressure: 0.5,
-                    tilt_x: 0.0,
-                    tilt_y: 0.0,
-                    t: 0,
-                };
+                let point = |x: f64| InkPoint::at(x, line.center().y);
                 Stroke {
                     id: self.doc.alloc_id(),
                     style: StrokeStyle {
@@ -253,13 +243,13 @@ impl Canvas {
                     },
                     points: vec![point(line.x0 + inset), point(line.x1 - inset)],
                 }
+                .into()
             })
             .collect();
         self.clear_text_selection();
         if !strokes.is_empty() {
-            self.history.apply(&mut self.doc, Command::AddMany(strokes));
             self.tiles.invalidate_layer(crate::TileLayer::Base);
-            self.sync_layout();
+            self.commit(Command::Add(strokes));
         }
     }
 

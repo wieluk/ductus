@@ -5,8 +5,6 @@
 #include <QPainter>
 #include <QQuickWindow>
 
-#include <functional>
-
 namespace {
 struct Queue
 {
@@ -17,7 +15,12 @@ struct Queue
 Queue &queue()
 {
     // Never destroyed: timers may not outlive the application.
-    static auto *queue = new Queue;
+    static Queue *queue = nullptr;
+    if (!queue) {
+        queue = new Queue;
+        queue->timer.setInterval(15);
+        QObject::connect(&queue->timer, &QTimer::timeout, &queue->timer, &SheetThumbnail::drawNext);
+    }
     return *queue;
 }
 }
@@ -98,29 +101,26 @@ void SheetThumbnail::itemChange(ItemChange change, const ItemChangeData &value)
 void SheetThumbnail::enqueue()
 {
     Queue &q = queue();
-    if (q.items.contains(this))
+    if (!q.items.contains(this))
+        q.items << this;
+    if (!q.timer.isActive())
+        q.timer.start();
+}
+
+void SheetThumbnail::drawNext()
+{
+    Queue &q = queue();
+    while (!q.items.isEmpty() && !q.items.first())
+        q.items.removeFirst();
+    if (q.items.isEmpty()) {
+        q.timer.stop();
         return;
-    q.items << this;
-    if (q.timer.isActive())
+    }
+    SheetThumbnail *next = q.items.first();
+    if (next->m_canvas && next->m_canvas->engine().is_drawing())
         return;
-    static const bool connected = [&q] {
-        QObject::connect(&q.timer, &QTimer::timeout, &q.timer, [&q] {
-            while (!q.items.isEmpty() && !q.items.first())
-                q.items.removeFirst();
-            if (q.items.isEmpty()) {
-                q.timer.stop();
-                return;
-            }
-            SheetThumbnail *next = q.items.first();
-            if (next->m_canvas && next->m_canvas->engine().is_drawing())
-                return;
-            q.items.removeFirst();
-            next->render();
-        });
-        return true;
-    }();
-    Q_UNUSED(connected);
-    q.timer.start(15);
+    q.items.removeFirst();
+    next->render();
 }
 
 void SheetThumbnail::render()

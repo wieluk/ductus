@@ -1,10 +1,10 @@
 //! Moving, turning, deleting and adding the pages of an open PDF, ink and all.
 
-use super::{LibraryHandle, OpenKind, OpenPage, Result, lines_for_pdf, pdf_error};
+use super::{LibraryHandle, OpenKind, OpenPage, Result, is_pdf_path, pdf_error, place, write_pdf};
 use crate::engine::CanvasEngine;
 use crate::ffi::qobject::SheetMove;
-use ductus_core::{Document, Image, SheetEdit};
-use ductus_format::RecognizedLine;
+use ductus_core::{Document, Image, Png, SheetEdit};
+use ductus_format::{Error, RecognizedLine};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Undo keeps at most this much of earlier files; the page's versions reach further back.
@@ -41,7 +41,7 @@ impl SheetHistory {
 }
 
 /// A PNG after clockwise quarter turns.
-fn turned_png(png: &[u8], turns: u8) -> Option<Vec<u8>> {
+fn turned_png(png: &[u8], turns: u8) -> Option<Png> {
     let mut pixmap = tiny_skia::Pixmap::decode_png(png).ok()?;
     for _ in 0..turns % 4 {
         let (w, h) = (pixmap.width() as usize, pixmap.height() as usize);
@@ -53,15 +53,15 @@ fn turned_png(png: &[u8], turns: u8) -> Option<Vec<u8>> {
         }
         pixmap = next;
     }
-    pixmap.encode_png().ok()
+    Some(pixmap.encode_png().ok()?.into())
 }
 
 /// Arranges the document and returns the pictures that were turned with their sheets.
 fn arrange(
     doc: &mut Document,
     edits: &[SheetEdit],
-    picture: &dyn Fn(&str) -> Option<Vec<u8>>,
-) -> BTreeMap<String, Vec<u8>> {
+    picture: &dyn Fn(&str) -> Option<Png>,
+) -> BTreeMap<String, Png> {
     let mut pictures = BTreeMap::new();
     doc.rearrange(edits, |image: &Image, turns| {
         let turned = picture(&image.source).and_then(|png| turned_png(&png, turns));
@@ -111,7 +111,7 @@ fn moved_lines(
                 (was.rect.2 - r.width()).abs() < 1.0 && (was.rect.3 - r.height()).abs() < 1.0;
             same.then(|| RecognizedLine {
                 key: line.key.clone(),
-                rect: (r.x0, r.y0, r.width(), r.height()),
+                rect: place(r),
                 ..was.clone()
             })
         })
@@ -136,9 +136,7 @@ impl LibraryHandle {
             .collect();
         let kept: HashSet<usize> = edits.iter().filter(|e| !e.blank).map(|e| e.from).collect();
         if edits.iter().any(|e| e.from >= count) || kept.is_empty() {
-            return Err(ductus_format::Error::Invalid(
-                "The PDF doesn't have these pages.".into(),
-            ));
+            return Err(Error::Invalid("The PDF doesn't have these pages.".into()));
         }
         let (step, updated) = self.arranged(canvas, &edits)?;
         // Deleted pages can always be found among the versions.
@@ -146,11 +144,8 @@ impl LibraryHandle {
             self.library.keep_version(&path)?;
         }
         self.write_file(&path, &updated)?;
-        let mut history = self
-            .open
-            .as_mut()
-            .map(|o| std::mem::take(&mut o.sheets))
-            .unwrap_or_default();
+        let open = self.open.as_mut();
+        let mut history = open.map_or_else(Default::default, |o| std::mem::take(&mut o.sheets));
         history.undo.push(step);
         history.redo.clear();
         history.trim();
@@ -162,32 +157,22 @@ impl LibraryHandle {
     /// The page's file as it is and as it becomes.
     fn arranged(&self, canvas: &CanvasEngine, edits: &[SheetEdit]) -> Result<(Step, Vec<u8>)> {
         let Some(open) = &self.open else {
-            return Err(ductus_format::Error::Invalid("No page is open.".into()));
+            return Err(Error::Invalid("No page is open.".into()));
         };
         let (path, doc) = (open.path.as_str(), canvas.canvas().document());
         match &open.kind {
-            OpenKind::Pdf { recognized } => {
+            OpenKind::Pdf => {
                 let mut after = doc.clone();
-                let picture = |name: &str| Some(canvas.canvas().picture_bytes(name)?.to_vec());
+                let picture = |name: &str| canvas.canvas().picture_bytes(name);
                 let pictures = arrange(&mut after, edits, &picture);
                 let picture = |name: &str| pictures.get(name).cloned().or_else(|| picture(name));
-                let recognized = moved_lines(doc, &after, recognized);
+                let recognized = moved_lines(doc, &after, &open.recognized);
                 let file = self.library.read_pdf(path)?;
-                let updated = ductus_pdf::strip_ductus_annotations(&file)
-                    .and_then(|plain| ductus_pdf::arrange_pages(&plain, edits))
-                    .and_then(|plain| {
-                        let sheets = ductus_core::stack_sheets(after.pdf_sheets());
-                        let additions = ductus_pdf::Additions {
-                            ink: &ductus_pdf::ink_by_page(&after),
-                            objects: &ductus_pdf::objects_by_page(&after, &picture),
-                            lines: &lines_for_pdf(&after, &recognized),
-                            bookmarks: &ductus_pdf::bookmarks_by_page(&after, &sheets),
-                            text_layer: &[],
-                        };
-                        ductus_pdf::write_annotations(&plain, &additions)
-                    })
-                    .map_err(pdf_error);
-                updated.map(|updated| (Step { file, pdf: None }, updated))
+                let arranged = ductus_pdf::read_saved(file.clone())
+                    .and_then(|(_, plain)| ductus_pdf::arrange_pages(&plain, edits))
+                    .map_err(pdf_error)?;
+                let updated = write_pdf(&arranged, &after, &recognized, &picture, &[])?;
+                Ok((Step { file, pdf: None }, updated))
             }
             OpenKind::Svg {
                 pdf: Some(name), ..
@@ -216,14 +201,14 @@ impl LibraryHandle {
                 };
                 Ok((step, ductus_format::write_page(&page).into_bytes()))
             }
-            OpenKind::Svg { pdf: None, .. } => Err(ductus_format::Error::Invalid(
+            OpenKind::Svg { pdf: None, .. } => Err(Error::Invalid(
                 "Only pages with a PDF can be arranged.".into(),
             )),
         }
     }
 
     fn write_file(&mut self, path: &str, bytes: &[u8]) -> Result<()> {
-        if super::is_pdf_path(path) {
+        if is_pdf_path(path) {
             return self.library.save_pdf(path, bytes);
         }
         let page = ductus_format::read_page(&String::from_utf8_lossy(bytes))?;
@@ -232,7 +217,7 @@ impl LibraryHandle {
 
     /// Left-over files do no harm, so a failure is no reason to stop.
     fn tidy_pdfs(&self, path: &str, history: &SheetHistory) {
-        if !super::is_pdf_path(path) {
+        if !is_pdf_path(path) {
             let _ = self.library.drop_unused_page_pdfs(path, &history.pdfs());
         }
     }
@@ -251,7 +236,7 @@ impl LibraryHandle {
             return Ok(());
         };
         let (file, pdf) = match kind {
-            OpenKind::Pdf { .. } => (self.library.read_pdf(&path)?, None),
+            OpenKind::Pdf => (self.library.read_pdf(&path)?, None),
             OpenKind::Svg { pdf, .. } => {
                 (std::fs::read(self.library.page_file(&path))?, pdf.clone())
             }
@@ -314,14 +299,7 @@ mod tests {
             id: StrokeId(0),
             style: StrokeStyle::default(),
             points: (0..20)
-                .map(|i| InkPoint {
-                    x: 50.0 + f64::from(i) * 5.0,
-                    y: y + f64::from(i % 2) * 15.0,
-                    pressure: 0.5,
-                    tilt_x: 0.0,
-                    tilt_y: 0.0,
-                    t: 0,
-                })
+                .map(|i| InkPoint::at(50.0 + f64::from(i) * 5.0, y + f64::from(i % 2) * 15.0))
                 .collect(),
         };
         let mut before =
@@ -333,12 +311,7 @@ mod tests {
             .map(|(line, text)| RecognizedLine {
                 key: line.key,
                 text: text.into(),
-                rect: (
-                    line.rect.x0,
-                    line.rect.y0,
-                    line.rect.width(),
-                    line.rect.height(),
-                ),
+                rect: place(line.rect),
                 lang: None,
             })
             .collect();

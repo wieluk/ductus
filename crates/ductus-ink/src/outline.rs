@@ -3,7 +3,7 @@ use kurbo::{Arc, BezPath, Circle, Point, Shape, Vec2};
 use std::f64::consts::PI;
 
 /// The thinnest part of a pressure stroke, as a share of its width.
-pub const MIN_WIDTH_RATIO: f64 = 0.25;
+const MIN_WIDTH_RATIO: f64 = 0.25;
 const CAP_TOLERANCE: f64 = 0.05;
 
 pub fn radius_at(style: &StrokeStyle, p: &InkPoint) -> f64 {
@@ -12,6 +12,11 @@ pub fn radius_at(style: &StrokeStyle, p: &InkPoint) -> f64 {
         Tool::Pen => half * (MIN_WIDTH_RATIO + (1.0 - MIN_WIDTH_RATIO) * f64::from(p.pressure)),
         Tool::Highlighter => half,
     }
+}
+
+/// The pressure that draws a pen this share of its width.
+pub fn pressure_for(ratio: f64) -> f64 {
+    ((ratio - MIN_WIDTH_RATIO) / (1.0 - MIN_WIDTH_RATIO)).clamp(0.0, 1.0)
 }
 
 /// Fill non-zero: sharp turns may self-overlap.
@@ -61,7 +66,7 @@ fn resample(points: &[InkPoint], spacing: f64) -> Vec<InkPoint> {
     let mut next = spacing;
     let mut walked = 0.0;
     for w in points.windows(2) {
-        let len = ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt();
+        let len = (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
         while len > 0.0 && walked + len >= next {
             out.push(lerp(&w[0], &w[1], (next - walked) / len));
             next += spacing;
@@ -80,7 +85,7 @@ fn runs(points: &[InkPoint], dash: f64, gap: f64) -> Vec<Vec<InkPoint>> {
     let mut drawing = true;
     let mut left = dash;
     for w in points.windows(2) {
-        let len = ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt();
+        let len = (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
         let mut at = 0.0;
         while len - at >= left {
             at += left;
@@ -190,12 +195,8 @@ mod tests {
 
     fn pt(x: f64, y: f64, pressure: f32) -> InkPoint {
         InkPoint {
-            x,
-            y,
             pressure,
-            tilt_x: 0.0,
-            tilt_y: 0.0,
-            t: 0,
+            ..InkPoint::at(x, y)
         }
     }
 
@@ -229,16 +230,7 @@ mod tests {
 
     #[test]
     fn dotted_and_dashed_strokes_break_into_pieces() {
-        let points: Vec<InkPoint> = (0..=100)
-            .map(|i| InkPoint {
-                x: f64::from(i),
-                y: 0.0,
-                pressure: 1.0,
-                tilt_x: 0.0,
-                tilt_y: 0.0,
-                t: 0,
-            })
-            .collect();
+        let points: Vec<InkPoint> = (0..=100).map(|i| pt(f64::from(i), 0.0, 1.0)).collect();
         let subpaths = |pattern| {
             let style = StrokeStyle {
                 pattern,

@@ -2,18 +2,19 @@
 //! Xournal++ 1.3 may instead zip that XML with its attachments.
 
 use crate::sheets::{Sheet, assemble};
-use crate::{Entry, Import, picture, plain_markdown};
+use crate::{Import, Pictures, pixel_size, plain_markdown, stroke, text_size};
 use base64::Engine as _;
 use ductus_core::{
-    Image, InkPoint, LinePattern, MathBox, PageBackground, PatternStyle, Rgba, Stroke, StrokeId,
+    Image, Item, LinePattern, MathBox, PageBackground, PatternStyle, Rgba, Stroke, StrokeId,
     StrokeStyle, TextBox, Tool, UNITS_PER_POINT,
 };
 use ductus_format::Error;
+use ductus_ink::pressure_for;
 use quick_xml::Reader;
-use quick_xml::events::Event;
+use quick_xml::events::{BytesStart, Event};
 use std::collections::HashMap;
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const K: f64 = UNITS_PER_POINT;
 
@@ -21,38 +22,72 @@ pub(crate) fn read(path: &Path) -> Result<Import, Error> {
     let raw = std::fs::read(path)?;
     let mut attachments = HashMap::new();
     let xml = if raw.starts_with(b"PK\x03\x04") {
-        let bad =
-            |e: zip::result::ZipError| Error::Invalid(format!("The package can't be read: {e}"));
-        let mut zip = zip::ZipArchive::new(Cursor::new(raw)).map_err(bad)?;
-        let mut xml = String::new();
-        for i in 0..zip.len() {
-            let mut entry = zip.by_index(i).map_err(bad)?;
-            let name = entry.name().map_err(bad)?.into_owned();
-            if name == "content.xml" {
-                xml = String::from_utf8(crate::read_unpacked(&mut entry)?)
-                    .map_err(|_| Error::Invalid("The file isn't text.".into()))?;
-            } else if name.starts_with("attachments/") && entry.is_file() {
-                attachments.insert(name, crate::read_unpacked(&mut entry)?);
-            }
-            // The limit is for the whole package, not each file in it.
-            let unpacked = xml.len() + attachments.values().map(Vec::len).sum::<usize>();
-            if unpacked as u64 > crate::MAX_UNPACKED {
-                return Err(Error::Invalid(
-                    "The file unpacks to more than 512 MB.".into(),
-                ));
-            }
-        }
-        xml
-    } else if raw.starts_with(&[0x1f, 0x8b]) {
-        String::from_utf8(crate::read_unpacked(flate2::read::MultiGzDecoder::new(
-            &raw[..],
-        ))?)
-        .map_err(|_| Error::Invalid("The file isn't text.".into()))?
+        unpack(raw, &mut attachments)?
     } else {
-        String::from_utf8(raw).map_err(|_| Error::Invalid("The file isn't text.".into()))?
+        crate::gunzip(raw)?
     };
-    let name = crate::stem(path, "Imported");
-    parse(&xml, path, attachments, name)
+    let xml = String::from_utf8(xml).map_err(|_| Error::Invalid("The file isn't text.".into()))?;
+    parse(&xml, path, attachments)
+}
+
+/// A packaged notebook's XML; its attachments are added by path.
+fn unpack(raw: Vec<u8>, attachments: &mut HashMap<String, Vec<u8>>) -> Result<Vec<u8>, Error> {
+    let bad = |e: zip::result::ZipError| Error::Invalid(format!("The package can't be read: {e}"));
+    let mut zip = zip::ZipArchive::new(Cursor::new(raw)).map_err(bad)?;
+    let mut xml = Vec::new();
+    // The limit is for the whole package, not each file in it.
+    let mut unpacked = 0;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(bad)?;
+        let name = entry.name().map_err(bad)?.into_owned();
+        let attached = name.starts_with("attachments/") && entry.is_file();
+        if name != "content.xml" && !attached {
+            continue;
+        }
+        let bytes = crate::read_unpacked(&mut entry)?;
+        unpacked += bytes.len() as u64;
+        if unpacked > crate::MAX_UNPACKED {
+            return Err(crate::too_large());
+        }
+        if attached {
+            attachments.insert(name, bytes);
+        } else {
+            xml = bytes;
+        }
+    }
+    Ok(xml)
+}
+
+/// An element's attributes.
+struct Attrs(HashMap<String, String>);
+
+impl Attrs {
+    fn of(element: &BytesStart) -> Result<Self, Error> {
+        let mut attrs = HashMap::new();
+        for attr in element.attributes() {
+            let attr = attr?;
+            let value = attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)?;
+            attrs.insert(attr.key.into_inner().to_owned(), value.into_owned());
+        }
+        Ok(Self(attrs))
+    }
+
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).map(String::as_str)
+    }
+
+    fn number(&self, key: &str) -> Option<f64> {
+        self.get(key)?.trim().parse().ok()
+    }
+
+    fn numbers(&self, key: &str) -> Vec<f64> {
+        self.get(key).map(numbers).unwrap_or_default()
+    }
+
+    /// Where a file it names lies.
+    fn domain(&self) -> &str {
+        self.get("domain").unwrap_or("absolute")
+    }
 }
 
 struct Parser<'a> {
@@ -67,16 +102,11 @@ struct Parser<'a> {
     missing_pdf: Option<String>,
     /// Pixmap backgrounds by page, for pages that clone one.
     backdrops: HashMap<usize, Image>,
-    pictures: Vec<(String, Vec<u8>)>,
-    warnings: Vec<String>,
+    pictures: Pictures,
+    skipped_maths: usize,
 }
 
-fn parse(
-    xml: &str,
-    file: &Path,
-    attachments: HashMap<String, Vec<u8>>,
-    name: String,
-) -> Result<Import, Error> {
+fn parse(xml: &str, file: &Path, attachments: HashMap<String, Vec<u8>>) -> Result<Import, Error> {
     let mut reader = Reader::from_str(xml);
     let mut p = Parser {
         file,
@@ -87,121 +117,64 @@ fn parse(
         current_pdf: None,
         missing_pdf: None,
         backdrops: HashMap::new(),
-        pictures: Vec::new(),
-        warnings: Vec::new(),
+        pictures: Pictures::default(),
+        skipped_maths: 0,
     };
     let mut saw_root = false;
-    let mut skipped_maths = 0;
     loop {
         let event = reader.read_event()?;
         let element = match &event {
-            Event::Start(e) | Event::Empty(e) => e.clone(),
+            Event::Start(e) | Event::Empty(e) => e,
             Event::Eof => break,
             _ => continue,
         };
-        let mut attrs = HashMap::new();
-        for attr in element.attributes() {
-            let attr = attr?;
-            let value = attr
-                .normalized_value(quick_xml::XmlVersion::Implicit1_0)?
-                .into_owned();
-            attrs.insert(attr.key.into_inner().to_owned(), value);
-        }
-        let tag = element.name().into_inner().to_owned();
+        let name = element.name();
+        let tag = name.into_inner();
         if !saw_root {
             if tag != "xournal" {
-                return Err(Error::Invalid("This isn't a Xournal++ notebook.".into()));
+                break;
             }
             saw_root = true;
             continue;
         }
+        let attrs = Attrs::of(element)?;
         let leaf = matches!(
-            tag.as_str(),
+            tag,
             "stroke" | "text" | "link" | "image" | "teximage" | "title" | "preview"
         );
-        let content = match event {
-            Event::Start(_) if leaf => {
-                let raw = reader.read_text(element.name())?;
-                quick_xml::escape::unescape(&raw)?.into_owned()
-            }
-            _ => String::new(),
+        let content = if leaf && matches!(event, Event::Start(_)) {
+            let raw = reader.read_text(name)?;
+            quick_xml::escape::unescape(&raw)?.into_owned()
+        } else {
+            String::new()
         };
-        let number = |key: &str| attrs.get(key).and_then(|v| v.trim().parse::<f64>().ok());
         if tag == "page" {
             p.sheets.push(Sheet {
-                width: number("width").unwrap_or(612.0) * K,
-                height: number("height").unwrap_or(792.0) * K,
+                width: attrs.number("width").unwrap_or(612.0) * K,
+                height: attrs.number("height").unwrap_or(792.0) * K,
                 ..Sheet::default()
             });
-            continue;
-        }
-        if p.sheets.is_empty() {
-            continue;
-        }
-        match tag.as_str() {
-            "background" => p.background(&attrs),
-            "stroke" => {
-                if let Some(stroke) = stroke(&attrs, &content) {
-                    p.sheet().strokes.push(stroke);
-                }
-            }
-            "text" if !content.trim().is_empty() => {
-                let text = text(&attrs, &content, plain_markdown(&content));
-                p.sheet().texts.push(text);
-            }
-            "link" if !content.trim().is_empty() => {
-                let url = attrs.get("url").map_or("", String::as_str);
-                let markdown = format!(
-                    "[{}](<{}>)",
-                    plain_markdown(&content),
-                    url.replace('>', "%3E")
-                );
-                let text = text(&attrs, &content, markdown);
-                p.sheet().texts.push(text);
-            }
-            "image" => {
-                let Some(bytes) = p.contents(&content) else {
-                    continue;
-                };
-                let natural = pixel_size(&bytes);
-                if let Some(image) = placement(&attrs, natural).and_then(|r| p.place(&bytes, r)) {
-                    p.sheet().images.push(image);
-                }
-            }
-            "teximage" => {
-                let bytes = p.contents(&content).unwrap_or_default();
-                let natural = pdf_size(&bytes).or_else(|| pixel_size(&bytes));
-                let source = attrs.get("text").cloned().unwrap_or_default();
-                let placed = placement(&attrs, natural);
-                if let Some(math) = placed.and_then(|r| formula(&source, r)) {
-                    p.sheet().maths.push(math);
-                } else if let Some(image) = placed.and_then(|r| p.place(&bytes, r)) {
-                    p.sheet().images.push(image);
-                } else {
-                    skipped_maths += 1;
-                }
-            }
-            _ => {}
+        } else if !p.sheets.is_empty() {
+            p.element(tag, &attrs, &content);
         }
     }
     if !saw_root {
         return Err(Error::Invalid("This isn't a Xournal++ notebook.".into()));
     }
-    if let Some(missing) = p.missing_pdf.take() {
-        p.warnings.push(format!(
+    let mut warnings = Vec::new();
+    if let Some(missing) = p.missing_pdf {
+        warnings.push(format!(
             "The PDF {missing} wasn't found next to the notebook, so its pages are blank."
         ));
     }
-    if skipped_maths > 0 {
-        p.warnings.push(format!(
-            "{skipped_maths} LaTeX formula(s) couldn't be brought over."
+    if p.skipped_maths > 0 {
+        warnings.push(format!(
+            "{} LaTeX formula(s) couldn't be brought over.",
+            p.skipped_maths
         ));
     }
-    let page = assemble(name, p.sheets, &p.pdfs, p.pictures)?;
-    Ok(Import {
-        entry: Entry::Page(Box::new(page)),
-        warnings: p.warnings,
-    })
+    let page = assemble(crate::stem(file, "Imported"), p.sheets, &p.pdfs, p.pictures)?;
+    Ok(Import::page(page, warnings))
 }
 
 impl Parser<'_> {
@@ -209,11 +182,49 @@ impl Parser<'_> {
         self.sheets.last_mut().expect("inside a page")
     }
 
-    fn background(&mut self, attrs: &HashMap<String, String>) {
+    fn element(&mut self, tag: &str, attrs: &Attrs, content: &str) {
+        let item: Option<Item> = match tag {
+            "background" => {
+                self.background(attrs);
+                None
+            }
+            "stroke" => ink(attrs, content).map(Into::into),
+            "text" if !content.trim().is_empty() => {
+                Some(text(attrs, content, plain_markdown(content)).into())
+            }
+            "link" if !content.trim().is_empty() => {
+                let url = attrs.get("url").unwrap_or_default().replace('>', "%3E");
+                let markdown = format!("[{}](<{url}>)", plain_markdown(content));
+                Some(text(attrs, content, markdown).into())
+            }
+            "image" => self.contents(content).and_then(|bytes| {
+                let rect = placement(attrs, pixel_size(&bytes))?;
+                self.place(&bytes, rect).map(Into::into)
+            }),
+            "teximage" => {
+                let math = self.formula(attrs, content);
+                self.skipped_maths += usize::from(math.is_none());
+                math
+            }
+            _ => None,
+        };
+        self.sheet().items.extend(item);
+    }
+
+    /// A formula, or the picture of it if Ductus can't read the LaTeX.
+    fn formula(&mut self, attrs: &Attrs, content: &str) -> Option<Item> {
+        let bytes = self.contents(content).unwrap_or_default();
+        let natural = ductus_pdf::first_page_size(&bytes).or_else(|| pixel_size(&bytes));
+        let rect = placement(attrs, natural)?;
+        let math = formula(attrs.get("text").unwrap_or_default(), rect).map(Item::Math);
+        math.or_else(|| self.place(&bytes, rect).map(Item::Image))
+    }
+
+    fn background(&mut self, attrs: &Attrs) {
         let index = self.sheets.len() - 1;
-        match attrs.get("type").map(String::as_str) {
+        match attrs.get("type") {
             Some("solid") => {
-                let (pattern, spacing) = match attrs.get("style").map(String::as_str) {
+                let (pattern, spacing) = match attrs.get("style") {
                     Some("lined" | "ruled") => (PatternStyle::Lined, 24.0),
                     Some("staves") => (PatternStyle::Music, 5.0),
                     Some("graph") => (PatternStyle::Grid, 14.17),
@@ -234,44 +245,34 @@ impl Parser<'_> {
             }
             Some("pdf") => {
                 if let Some(filename) = attrs.get("filename") {
-                    let domain = attrs.get("domain").map_or("absolute", String::as_str);
-                    self.current_pdf = self.open_pdf(domain, filename);
+                    self.current_pdf = self.open_pdf(attrs.domain(), filename);
                     if self.current_pdf.is_none() {
-                        self.missing_pdf = Some(filename.clone());
+                        self.missing_pdf = Some(filename.to_owned());
                     }
                 }
-                let page = attrs
-                    .get("pageno")
-                    .and_then(|n| leading_number(n))
-                    .unwrap_or(1)
-                    .max(1);
-                if let Some(file) = self.current_pdf {
-                    self.sheet().pdf = Some((file, page - 1));
-                }
+                let page = attrs.get("pageno").and_then(leading_number).unwrap_or(1);
+                self.sheet().pdf = self.current_pdf.map(|file| (file, page.max(1) - 1));
             }
             Some("pixmap") => {
-                let domain = attrs.get("domain").map_or("absolute", String::as_str);
-                let filename = attrs.get("filename").cloned().unwrap_or_default();
-                let backdrop = if domain == "clone" {
-                    leading_number(&filename).and_then(|page| self.backdrops.get(&page).cloned())
+                let filename = attrs.get("filename").unwrap_or_default();
+                let backdrop = if attrs.domain() == "clone" {
+                    leading_number(filename).and_then(|page| self.backdrops.get(&page).cloned())
                 } else {
-                    self.load(domain, &filename)
-                        .and_then(|(_, bytes)| self.store(&bytes))
-                        .map(|source| {
-                            let sheet = &self.sheets[index];
-                            Image {
-                                id: StrokeId(0),
-                                source,
-                                x: 0.0,
-                                y: 0.0,
-                                width: sheet.width,
-                                height: sheet.height,
-                            }
+                    let (width, height) = (self.sheet().width, self.sheet().height);
+                    self.load(attrs.domain(), filename)
+                        .and_then(|(_, bytes)| self.pictures.add(&bytes))
+                        .map(|source| Image {
+                            id: StrokeId(0),
+                            source,
+                            x: 0.0,
+                            y: 0.0,
+                            width,
+                            height,
                         })
                 };
                 if let Some(image) = backdrop {
                     self.backdrops.insert(index, image.clone());
-                    self.sheet().images.insert(0, image);
+                    self.sheet().items.insert(0, image.into());
                 }
             }
             _ => {}
@@ -300,15 +301,12 @@ impl Parser<'_> {
         let climbs = path
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir));
-        let mut candidates = Vec::new();
-        if domain == "attach"
-            && !climbs
-            && let Some(own) = self.file.file_name()
-        {
-            let mut name = own.to_os_string();
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if domain == "attach" && !climbs {
+            let mut name = self.file.as_os_str().to_owned();
             name.push(".");
             name.push(filename);
-            candidates.push(dir.join(name));
+            candidates.push(name.into());
         }
         // Xournal++ keeps the PDF or picture a page is drawn over by its absolute path; relative
         // names stay next to the notebook.
@@ -339,19 +337,10 @@ impl Parser<'_> {
         base64::engine::general_purpose::STANDARD.decode(data).ok()
     }
 
-    fn store(&mut self, bytes: &[u8]) -> Option<String> {
-        let (name, png) = picture(bytes)?;
-        if !self.pictures.iter().any(|(n, _)| *n == name) {
-            self.pictures.push((name.clone(), png));
-        }
-        Some(name)
-    }
-
     fn place(&mut self, bytes: &[u8], (x, y, w, h): Rect) -> Option<Image> {
-        let source = self.store(bytes)?;
         Some(Image {
             id: StrokeId(0),
-            source,
+            source: self.pictures.add(bytes)?,
             x: x * K,
             y: y * K,
             width: w * K,
@@ -371,61 +360,18 @@ fn numbers(s: &str) -> Vec<f64> {
 
 /// Version 4 gives the corners; version 5 a matrix applied to the natural size.
 /// Ductus doesn't turn pictures, so a turned one keeps its size, centred where it was.
-fn placement(attrs: &HashMap<String, String>, natural: Option<(f64, f64)>) -> Option<Rect> {
-    let number = |key: &str| attrs.get(key).and_then(|v| v.trim().parse::<f64>().ok());
-    if let (Some(l), Some(t), Some(r), Some(b)) = (
-        number("left"),
-        number("top"),
-        number("right"),
-        number("bottom"),
-    ) {
+fn placement(attrs: &Attrs, natural: Option<(f64, f64)>) -> Option<Rect> {
+    let corners = ["left", "top", "right", "bottom"].map(|key| attrs.number(key));
+    if let [Some(l), Some(t), Some(r), Some(b)] = corners {
         return Some((l.min(r), t.min(b), (r - l).abs(), (b - t).abs()));
     }
-    let m = numbers(attrs.get("matrix")?);
-    let [a, b, c, d, tx, ty] = m[..] else {
+    let [a, b, c, d, tx, ty] = attrs.numbers("matrix")[..] else {
         return None;
     };
     let (w, h) = natural?;
-    let (cx, cy) = (
-        a * w / 2.0 + c * h / 2.0 + tx,
-        b * w / 2.0 + d * h / 2.0 + ty,
-    );
+    let (cx, cy) = ((a * w + c * h) / 2.0 + tx, (b * w + d * h) / 2.0 + ty);
     let (sw, sh) = (a.hypot(b) * w, c.hypot(d) * h);
     Some((cx - sw / 2.0, cy - sh / 2.0, sw, sh))
-}
-
-fn pixel_size(bytes: &[u8]) -> Option<(f64, f64)> {
-    let (w, h) = image::ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?
-        .into_dimensions()
-        .ok()?;
-    Some((f64::from(w), f64::from(h)))
-}
-
-/// The first page's size, for LaTeX that Xournal++ rendered as PDF.
-fn pdf_size(bytes: &[u8]) -> Option<(f64, f64)> {
-    if !bytes.starts_with(b"%PDF") {
-        return None;
-    }
-    let doc = lopdf::Document::load_mem(bytes).ok()?;
-    let page = *doc.get_pages().values().next()?;
-    let mut id = page;
-    for _ in 0..16 {
-        let dict = doc.get_dictionary(id).ok()?;
-        if let Ok(media) = dict.get(b"MediaBox").and_then(|m| doc.dereference(m)) {
-            let v: Vec<f64> = media
-                .1
-                .as_array()
-                .ok()?
-                .iter()
-                .filter_map(|n| n.as_float().ok().map(f64::from))
-                .collect();
-            return (v.len() == 4).then(|| ((v[2] - v[0]).abs(), (v[3] - v[1]).abs()));
-        }
-        id = dict.get(b"Parent").ok()?.as_reference().ok()?;
-    }
-    None
 }
 
 fn leading_number(s: &str) -> Option<usize> {
@@ -458,127 +404,84 @@ const PAPER_NAMES: &[(&str, u32)] = &[
 
 /// `#rrggbbaa`, `#rrggbb` or one of Xournal's color names.
 fn color(s: &str, names: &[(&str, u32)]) -> Option<Rgba> {
-    let channel = |v: u32, shift: u32| ((v >> shift) & 0xff) as f32 / 255.0;
-    let (rgb, a) = match s.trim().strip_prefix('#') {
-        Some(hex) if hex.len() == 8 => {
-            let v = u32::from_str_radix(hex, 16).ok()?;
-            (v >> 8, channel(v, 0))
-        }
-        Some(hex) if hex.len() == 6 => (u32::from_str_radix(hex, 16).ok()?, 1.0),
-        Some(_) => return None,
-        None => (names.iter().find(|(n, _)| *n == s.trim())?.1, 1.0),
+    let s = s.trim();
+    if !s.starts_with('#') {
+        let rgb = names.iter().find(|(name, _)| *name == s)?.1;
+        return Rgba::from_hex(&format!("#{rgb:06x}"));
+    }
+    let (rgb, alpha) = s.split_at_checked(7)?;
+    let a = match alpha.len() {
+        0 => 1.0,
+        2 => f32::from(u8::from_str_radix(alpha, 16).ok()?) / 255.0,
+        _ => return None,
     };
     Some(Rgba {
-        r: channel(rgb, 16),
-        g: channel(rgb, 8),
-        b: channel(rgb, 0),
         a,
+        ..Rgba::from_hex(rgb)?
     })
 }
 
-fn stroke(attrs: &HashMap<String, String>, coords: &str) -> Option<Stroke> {
-    let numbers: Vec<f64> = coords
-        .split_whitespace()
-        .filter_map(|v| v.parse().ok())
-        .collect();
-    let xy: Vec<(f64, f64)> = numbers
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|c| (c[0], c[1]))
-        .collect();
-    if xy.is_empty() {
+fn ink(attrs: &Attrs, coords: &str) -> Option<Stroke> {
+    let coords = numbers(coords);
+    let points = coords.as_chunks::<2>().0;
+    if points.is_empty() {
         return None;
     }
-    let widths: Vec<f64> = attrs
-        .get("width")
-        .map(|w| {
-            w.split_whitespace()
-                .filter_map(|v| v.parse().ok())
-                .collect()
-        })
-        .unwrap_or_default();
+    let widths = attrs.numbers("width");
     let nominal = widths.first().copied().filter(|w| *w > 0.0).unwrap_or(1.41);
     // With pressure, each point but the last has its own width.
-    let per_point = &widths[1.min(widths.len())..];
-    let tool = match attrs.get("tool").map(String::as_str) {
-        Some("highlighter") => Tool::Highlighter,
-        _ => Tool::Pen,
-    };
-    let widest = per_point.iter().copied().fold(nominal, f64::max);
-    let width = match tool {
-        Tool::Highlighter => nominal,
-        Tool::Pen => widest,
-    };
+    let per_point = widths.get(1..).unwrap_or_default();
+    let highlighter = attrs.get("tool") == Some("highlighter");
     let mut color = attrs
         .get("color")
         .and_then(|c| color(c, INK_NAMES))
         .unwrap_or(Rgba::BLACK);
-    if tool == Tool::Highlighter {
+    let (tool, width) = if highlighter {
         // Ductus makes highlighters translucent itself.
         color.a = 1.0;
-    }
-    let pattern = match attrs.get("style").map(String::as_str) {
+        (Tool::Highlighter, nominal)
+    } else {
+        (Tool::Pen, per_point.iter().copied().fold(nominal, f64::max))
+    };
+    let pattern = match attrs.get("style") {
         Some(s) if s.contains("dash") || s.starts_with("cust") => LinePattern::Dashed,
         Some(s) if s.contains("dot") => LinePattern::Dotted,
         _ => LinePattern::Solid,
     };
-    let points = xy
-        .iter()
-        .enumerate()
-        .map(|(i, &(x, y))| {
-            let pressure = match per_point.get(i).or(per_point.last()) {
-                Some(&w) => ((w / width - ductus_ink::MIN_WIDTH_RATIO)
-                    / (1.0 - ductus_ink::MIN_WIDTH_RATIO))
-                    .clamp(0.0, 1.0),
-                None => 1.0,
-            };
-            InkPoint {
-                x: x * K,
-                y: y * K,
-                pressure: pressure as f32,
-                tilt_x: 0.0,
-                tilt_y: 0.0,
-                t: 0,
-            }
-        })
-        .collect();
-    Some(Stroke {
-        id: StrokeId(0),
-        style: StrokeStyle {
-            tool,
-            color,
-            width: width * K,
-            pattern,
-        },
-        points: crate::resample(points),
-    })
+    let style = StrokeStyle {
+        tool,
+        color,
+        width: width * K,
+        pattern,
+    };
+    let points = points.iter().enumerate().map(|(i, &[x, y])| {
+        let own = per_point.get(i).or(per_point.last());
+        (x * K, y * K, own.map_or(1.0, |w| pressure_for(w / width)))
+    });
+    Some(stroke(style, points))
 }
 
-fn text(attrs: &HashMap<String, String>, content: &str, markdown: String) -> TextBox {
-    let number = |key: &str| attrs.get(key).and_then(|v| v.trim().parse::<f64>().ok());
-    let size = number("size").unwrap_or(12.0);
+fn text(attrs: &Attrs, content: &str, markdown: String) -> TextBox {
+    let size = attrs.number("size").unwrap_or(12.0);
     // Version 5 places text by a matrix instead.
-    let matrix = attrs
-        .get("matrix")
-        .map(|m| numbers(m))
-        .filter(|m| m.len() == 6);
-    let (x, y) = match (&matrix, number("x"), number("y")) {
-        (_, Some(x), Some(y)) => (x, y),
-        (Some(m), ..) => (m[4], m[5]),
+    let (x, y) = match (
+        attrs.number("x"),
+        attrs.number("y"),
+        &attrs.numbers("matrix")[..],
+    ) {
+        (Some(x), Some(y), _) | (_, _, &[_, _, _, _, x, y]) => (x, y),
         _ => (0.0, 0.0),
     };
-    let lines: Vec<&str> = content.lines().collect();
-    let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
     // Xournal doesn't store the box; this is a little wider than the text.
     let pad = 8.0;
+    let (width, height) = text_size(content, size);
     TextBox {
         id: StrokeId(0),
         markdown,
         x: x * K - pad / 2.0,
         y: y * K - pad / 2.0,
-        width: (longest.max(4) as f64 * size * 0.6) * K + pad,
-        height: (lines.len().max(1) as f64 * size * 1.35) * K + pad,
+        width: width * K + pad,
+        height: height * K + pad,
         scale: size * K / TextBox::FONT_SIZE,
     }
 }
@@ -605,7 +508,7 @@ fn is_pdf_or_picture(bytes: &[u8]) -> bool {
     let webp = bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP";
     [
         &b"%PDF-"[..],
-        b"\x89PNG\r\n\x1a\n",
+        crate::PNG_START,
         b"\xff\xd8\xff",
         b"GIF87a",
         b"GIF89a",

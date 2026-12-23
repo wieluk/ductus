@@ -1,4 +1,5 @@
 use super::*;
+use crate::Entry;
 use ductus_core::{Orientation, PageKind, PaperSize};
 use std::io::Write as _;
 
@@ -197,4 +198,28 @@ fn a_notebook_only_brings_in_pdfs_and_pictures_it_may_reach() {
     let file = dir.join("absolute.xopp");
     std::fs::write(&file, xml).unwrap();
     assert!(read(&file).unwrap().warnings.is_empty());
+}
+
+#[test]
+fn ink_lies_over_a_picture_background() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut pictures = Pictures::default();
+    let gif =
+        b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;";
+    pictures.add(gif).expect("a picture");
+    std::fs::write(dir.path().join("photo.png"), &pictures.0[0].1).unwrap();
+    let xml = r##"<xournal><page width="300" height="200">
+<background type="pixmap" domain="absolute" filename="photo.png"/>
+<layer><stroke tool="pen" color="#000000ff" width="1">1 1 9 9</stroke></layer></page></xournal>"##;
+    let file = dir.path().join("photo.xopp");
+    std::fs::write(&file, xml).unwrap();
+    let page = page_of(read(&file).unwrap());
+    let items = page.document.items();
+    assert!(matches!(
+        items[..],
+        [
+            ductus_core::ItemRef::Image(_),
+            ductus_core::ItemRef::Stroke(_)
+        ]
+    ));
 }

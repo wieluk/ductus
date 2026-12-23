@@ -29,15 +29,14 @@ fn folder(dir: &Path, notebook: bool, warnings: &mut Vec<String>) -> Result<Opti
         warnings.append(&mut import.warnings);
         return Ok(Some(import.entry));
     }
-    let name = dir
-        .canonicalize()
-        .ok()
-        .as_deref()
-        .and_then(Path::file_name)
-        .map_or_else(|| "Imported".into(), |n| n.to_string_lossy().into_owned());
     let entries = entries(dir, warnings)?;
-    Ok((!entries.is_empty()).then_some(Entry::Folder {
-        name,
+    if entries.is_empty() {
+        return Ok(None);
+    }
+    let dir = dir.canonicalize()?;
+    let name = dir.file_name();
+    Ok(Some(Entry::Folder {
+        name: name.map_or_else(|| "Imported".into(), |n| n.to_string_lossy().into_owned()),
         notebook,
         color: None,
         entries,
@@ -69,10 +68,7 @@ fn entries(dir: &Path, warnings: &mut Vec<String>) -> Result<Vec<Entry>, Error> 
             continue;
         }
         // A linked folder can lead back up: links are followed as files only.
-        let linked = path
-            .symlink_metadata()
-            .is_ok_and(|m| m.file_type().is_symlink());
-        if path.is_dir() && !linked {
+        if path.is_dir() && !path.is_symlink() {
             out.extend(folder(&path, false, warnings)?);
         } else if path.is_file() && crate::supports(&path) && !is(&path, "onetoc2") {
             // One unreadable file shouldn't stop the rest.

@@ -1,6 +1,6 @@
 //! Earlier versions of pages and PDFs, kept in the library's data folder, and putting them back.
 
-use super::{Library, NodeKind, PAGE_EXTENSION, PDF_EXTENSION, stable_key};
+use super::{Library, NodeKind, PAGE_EXTENSION, PDF_EXTENSION, pdf_key, split};
 use crate::Error;
 use crate::page::read_page;
 use std::fs;
@@ -19,7 +19,7 @@ impl Library {
         let (_, kind) = self.entry_path(rel)?;
         match kind {
             NodeKind::Page => Ok((self.load_page(rel)?.id, kind)),
-            NodeKind::Pdf => Ok((format!("pdf-{}", stable_key(rel)), kind)),
+            NodeKind::Pdf => Ok((pdf_key(rel), kind)),
             _ => Err(Error::Invalid(
                 "Only pages and PDFs keep earlier versions.".into(),
             )),
@@ -78,7 +78,7 @@ impl Library {
     /// An earlier version as a new page or PDF next to the original; returns its path.
     pub fn copy_version(&self, rel: &str, saved: u64, name: &str) -> Result<String, Error> {
         let (_, kind, file) = self.version(rel, saved)?;
-        let (parent, _) = Self::split(rel);
+        let (parent, _) = split(rel);
         let name = self.unique_name(parent, &super::validate_name(name)?);
         let (new_rel, to) = self.target(parent, &name, kind);
         let bytes = fs::read(&file)?;

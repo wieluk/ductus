@@ -1,6 +1,6 @@
 //! What the recognizers do to line and formula images before reading them.
 
-use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
+use tiny_skia::{Color, FilterQuality, Pixmap, PixmapPaint, Transform};
 
 /// The box around pixels whose mean channel is below `threshold` (0–255), as (x, y, w, h).
 pub fn ink_bounds(image: &Pixmap, threshold: u32) -> Option<(u32, u32, u32, u32)> {
@@ -16,6 +16,23 @@ pub fn ink_bounds(image: &Pixmap, threshold: u32) -> Option<(u32, u32, u32, u32)
     (x1 >= x0 && y1 >= y0).then(|| (x0, y0, x1 - x0 + 1, y1 - y0 + 1))
 }
 
+/// `image` moved by `at` on a white picture of another size.
+pub fn redrawn(
+    image: &Pixmap,
+    (w, h): (u32, u32),
+    at: Transform,
+    quality: FilterQuality,
+) -> Result<Pixmap, String> {
+    let mut out = Pixmap::new(w, h).ok_or("empty image")?;
+    out.fill(Color::WHITE);
+    let paint = PixmapPaint {
+        quality,
+        ..Default::default()
+    };
+    out.draw_pixmap(0, 0, image.as_ref(), &paint, at, None);
+    Ok(out)
+}
+
 /// The part `rect` of `image` scaled to `w`×`h`, as gray values 0–1 (white 1) on white.
 pub fn gray_scaled(
     image: &Pixmap,
@@ -24,26 +41,16 @@ pub fn gray_scaled(
     h: u32,
 ) -> Result<Vec<f32>, String> {
     let (x0, y0, rw, rh) = rect;
-    let mut canvas = Pixmap::new(w, h).ok_or("empty image")?;
-    canvas.fill(tiny_skia::Color::WHITE);
-    let paint = PixmapPaint {
-        quality: FilterQuality::Bicubic,
-        ..Default::default()
-    };
     let at = Transform::from_translate(-(x0 as f32), -(y0 as f32))
         .post_scale(w as f32 / rw as f32, h as f32 / rh as f32);
-    canvas.draw_pixmap(0, 0, image.as_ref(), &paint, at, None);
-    Ok(canvas
+    Ok(redrawn(image, (w, h), at, FilterQuality::Bicubic)?
         .pixels()
         .iter()
-        .map(|p| gray(p.demultiply()))
+        .map(|p| {
+            f32::from(p.red()) * 0.299 + f32::from(p.green()) * 0.587 + f32::from(p.blue()) * 0.114
+        })
+        .map(|gray| gray / 255.0)
         .collect())
-}
-
-fn gray(p: tiny_skia::ColorU8) -> f32 {
-    let g = (p.red() as f32 * 0.299 + p.green() as f32 * 0.587 + p.blue() as f32 * 0.114) / 255.0;
-    let a = p.alpha() as f32 / 255.0;
-    g * a + (1.0 - a)
 }
 
 #[cfg(test)]

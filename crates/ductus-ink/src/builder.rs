@@ -2,14 +2,31 @@ use crate::OneEuro2d;
 use ductus_core::{InkPoint, Stroke, StrokeId, StrokeStyle};
 use kurbo::Point;
 
-#[derive(Debug, Clone, Copy)]
-pub struct RawSample {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sample {
     pub x: f64,
     pub y: f64,
     pub pressure: Option<f64>,
     pub tilt_x: f64,
     pub tilt_y: f64,
     pub time_ms: u32,
+}
+
+impl Sample {
+    pub fn at(x: f64, y: f64, time_ms: u32) -> Self {
+        Self {
+            x,
+            y,
+            pressure: None,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            time_ms,
+        }
+    }
+
+    pub fn pos(&self) -> Point {
+        Point::new(self.x, self.y)
+    }
 }
 
 /// Effective pressure is p^gamma: gamma < 1 makes light strokes thicker.
@@ -69,7 +86,7 @@ pub struct StrokeBuilder {
     filter: OneEuro2d,
     points: Vec<InkPoint>,
     start_ms: Option<u32>,
-    last_raw: Option<RawSample>,
+    last_raw: Option<Sample>,
     smoothed_pressure: Option<f64>,
 }
 
@@ -96,12 +113,12 @@ impl StrokeBuilder {
         &self.points
     }
 
-    pub fn push(&mut self, s: RawSample) {
+    pub fn push(&mut self, s: Sample) {
         let start = *self.start_ms.get_or_insert(s.time_ms);
         let t = s.time_ms.wrapping_sub(start);
         self.last_raw = Some(s);
 
-        let raw_point = Point::new(s.x, s.y);
+        let raw_point = s.pos();
         let p = if self.smoothing.enabled {
             self.filter
                 .filter(raw_point, f64::from(t) / 1000.0, 1.0 / self.units_per_px)
@@ -138,7 +155,7 @@ impl StrokeBuilder {
     pub fn finish(mut self, id: StrokeId) -> Option<Stroke> {
         let raw = self.last_raw?;
         if let Some(last) = self.points.last().copied() {
-            let d = (Point::new(raw.x, raw.y) - Point::new(last.x, last.y)).hypot();
+            let d = (raw.pos() - Point::new(last.x, last.y)).hypot();
             if d > self.smoothing.min_distance * self.units_per_px {
                 self.points.push(InkPoint {
                     x: raw.x,
@@ -164,14 +181,10 @@ impl StrokeBuilder {
 mod tests {
     use super::*;
 
-    fn sample(x: f64, t: u32) -> RawSample {
-        RawSample {
-            x,
-            y: 0.0,
+    fn sample(x: f64, t: u32) -> Sample {
+        Sample {
             pressure: Some(1.0),
-            tilt_x: 0.0,
-            tilt_y: 0.0,
-            time_ms: t,
+            ..Sample::at(x, 0.0, t)
         }
     }
 

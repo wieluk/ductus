@@ -1,6 +1,7 @@
 //! Reads scanned PDF pages for search, a line at a time so the search worker can do other work
 //! in between.
 
+use crate::worker::guarded;
 use ductus_hwr::{PrintLine, Recognizer};
 use ductus_pdf::PdfFile;
 use ductus_search::{Index, ScanLine, ScanPage};
@@ -104,7 +105,7 @@ impl ScanReader {
         if let Some(task) = &mut self.task {
             if let Some(line) = task.left.pop() {
                 let (recognizer, langs) = (&self.recognizer, &self.config.langs);
-                let text = crate::guarded(|| recognizer.read_print(&task.picture, &line, langs))?;
+                let text = guarded(|| recognizer.read_print(&task.picture, &line, langs))?;
                 let (x, y, w, h) = line.bounds();
                 let at = |v: f32| f64::from(v) / task.scale;
                 task.read.push(ScanLine {
@@ -135,7 +136,7 @@ impl ScanReader {
             return Ok(true);
         };
         let (recognizer, langs) = (&self.recognizer, &self.config.langs);
-        let mut left = crate::guarded(|| recognizer.find_print(&picture, langs))?;
+        let mut left = guarded(|| recognizer.find_print(&picture, langs))?;
         left.reverse();
         self.task = Some(Task {
             key: page.key,
@@ -153,16 +154,13 @@ impl ScanReader {
             return None;
         }
         let written = meta.modified().ok();
-        if !self
-            .file
-            .as_ref()
-            .is_some_and(|f| f.path == page.file && f.written == written)
-        {
+        let open = self.file.as_ref();
+        if !open.is_some_and(|f| f.path == page.file && f.written == written) {
             self.file = None;
             let bytes = std::fs::read(&page.file).ok()?;
             let keys = ductus_pdf::scanned_pages(&bytes).ok()?;
             // What was written on the page isn't print.
-            let bytes = ductus_pdf::strip_ductus_annotations(&bytes).ok()?;
+            let (_, bytes) = ductus_pdf::read_saved(bytes).ok()?;
             self.file = Some(OpenFile {
                 path: page.file.clone(),
                 written,

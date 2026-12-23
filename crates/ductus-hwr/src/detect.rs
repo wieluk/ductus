@@ -1,10 +1,10 @@
 //! Where the lines of text are on a scanned page: PP-OCR's detection model and what turns the map
 //! it draws into boxes (Differentiable Binarization).
 
-use crate::builtin::err;
+use crate::image::redrawn;
 use ort::session::Session;
 use std::path::Path;
-use tiny_skia::Pixmap;
+use tiny_skia::{FilterQuality, Pixmap, Transform};
 
 /// A line of print in a picture, in pixels. Scans are rarely straight: at `x` its upper edge is
 /// at `y`, and it goes on by `slope` for each pixel to the right.
@@ -30,23 +30,11 @@ impl PrintLine {
     }
 
     /// The line on its own, straightened, on white.
-    pub(crate) fn cut(&self, page: &Pixmap) -> Option<Pixmap> {
-        let mut out = Pixmap::new(self.width.ceil() as u32, self.height.ceil() as u32)?;
-        out.fill(tiny_skia::Color::WHITE);
-        let at = tiny_skia::Transform::from_row(
-            1.0,
-            -self.slope,
-            0.0,
-            1.0,
-            -self.x,
-            self.slope * self.x - self.y,
-        );
-        let paint = tiny_skia::PixmapPaint {
-            quality: tiny_skia::FilterQuality::Bilinear,
-            ..Default::default()
-        };
-        out.draw_pixmap(0, 0, page.as_ref(), &paint, at, None);
-        Some(out)
+    pub(crate) fn cut(&self, page: &Pixmap) -> Result<Pixmap, String> {
+        let size = (self.width.ceil() as u32, self.height.ceil() as u32);
+        let down = self.slope * self.x - self.y;
+        let at = Transform::from_row(1.0, -self.slope, 0.0, 1.0, -self.x, down);
+        redrawn(page, size, at, FilterQuality::Bilinear)
     }
 }
 
@@ -81,7 +69,8 @@ impl Detector {
         let scale = LONG_SIDE / w.max(h) as f32;
         let side = |v: u32| ((v as f32 * scale / STEP as f32).round() as u32).max(1) * STEP;
         let (sw, sh) = (side(w), side(h));
-        let small = scaled(page, sw, sh)?;
+        let at = Transform::from_scale(sw as f32 / w as f32, sh as f32 / h as f32);
+        let small = redrawn(page, (sw, sh), at, FilterQuality::Bilinear)?;
         let size = (sw * sh) as usize;
         let mut data = vec![0.0f32; 3 * size];
         for (i, p) in small.pixels().iter().enumerate() {
@@ -91,12 +80,8 @@ impl Detector {
                     (f32::from(value) / 255.0 - MEAN[channel]) / STD[channel];
             }
         }
-        let input =
-            ndarray::Array4::from_shape_vec((1, 3, sh as usize, sw as usize), data).map_err(err)?;
-        let input = ort::value::Tensor::from_array(input).map_err(err)?;
-        let outputs = self.session.run(ort::inputs![input]).map_err(err)?;
-        let map = outputs[0].try_extract_array::<f32>().map_err(err)?;
-        let map: Vec<f32> = map.iter().copied().collect();
+        let shape = [1, 3, sh as usize, sw as usize];
+        let (_, map) = crate::runtime::run(&mut self.session, shape, data)?;
         if map.len() != size {
             return Err("unexpected output shape".into());
         }
@@ -114,22 +99,6 @@ impl Detector {
         lines.sort_by(|a, b| a.y.total_cmp(&b.y));
         Ok(lines)
     }
-}
-
-/// The page on white at another size.
-fn scaled(page: &Pixmap, w: u32, h: u32) -> Result<Pixmap, String> {
-    let mut out = Pixmap::new(w, h).ok_or("empty image")?;
-    out.fill(tiny_skia::Color::WHITE);
-    let at = tiny_skia::Transform::from_scale(
-        w as f32 / page.width() as f32,
-        h as f32 / page.height() as f32,
-    );
-    let paint = tiny_skia::PixmapPaint {
-        quality: tiny_skia::FilterQuality::Bilinear,
-        ..Default::default()
-    };
-    out.draw_pixmap(0, 0, page.as_ref(), &paint, at, None);
-    Ok(out)
 }
 
 /// A patch of text in the model's map.

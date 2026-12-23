@@ -52,23 +52,15 @@ impl TileCache {
     }
 
     pub fn tile_doc_rect(&self, x: i32, y: i32) -> Rect {
-        let size = f64::from(TILE_SIZE) / self.scale;
-        Rect::new(
-            f64::from(x) * size,
-            f64::from(y) * size,
-            f64::from(x + 1) * size,
-            f64::from(y + 1) * size,
-        )
+        tile_rect(self.scale, x, y)
     }
 
     pub fn range(&self, doc: Rect) -> (i32, i32, i32, i32) {
         let size = f64::from(TILE_SIZE) / self.scale;
-        (
-            (doc.x0 / size).floor() as i32,
-            (doc.y0 / size).floor() as i32,
-            ((doc.x1 / size).ceil() as i32 - 1).max((doc.x0 / size).floor() as i32),
-            ((doc.y1 / size).ceil() as i32 - 1).max((doc.y0 / size).floor() as i32),
-        )
+        let first = |v: f64| (v / size).floor() as i32;
+        let last = |v: f64| (v / size).ceil() as i32 - 1;
+        let (x, y) = (first(doc.x0), first(doc.y0));
+        (x, y, last(doc.x1).max(x), last(doc.y1).max(y))
     }
 
     pub fn next_generation(&mut self) -> u64 {
@@ -77,28 +69,15 @@ impl TileCache {
     }
 
     pub fn invalidate(&mut self, layer: TileLayer, doc: Rect) {
-        let size = f64::from(TILE_SIZE) / self.scale;
         for (key, tile) in &mut self.tiles {
-            if !layer.covers(key.layer) {
-                continue;
-            }
-            let r = Rect::new(
-                f64::from(key.x) * size,
-                f64::from(key.y) * size,
-                f64::from(key.x + 1) * size,
-                f64::from(key.y + 1) * size,
-            );
-            if r.overlaps(doc) {
-                tile.dirty = true;
-            }
+            tile.dirty |=
+                layer.covers(key.layer) && tile_rect(self.scale, key.x, key.y).overlaps(doc);
         }
     }
 
     pub fn invalidate_layer(&mut self, layer: TileLayer) {
         for (key, tile) in &mut self.tiles {
-            if layer.covers(key.layer) {
-                tile.dirty = true;
-            }
+            tile.dirty |= layer.covers(key.layer);
         }
     }
 
@@ -120,6 +99,30 @@ impl TileCache {
         self.tiles
             .retain(|key, _| key.layer != layer || within(range, margin, key.x, key.y));
     }
+
+    /// Drops band tiles out of view or beside their band's items.
+    pub fn evict_bands(&mut self, bounds: &[Rect], range: (i32, i32, i32, i32), margin: i32) {
+        self.tiles.retain(|key, _| {
+            let TileLayer::Band(band) = key.layer else {
+                return true;
+            };
+            bounds.get(usize::from(band)).is_some_and(|b| {
+                within(range, margin, key.x, key.y)
+                    && tile_rect(self.scale, key.x, key.y)
+                        .overlaps(b.inflate(crate::BAND_PAD, crate::BAND_PAD))
+            })
+        });
+    }
+}
+
+fn tile_rect(scale: f64, x: i32, y: i32) -> Rect {
+    let size = f64::from(TILE_SIZE) / scale;
+    Rect::new(
+        f64::from(x) * size,
+        f64::from(y) * size,
+        f64::from(x + 1) * size,
+        f64::from(y + 1) * size,
+    )
 }
 
 pub(crate) fn within((x0, y0, x1, y1): (i32, i32, i32, i32), margin: i32, x: i32, y: i32) -> bool {

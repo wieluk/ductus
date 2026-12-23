@@ -35,42 +35,22 @@ void removePictures(QTextDocument &doc)
         cursor.removeSelectedText();
 }
 
-/// In the colour links have on paper: the app's own may be light, for its dark look.
-void markLinks(QTextDocument &doc)
+/// Links and colours as the page shows them: the app's own link colour may be light, for its dark look.
+void restyle(QTextDocument &doc, bool darkPage)
 {
-    QTextCursor cursor(&doc);
-    QList<std::pair<int, int>> links;
-    for (QTextBlock block = doc.begin(); block.isValid(); block = block.next())
-        for (auto it = block.begin(); !it.atEnd(); ++it)
-            if (const QTextFragment f = it.fragment(); f.charFormat().isAnchor())
-                links << std::pair{f.position(), f.position() + f.length()};
-    QTextCharFormat shown;
-    shown.setForeground(linkColor(false));
-    shown.setFontUnderline(true);
-    for (const auto &[from, to] : links) {
-        cursor.setPosition(from);
-        cursor.setPosition(to, QTextCursor::KeepAnchor);
-        cursor.mergeCharFormat(shown);
-    }
-}
-
-void darkenColors(QTextDocument &doc)
-{
-    struct Part { int from, to; QColor color; };
+    struct Part { int from, to; QTextCharFormat shown; };
     QList<Part> parts;
     for (QTextBlock block = doc.begin(); block.isValid(); block = block.next())
         for (auto it = block.begin(); !it.atEnd(); ++it) {
             const QTextFragment f = it.fragment();
-            if (f.charFormat().hasProperty(QTextFormat::ForegroundBrush))
-                parts << Part{f.position(), f.position() + f.length(), f.charFormat().foreground().color()};
+            if (const QTextCharFormat shown = shownFormat(f.charFormat(), darkPage); !shown.isEmpty())
+                parts << Part{f.position(), f.position() + f.length(), shown};
         }
     QTextCursor cursor(&doc);
     for (const Part &part : parts) {
-        QTextCharFormat shown;
-        shown.setForeground(darkPageColor(part.color));
         cursor.setPosition(part.from);
         cursor.setPosition(part.to, QTextCursor::KeepAnchor);
-        cursor.mergeCharFormat(shown);
+        cursor.mergeCharFormat(part.shown);
     }
 }
 }
@@ -83,9 +63,7 @@ void paintTextBox(QPainter &painter, const TextRow &text, bool darkPage)
     // With its HTML, as on screen: underline, colour and size are kept in tags.
     doc.setMarkdown(toQ(text.markdown), QTextDocument::MarkdownDialectGitHub);
     removePictures(doc);
-    markLinks(doc);
-    if (darkPage)
-        darkenColors(doc);
+    restyle(doc, darkPage);
     doc.setTextWidth(text.width / text.scale);
     painter.save();
     painter.translate(text.x, text.y);

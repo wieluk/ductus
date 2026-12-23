@@ -2,9 +2,8 @@
 //! a sheet of their own above it. Bands number those sheets: band 0 is the page itself.
 
 use crate::Canvas;
-use crate::math::math_rect;
-use crate::selection::{image_rect, text_rect};
 use ductus_core::{Document, ItemRef, Stroke, StrokeId};
+use ductus_ink::item_rect;
 use kurbo::Rect;
 use std::cell::Ref;
 use std::collections::HashMap;
@@ -38,6 +37,12 @@ pub(crate) struct Stack {
     pub bounds: Vec<Rect>,
 }
 
+fn lifted(entries: &[Entry]) -> impl Iterator<Item = &Entry> {
+    entries
+        .iter()
+        .filter(|e| e.kind != Kind::Text && e.band > 0)
+}
+
 impl Stack {
     fn build(doc: &Document, stroke_rect: impl Fn(&Stroke) -> Rect) -> Self {
         let lifts = !doc.texts().is_empty();
@@ -45,11 +50,15 @@ impl Stack {
         // What can lift items stacked on it: text boxes, and items already lifted.
         let mut lifting: Vec<(Rect, u8, bool)> = Vec::new();
         for item in doc.items() {
-            let (kind, rect) = match item {
-                ItemRef::Stroke(s) => (Kind::Stroke, stroke_rect(s)),
-                ItemRef::Image(i) => (Kind::Image, image_rect(i)),
-                ItemRef::Text(t) => (Kind::Text, text_rect(t)),
-                ItemRef::Math(m) => (Kind::Math, math_rect(m)),
+            let kind = match item {
+                ItemRef::Stroke(_) => Kind::Stroke,
+                ItemRef::Image(_) => Kind::Image,
+                ItemRef::Text(_) => Kind::Text,
+                ItemRef::Math(_) => Kind::Math,
+            };
+            let rect = match item {
+                ItemRef::Stroke(s) => stroke_rect(s),
+                _ => item_rect(item),
             };
             let text = kind == Kind::Text;
             let band = if lifts {
@@ -74,10 +83,7 @@ impl Stack {
             });
         }
         let mut bounds = vec![Rect::ZERO];
-        for e in entries
-            .iter()
-            .filter(|e| e.kind != Kind::Text && e.band > 0)
-        {
+        for e in lifted(&entries) {
             let band = usize::from(e.band);
             if bounds.len() <= band {
                 bounds.resize(band + 1, Rect::ZERO);
@@ -101,9 +107,7 @@ impl Stack {
 
     /// Lifted items with where they lie: what the band sheets show.
     pub fn lifted(&self) -> Vec<(StrokeId, u8, Rect)> {
-        self.entries
-            .iter()
-            .filter(|e| e.kind != Kind::Text && e.band > 0)
+        lifted(&self.entries)
             .map(|e| (e.id, e.band, e.rect))
             .collect()
     }
@@ -156,15 +160,11 @@ impl Canvas {
         if lifted == self.drawn_lifted && bands == self.drawn_bands {
             return;
         }
-        let before: HashMap<StrokeId, (u8, Rect)> = self
-            .drawn_lifted
-            .iter()
-            .map(|&(id, band, rect)| (id, (band, rect)))
-            .collect();
-        let after: HashMap<StrokeId, (u8, Rect)> = lifted
-            .iter()
-            .map(|&(id, band, rect)| (id, (band, rect)))
-            .collect();
+        let by_id = |lifted: &[(StrokeId, u8, Rect)]| -> HashMap<StrokeId, (u8, Rect)> {
+            let items = lifted.iter();
+            items.map(|&(id, band, rect)| (id, (band, rect))).collect()
+        };
+        let (before, after) = (by_id(&self.drawn_lifted), by_id(&lifted));
         for id in before.keys().chain(after.keys()) {
             let (was, is) = (before.get(id), after.get(id));
             if was.map(|w| w.0) != is.map(|i| i.0) {

@@ -2,7 +2,6 @@
 #ifndef DUCTUS_APPCONTROLLER_H
 #define DUCTUS_APPCONTROLLER_H
 
-#include <QAbstractListModel>
 #include <functional>
 #include <optional>
 #include <QDateTime>
@@ -16,6 +15,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "ductus-qt/cpp/inkcanvas.h"
+#include "ductus-qt/cpp/notebookmodel.h"
 #include "rust/cxx.h"
 
 struct LibraryHandle;
@@ -24,81 +24,7 @@ struct SearchHandle;
 struct RecognitionHandle;
 struct ConvertHandle;
 struct ImportHandle;
-struct TreeRow;
 class QPrinter;
-
-class NotebookModel : public QAbstractListModel
-{
-    Q_OBJECT
-    QML_ANONYMOUS
-    /// Notebooks view: Favorites, Recent and Notebooks headings.
-    Q_PROPERTY(bool hasSections READ hasSections NOTIFY rowsChanged)
-    Q_PROPERTY(bool anyExpanded READ anyExpanded NOTIFY rowsChanged)
-
-public:
-    enum Role {
-        NameRole = Qt::UserRole + 1,
-        PathRole,
-        DepthRole,
-        IsFolderRole,
-        IsPdfRole,
-        ColorRole,
-        HasChildrenRole,
-        ExpandedRole,
-        ConflictRole,
-        CurrentRole,
-        IsFileRole,
-        SubtitleRole,
-        PinnedRole,
-        QuickRole,
-        IsNotebookRole,
-        SectionRole,
-        NotebookNameRole,
-        KindRole,
-        PlaceholderRole,
-    };
-
-    struct Row {
-        QString name;
-        QString path;
-        int depth = 0;
-        bool isFolder = false;
-        bool isPdf = false;
-        QString color;
-        bool hasChildren = false;
-        bool expanded = false;
-        bool conflict = false;
-        bool isFile = false;
-        QString subtitle;
-        bool pinned = false;
-        bool quick = false;
-        bool isNotebook = false;
-        QString section;
-        QString notebookName;
-        QString kind;
-        QString placeholder;
-    };
-
-    using QAbstractListModel::QAbstractListModel;
-
-    int rowCount(const QModelIndex &parent = {}) const override;
-    QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override;
-
-    void setRows(QList<Row> rows);
-    void setCurrent(const QString &path);
-    const QList<Row> &rows() const { return m_rows; }
-    bool hasSections() const { return !m_rows.isEmpty() && !m_rows.first().section.isEmpty(); }
-    bool anyExpanded() const;
-    Q_INVOKABLE int treeIndexOf(const QString &path) const;
-
-Q_SIGNALS:
-    void rowsChanged();
-
-private:
-    QList<Row> m_rows;
-    QString m_current;
-};
 
 class AppController : public QObject
 {
@@ -145,6 +71,8 @@ class AppController : public QObject
     Q_PROPERTY(bool unsaved READ unsaved NOTIFY unsavedChanged)
 
 public:
+    struct View { double zoom, x, y; };
+
     explicit AppController(QObject *parent = nullptr);
     ~AppController() override;
 
@@ -158,8 +86,8 @@ public:
     NotebookModel *tree() { return &m_tree; }
     QString currentPage() const;
     QString currentTitle() const;
-    QStringList openPages() const { return m_openPages; }
-    QString previewPage() const { return m_previewPage; }
+    QStringList openPages() const { return m_active.tabs; }
+    QString previewPage() const { return m_active.preview; }
     InkCanvas *otherCanvas() const { return m_other.canvas; }
     void setOtherCanvas(InkCanvas *canvas);
     QStringList otherPages() const { return m_other.tabs; }
@@ -167,7 +95,7 @@ public:
     QString otherPreview() const { return m_other.preview; }
     bool holdRecent() const { return m_holdRecent; }
     void setHoldRecent(bool hold);
-    InkCanvas *canvas() const { return m_canvas; }
+    InkCanvas *canvas() const { return m_active.canvas; }
     QString pdfProblem() const;
     bool indexing() const { return m_indexing; }
     QString recognitionStatus() const { return m_recognitionStatus; }
@@ -175,7 +103,7 @@ public:
     bool importing() const { return m_importing; }
     QString indexStatus() const { return m_indexStatus; }
     int treeFilter() const { return m_notebookView ? m_notebookFilter : m_treeFilter; }
-    int defaultTreeFilter() const { return 3; }
+    int defaultTreeFilter() const { return DefaultTreeFilter; }
     void setTreeFilter(int flags);
     bool notebookView() const { return m_notebookView; }
     void setNotebookView(bool on);
@@ -183,7 +111,7 @@ public:
     void setTreeFocus(const QString &folder);
     int autosaveDelay() const { return m_saveTimer.interval(); }
     void setAutosaveDelay(int ms);
-    bool unsaved() const { return m_dirty; }
+    bool unsaved() const { return m_active.dirty; }
     void setCanvas(InkCanvas *canvas);
 
     Q_INVOKABLE void openLibrary(const QString &pathOrUrl);
@@ -221,7 +149,7 @@ public:
     Q_INVOKABLE QString placeLabel(const QString &folder) const;
     /// Every notebook as {path, name}, in the user's order.
     Q_INVOKABLE QVariantList notebookList() const;
-    /// Notebooks and sections as {path, label}, the Inbox first.
+    /// Notebooks and sections as {path, name}, the Inbox first.
     Q_INVOKABLE QVariantList pageTargets() const;
     /// {name, path, notebook} of each folder in `folder`.
     Q_INVOKABLE QVariantList subfolders(const QString &folder) const;
@@ -262,6 +190,7 @@ public:
     Q_INVOKABLE void moveBeside(const QString &path, const QString &target);
     /// 1: up possible, 2: down possible.
     Q_INVOKABLE int moveOptions(const QString &path) const;
+    Q_INVOKABLE static bool isPdf(const QString &path);
     Q_INVOKABLE QString parentOf(const QString &path) const;
     /// Shows `path` in the sidebar: under Notebooks when it is in one, else under Folders.
     Q_INVOKABLE void locate(const QString &path);
@@ -368,20 +297,55 @@ private Q_SLOTS:
     void onScreenshotResponse(uint response, const QVariantMap &results);
 
 private:
+    /// Notes and PDFs.
+    static constexpr int DefaultTreeFilter = 3;
+    /// One half of a split view.
+    struct Pane {
+        QPointer<InkCanvas> canvas;
+        QStringList tabs;
+        /// The tab a single click reuses.
+        QString preview;
+        /// Where each tab was scrolled to, kept while it is open.
+        QHash<QString, View> views;
+        quint64 savedRevision = 0;
+        bool dirty = false;
+    };
     bool attempt(const std::function<void()> &action);
+    /// The call's result, or an empty one after showing its error.
+    template <typename Call>
+    auto resultOf(Call call);
+    LibraryHandle &library() { return **m_library; }
+    const LibraryHandle &library() const { return **m_library; }
     /// Empties the canvas after the open page went away.
     void unloadPage();
+    static void empty(Pane &pane);
+    /// Loads a half's page again, scrolled as it is.
+    bool reload(Pane &pane, const QString &page);
+    QString pageFile(const QString &page) const;
+    bool isFolder(const QString &path) const;
     /// A local copy of the file to read, or "" after saying it can't be read.
     QString readableOrError(const QString &fileOrUrl);
-    /// Empties a canvas and marks the empty page as saved.
-    static void blank(InkCanvas *canvas, quint64 &savedRevision);
+    /// Puts an exported PDF where the user asked, or says it couldn't.
+    bool deliverPdf(const QString &written, const QString &fileOrUrl);
     void moveToSharedStorage();
-    /// The siblings `path` moves among; `notebookList` for the notebook list.
-    QStringList moveSiblings(const QString &path, bool *notebookList) const;
+    /// Among the notebooks of the Notebooks view, which have an order of their own.
+    bool inNotebookList(const QString &path) const;
+    /// The siblings `path` moves among.
+    QStringList moveSiblings(const QString &path) const;
+    /// The page to show once the open one goes with `path`.
+    QString neighbourOf(const QString &path) const;
+    /// A page's or folder's name in the sidebar.
+    QString shownName(const QString &path) const;
+    /// Renames or moves `path`; tabs, links and open folders follow.
+    QString relocate(const QString &path, const std::function<rust::String()> &move);
     void refreshTree();
     void rewatch();
+    /// Also takes over what changed while the files were not watched.
+    void renewWatch();
     void onCanvasEdited();
     void onFileChanged(const QString &file);
+    void expand(const QString &folder);
+    /// Opens the folders `path` is in.
     void expandTo(const QString &path);
     void storeExpanded();
     /// The starter page it created in an empty library, else "".
@@ -392,7 +356,7 @@ private:
     void showPage(const QString &path, bool newTab);
     /// Stores the tabs for this library.
     void setOpenPages(const QStringList &pages);
-    /// Tabs and their views follow `from` (a page or a folder) to `to`.
+    /// Tabs, their views and open folders follow `from` (a page or a folder) to `to`.
     void followMove(const QString &from, const QString &to);
     /// `path` once `from` became `to`.
     static QString moved(const QString &path, const QString &from, const QString &to);
@@ -400,7 +364,7 @@ private:
     /// The Inbox appears with the first thing put in it.
     bool ensureFolder(const QString &folder);
     static bool inside(const QString &path, const QString &folder);
-    void clearFocusOutside(const QString &path);
+    void clearFocus(bool folders, bool notebooks);
     QString createPage(const QString &parent, const QString &baseName = {}, const QVariantMap &paper = {});
     bool paintPages(QPrinter &printer);
     QByteArray textOverlay();
@@ -416,7 +380,6 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-
     std::optional<rust::Box<LibraryHandle>> m_library;
     std::optional<rust::Box<SearchHandle>> m_search;
     QTimer m_indexTimer;
@@ -424,7 +387,7 @@ private:
     QString m_indexStatus;
     void refreshIndex();
     void pollIndex();
-    std::optional<rust::Box<RecognitionHandle>> m_recognizer;
+    rust::Box<RecognitionHandle> m_recognizer;
     QTimer m_recognizeTimer;
     QTimer m_recognitionPoll;
     QElapsedTimer m_lastInput;
@@ -435,10 +398,10 @@ private:
     QString missingTextModel() const;
     void pollConversion();
     void pollImport();
-    std::optional<rust::Box<ImportHandle>> m_importer;
+    rust::Box<ImportHandle> m_importer;
     QTimer m_importPoll;
     bool m_importing = false;
-    std::optional<rust::Box<ConvertHandle>> m_converter;
+    rust::Box<ConvertHandle> m_converter;
     QTimer m_convertPoll;
     bool m_converting = false;
     bool m_convertMath = false;
@@ -450,10 +413,9 @@ private:
     void pollRecognition();
     void setRecognitionStatus(const QString &status);
     NotebookModel m_tree;
-    QPointer<InkCanvas> m_canvas;
     QSet<QString> m_expanded;
-    int m_treeFilter = 3;
-    int m_notebookFilter = 3;
+    int m_treeFilter = DefaultTreeFilter;
+    int m_notebookFilter = DefaultTreeFilter;
     /// Shown whatever the filter, until it changes.
     QString m_keepVisible;
     bool m_awaitingSnip = false;
@@ -462,28 +424,14 @@ private:
     bool m_notebookView = false;
     QString m_folderFocus;
     QString m_notebookFocus;
-    QStringList m_openPages;
-    QString m_previewPage;
     /// The canvas QML set first: the left half, so a split comes back on the same sides.
     QPointer<InkCanvas> m_first;
     bool m_holdRecent = false;
     /// Pages opened while Recent was held, oldest first.
     QStringList m_heldRecent;
-    struct View { double zoom, x, y; };
-    /// Where each tab was scrolled to, kept while it is open.
-    QHash<QString, View> m_views;
-    /// The inactive half; `activate` trades it with the fields above.
-    struct Pane {
-        QPointer<InkCanvas> canvas;
-        QStringList tabs;
-        QString preview;
-        QHash<QString, View> views;
-        quint64 savedRevision = 0;
-        bool dirty = false;
-    };
+    /// The half the ribbon, pen bar and keys act on; `activate` trades it with the other.
+    Pane m_active;
     Pane m_other;
-    quint64 m_savedRevision = 0;
-    bool m_dirty = false;
     /// Read handwriting not yet saved: a cache, so it is saved once a batch is read, not per line.
     bool m_recognitionUnsaved = false;
     void setDirty(bool dirty);

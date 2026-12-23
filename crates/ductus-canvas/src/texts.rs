@@ -1,9 +1,12 @@
 //! The frontend lays out and draws text (it owns the fonts); the canvas keeps boxes, undo and selection.
 
 use crate::Canvas;
-use crate::selection::{text_rect, transform_text};
-use ductus_core::{Command, StrokeId, TextBox};
+use crate::selection::transformed;
+use ductus_core::{Command, Item, ItemRef, StrokeId, TextBox};
+use ductus_ink::item_rect;
 use kurbo::{Point, Rect};
+use std::borrow::Cow;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextView {
@@ -18,12 +21,7 @@ pub struct TextView {
 
 impl Canvas {
     pub fn text_at(&self, at: Point) -> Option<StrokeId> {
-        self.doc
-            .texts()
-            .iter()
-            .filter(|t| text_rect(t).contains(at))
-            .map(|t| t.id)
-            .max_by_key(|id| self.doc.stack_key(*id))
+        self.topmost(|i| matches!(i, ItemRef::Text(_)) && self.box_covers(i, at))
     }
 
     pub fn add_text(
@@ -47,37 +45,34 @@ impl Canvas {
             scale: 1.0,
         };
         let id = text.id;
-        self.history
-            .apply(&mut self.doc, Command::AddTexts(vec![text]));
-        self.sync_layout();
+        self.commit(Command::add(text));
         Some(id)
     }
 
     pub fn set_text(&mut self, id: StrokeId, markdown: &str, height: f64) -> bool {
-        let Some(index) = self.doc.text_index_of(id) else {
+        let Some(before) = self.doc.text(id).cloned() else {
             return false;
         };
-        let before = self.doc.texts()[index].clone();
         let cmd = if markdown.trim().is_empty() {
-            self.selection.retain(|s| *s != id);
-            Command::remove_texts(&self.doc, &[id])
+            self.selection.remove(&id);
+            Command::remove(&self.doc, &HashSet::from([id]))
         } else if before.markdown == markdown && (before.height - height).abs() < 0.01 {
             None
         } else {
-            Some(Command::ReplaceTexts {
-                after: vec![TextBox {
-                    markdown: markdown.to_owned(),
-                    height,
-                    ..before.clone()
-                }],
-                before: vec![before],
+            let after = TextBox {
+                markdown: markdown.to_owned(),
+                height,
+                ..before.clone()
+            };
+            Some(Command::Replace {
+                before: vec![before.into()],
+                after: vec![after.into()],
             })
         };
         let Some(cmd) = cmd else {
             return false;
         };
-        self.history.apply(&mut self.doc, cmd);
-        self.sync_layout();
+        self.commit(cmd);
         self.redraw_overlay();
         true
     }
@@ -93,16 +88,15 @@ impl Canvas {
 
     /// No undo step: fonts or window scaling changed the layout, not the text.
     pub fn set_text_height(&mut self, id: StrokeId, height: f64) {
-        if let Some(index) = self.doc.text_index_of(id) {
-            let text = &self.doc.texts()[index];
-            if (text.height - height).abs() >= 0.5 {
-                let updated = TextBox {
-                    height,
-                    ..text.clone()
-                };
-                self.doc.update_text_quietly(updated);
-                self.redraw_overlay();
-            }
+        if let Some(text) = self.doc.text(id)
+            && (text.height - height).abs() >= 0.5
+        {
+            let updated = TextBox {
+                height,
+                ..text.clone()
+            };
+            self.doc.replace(&[updated.into()]);
+            self.redraw_overlay();
         }
     }
 
@@ -114,16 +108,20 @@ impl Canvas {
             .iter()
             .map(|t| {
                 let selected = self.selection.contains(&t.id);
-                let shown = if dragging && selected {
-                    transform_text(t, self.selection_transform)
+                let t = if dragging && selected {
+                    let moved = transformed(ItemRef::Text(t), self.selection_transform);
+                    let Item::Text(moved) = moved else {
+                        unreachable!("a moved text box is one");
+                    };
+                    Cow::Owned(moved)
                 } else {
-                    t.clone()
+                    Cow::Borrowed(t)
                 };
                 TextView {
                     id: t.id,
                     markdown: t.markdown.clone(),
-                    screen: self.view.to_screen_rect(text_rect(&shown)),
-                    scale: self.view.zoom * shown.scale,
+                    screen: self.view.to_screen_rect(item_rect(ItemRef::Text(&t))),
+                    scale: self.view.zoom * t.scale,
                     selected: selected && self.spacing_line().is_none(),
                     z: z.get(&t.id).copied().unwrap_or(1.0),
                 }

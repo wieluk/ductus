@@ -1,7 +1,7 @@
 use super::*;
+use crate::PdfFile;
 use crate::testpdf::make_pdf;
-use crate::{PdfFile, engine};
-use lopdf::IncrementalDocument;
+use ductus_core::Item;
 use tiny_skia::Pixmap;
 
 fn write_all(
@@ -19,6 +19,14 @@ fn write_all(
         bookmarks: &[],
     };
     write_annotations(pdf, &additions)
+}
+
+fn write_ink(pdf: &[u8], ink: &[PageInk]) -> Vec<u8> {
+    write_all(pdf, ink, &[], &[], &[]).unwrap()
+}
+
+fn read(pdf: &[u8]) -> Saved {
+    read_saved(pdf.to_vec()).unwrap().0
 }
 
 fn stroke(points: &[(f64, f64)], tool: Tool, tilt: bool) -> Stroke {
@@ -118,8 +126,8 @@ fn rgb(p: &Pixmap, x: u32, y: u32) -> (u8, u8, u8) {
 #[test]
 fn ink_round_trips_through_the_pdf() {
     let original = make_pdf(&[(595.0, 842.0, 0), (595.0, 842.0, 0)]);
-    let written = write_ink(&original, &sample_ink(1)).unwrap();
-    let back = read_ink(&written).unwrap();
+    let written = write_ink(&original, &sample_ink(1));
+    let back = read(&written).ink;
     assert_eq!(back.len(), 2);
     assert!(back.iter().all(|i| i.page == 1));
     let pen = back
@@ -140,18 +148,18 @@ fn ink_round_trips_through_the_pdf() {
 #[test]
 fn the_original_bytes_stay_intact() {
     let original = make_pdf(&[(595.0, 842.0, 0)]);
-    let written = write_ink(&original, &sample_ink(0)).unwrap();
+    let written = write_ink(&original, &sample_ink(0));
     assert!(written.starts_with(&original), "incremental update appends");
 }
 
 #[test]
 fn repeated_saves_replace_our_update() {
     let original = make_pdf(&[(595.0, 842.0, 0)]);
-    let first = write_ink(&original, &sample_ink(0)).unwrap();
+    let first = write_ink(&original, &sample_ink(0));
     let mut more = sample_ink(0);
     more.extend(sample_ink(0));
-    let second = write_ink(&first, &more).unwrap();
-    let third = write_ink(&second, &sample_ink(0)).unwrap();
+    let second = write_ink(&first, &more);
+    let third = write_ink(&second, &sample_ink(0));
     assert!(second.starts_with(&original) && third.starts_with(&original));
     assert_eq!(
         third.len(),
@@ -160,43 +168,31 @@ fn repeated_saves_replace_our_update() {
     );
     assert_eq!(ductus_annotation_count(&second).0, 4);
     assert_eq!(ductus_annotation_count(&third).0, 2);
-    assert!(write_ink(&third, &[]).unwrap().len() < first.len());
+    assert!(write_ink(&third, &[]).len() < first.len());
 }
 
 fn foreign_update(bytes: &[u8]) -> Vec<u8> {
-    let mut inc = IncrementalDocument::load_from(bytes).unwrap();
-    let prev = inc.get_prev_documents().clone();
-    let (_, page) = prev.get_pages().into_iter().next().unwrap();
-    let mut note = Dictionary::new();
-    note.set("Type", Object::Name(b"Annot".to_vec()));
-    note.set("Subtype", Object::Name(b"Text".to_vec()));
-    note.set(
-        "Rect",
-        Object::Array(vec![10.into(), 10.into(), 30.into(), 30.into()]),
-    );
-    note.set("Contents", Object::string_literal("from another app"));
-    let id = inc.new_document.add_object(note);
-    let mut annots: Vec<Object> = page_annotations(&prev, page)
-        .into_iter()
-        .map(|e| e.0)
-        .collect();
-    annots.push(Object::Reference(id));
-    inc.opt_clone_object_to_new_document(page).unwrap();
-    inc.new_document
-        .get_dictionary_mut(page)
-        .unwrap()
-        .set("Annots", Object::Array(annots));
-    let mut out = Vec::new();
-    inc.save_to(&mut out).unwrap();
-    out
+    let mut pdf = Update::of(Document::load_mem(bytes).unwrap());
+    let page = page_ids(&pdf.prev)[0];
+    let note = pdf.new.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Text",
+        "Rect" => vec![10.into(), 10.into(), 30.into(), 30.into()],
+        "Contents" => Object::string_literal("from another app"),
+    });
+    let annots = page_annotations(&pdf.prev, page);
+    let mut annots: Vec<Object> = annots.into_iter().map(|a| a.0.clone()).collect();
+    annots.push(note.into());
+    pdf.dictionary(page).unwrap().set("Annots", annots);
+    pdf.save(bytes).unwrap()
 }
 
 #[test]
 fn updates_by_other_programs_are_kept() {
     let original = make_pdf(&[(595.0, 842.0, 0)]);
-    let ours = write_ink(&original, &sample_ink(0)).unwrap();
+    let ours = write_ink(&original, &sample_ink(0));
     let theirs = foreign_update(&ours);
-    let again = write_ink(&theirs, &sample_ink(0)).unwrap();
+    let again = write_ink(&theirs, &sample_ink(0));
     assert!(
         again.starts_with(&theirs),
         "their update is part of the new base"
@@ -207,8 +203,8 @@ fn updates_by_other_programs_are_kept() {
 #[test]
 fn stripping_keeps_foreign_annotations() {
     let original = make_pdf(&[(595.0, 842.0, 0)]);
-    let theirs = foreign_update(&write_ink(&original, &sample_ink(0)).unwrap());
-    let stripped = strip_ductus_annotations(&theirs).unwrap();
+    let theirs = foreign_update(&write_ink(&original, &sample_ink(0)));
+    let stripped = read_saved(theirs).unwrap().1;
     assert_eq!(ductus_annotation_count(&stripped), (0, 1));
 }
 
@@ -219,7 +215,7 @@ fn rotated_pages_map_ink_to_the_displayed_position() {
     }
     for rotate in [90, 180, 270] {
         let pdf = make_pdf(&[(595.0, 842.0, rotate)]);
-        let written = write_ink(&pdf, &sample_ink(0)).unwrap();
+        let written = write_ink(&pdf, &sample_ink(0));
         let page = render(&written, 0);
         let (r, _, b) = rgb(&page, 200, 400);
         assert!(
@@ -235,7 +231,7 @@ fn flattening_burns_ink_into_the_page() {
         return;
     }
     let pdf = make_pdf(&[(595.0, 842.0, 0)]);
-    let flat = flatten(&pdf, &sample_ink(0), &[]).unwrap();
+    let flat = flatten(&pdf, &sample_ink(0), Vec::new()).unwrap();
     assert_eq!(ductus_annotation_count(&flat).0, 0, "no annotations left");
     let (r, _, b) = rgb(&render(&flat, 0), 200, 400);
     assert!(b > 150 && r < 100, "ink is part of the page content");
@@ -264,27 +260,8 @@ fn overlay_pages_land_where_they_are_shown_on_rotated_pages() {
     }
 }
 
-fn blank_pdf(w: f64, h: f64) -> Vec<u8> {
-    use lopdf::{Dictionary, Object, dictionary};
-    let mut doc = lopdf::Document::with_version("1.5");
-    let pages_id = doc.new_object_id();
-    let page = doc.add_object(dictionary! {
-        "Type" => "Page",
-        "Parent" => pages_id,
-        "MediaBox" => vec![0.into(), 0.into(), w.into(), h.into()],
-        "Resources" => Dictionary::new(),
-    });
-    doc.objects.insert(
-        pages_id,
-        Object::Dictionary(
-            dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
-        ),
-    );
-    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
-    doc.trailer.set("Root", catalog);
-    let mut out = Vec::new();
-    doc.save_to(&mut out).unwrap();
-    out
+fn blank_pdf(width: f64, height: f64) -> Vec<u8> {
+    crate::compose(&[], &[crate::SheetSource::Blank { width, height }]).unwrap()
 }
 
 #[test]
@@ -324,18 +301,15 @@ fn other_readers_show_text_formulas_and_pictures() {
     };
     (math.width, math.height) = ductus_math::size(&math).unwrap();
     let objects = [
-        PageObject::Picture(
-            Image {
-                id: StrokeId(0),
-                source: "img.png".into(),
-                x: 60.0,
-                y: 60.0,
-                width: 120.0,
-                height: 120.0,
-            },
-            red.encode_png().unwrap(),
-        ),
-        PageObject::Text(TextBox {
+        Item::Image(Image {
+            id: StrokeId(0),
+            source: "img.png".into(),
+            x: 60.0,
+            y: 60.0,
+            width: 120.0,
+            height: 120.0,
+        }),
+        Item::Text(TextBox {
             id: StrokeId(0),
             markdown: "**Hello** readers".into(),
             x: 60.0,
@@ -344,9 +318,16 @@ fn other_readers_show_text_formulas_and_pictures() {
             height: 50.0,
             scale: 1.0,
         }),
-        PageObject::Math(math),
+        Item::Math(math),
     ]
-    .map(|object| PlacedObject { page: 0, object });
+    .map(|item| PlacedObject {
+        page: 0,
+        png: match &item {
+            Item::Image(_) => red.encode_png().unwrap().into(),
+            _ => Default::default(),
+        },
+        item,
+    });
     let pdf = make_pdf(&[(595.0, 842.0, 0)]);
     // Rendered at one pixel per document unit.
     let page = render(&write_all(&pdf, &[], &objects, &[], &[]).unwrap(), 0);
@@ -374,11 +355,11 @@ fn text_read_from_ink_stays_with_its_page() {
         text: "Grenzwert \u{3b5} (für) x".into(),
         lang: Some("de".into()),
     };
-    assert_eq!(read_lines(&pdf).unwrap(), []);
+    assert_eq!(read(&pdf).lines, []);
     let lines = std::slice::from_ref(&line);
     let ink = sample_ink(1);
     let saved = write_all(&pdf, &ink, &[], lines, &[]).unwrap();
-    assert_eq!(read_lines(&saved).unwrap(), [line]);
+    assert_eq!(read(&saved).lines, [line]);
     let cleared = write_all(&saved, &ink, &[], &[], &[]).unwrap();
-    assert_eq!(read_lines(&cleared).unwrap(), []);
+    assert_eq!(read(&cleared).lines, []);
 }

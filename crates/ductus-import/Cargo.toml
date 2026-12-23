@@ -15,7 +15,7 @@ ductus-pdf.workspace = true
 base64 = "0.23"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
-lopdf = "0.47"
+kurbo.workspace = true
 onenote_parser = { version = "2.1", features = ["onepkg"] }
 quick-xml = "0.42"
 resvg = { version = "0.49", default-features = false, features = ["raster-images"] }
@@ -24,6 +24,7 @@ typed-path = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+lopdf = "0.47"
 tempfile = "3"
 
 [lints]

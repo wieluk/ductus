@@ -39,7 +39,7 @@ impl Ruler {
 
 impl Edge {
     pub(crate) fn along(&self, s: Sample) -> Sample {
-        let p = self.at + self.direction * (Point::new(s.x, s.y) - self.at).dot(self.direction);
+        let p = self.at + self.direction * (s.pos() - self.at).dot(self.direction);
         Sample {
             x: p.x,
             y: p.y,

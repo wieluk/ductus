@@ -8,6 +8,20 @@ pub struct InkPoint {
     pub t: u32,
 }
 
+impl InkPoint {
+    /// Pressed as hard as usual, with the pen upright.
+    pub fn at(x: f64, y: f64) -> Self {
+        Self {
+            x,
+            y,
+            pressure: 0.5,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            t: 0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StrokeId(pub u64);
 
@@ -60,6 +74,8 @@ pub enum LinePattern {
 }
 
 impl LinePattern {
+    const ALL: [LinePattern; 3] = [LinePattern::Solid, LinePattern::Dashed, LinePattern::Dotted];
+
     pub fn name(self) -> &'static str {
         match self {
             LinePattern::Solid => "solid",
@@ -69,12 +85,7 @@ impl LinePattern {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "solid" => Some(LinePattern::Solid),
-            "dashed" => Some(LinePattern::Dashed),
-            "dotted" => Some(LinePattern::Dotted),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|p| p.name() == name)
     }
 }
 
@@ -121,6 +132,16 @@ pub struct TextBox {
 
 impl TextBox {
     pub const FONT_SIZE: f64 = 16.0;
+
+    /// Whether it changed.
+    pub(crate) fn rewrite(&mut self, rewrite: &dyn Fn(&str) -> Option<String>) -> bool {
+        let markdown = rewrite(&self.markdown);
+        let changed = markdown.is_some();
+        if let Some(markdown) = markdown {
+            self.markdown = markdown;
+        }
+        changed
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -142,4 +163,12 @@ pub struct Stroke {
     pub id: StrokeId,
     pub style: StrokeStyle,
     pub points: Vec<InkPoint>,
+}
+
+impl Stroke {
+    pub fn shift(&mut self, dx: f64, dy: f64) {
+        for p in &mut self.points {
+            (p.x, p.y) = (p.x + dx, p.y + dy);
+        }
+    }
 }

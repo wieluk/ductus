@@ -1,8 +1,9 @@
 //! ONNX Runtime, loaded at runtime like pdfium: the app ships the library (build-aux/fetch-onnxruntime.sh).
 
+use crate::builtin::err;
 use ort::environment::Environment;
 use ort::session::Session;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -21,43 +22,12 @@ pub fn threads() -> usize {
     (cores * PROCESSOR_SHARE.load(Ordering::Relaxed) as usize / 100).max(1)
 }
 
-fn library_name() -> String {
-    format!(
-        "{}onnxruntime{}",
-        std::env::consts::DLL_PREFIX,
-        std::env::consts::DLL_SUFFIX
-    )
-}
-
-fn candidates() -> Vec<PathBuf> {
-    let name = library_name();
-    let mut out = Vec::new();
-    // An explicit file or folder (development, tests, portable installs).
-    if let Some(p) = std::env::var_os("DUCTUS_ONNXRUNTIME") {
-        let p = PathBuf::from(p);
-        out.push(if p.is_dir() { p.join(&name) } else { p });
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        // Next to the executable (Windows) or ../lib (Flatpak: /app/lib).
-        out.push(dir.join(&name));
-        out.push(dir.join("../lib").join(&name));
-    }
-    out
-}
-
 fn load() -> Result<Environment, String> {
     let mut errors = Vec::new();
-    // By name last: the loader's search path (Android's app libraries, system installs).
-    let found = candidates().into_iter().filter(|p| p.exists());
-    for path in found.chain([PathBuf::from(library_name())]) {
+    for path in ductus_core::library_paths("onnxruntime", "DUCTUS_ONNXRUNTIME") {
         match ort::init_from(&path) {
             Ok(builder) => {
-                return builder
-                    .with_name("ductus")
-                    .build()
-                    .map_err(|e| e.to_string());
+                return builder.with_name("ductus").build().map_err(err);
             }
             Err(e) => errors.push(e.to_string()),
         }
@@ -73,19 +43,31 @@ fn environment() -> Result<&'static Environment, String> {
 }
 
 pub(crate) fn session(path: &Path) -> Result<Session, String> {
-    let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
-    let mut builder = Session::builder(environment()?)
-        .map_err(|e| failed(&e))?
-        .with_intra_threads(threads())
-        .map_err(|e| failed(&e))?
-        .with_inter_threads(1)
-        .map_err(|e| failed(&e))?
-        // Idle threads sleep: spinning keeps every core busy between lines.
-        .with_intra_op_spinning(false)
-        .map_err(|e| failed(&e))?
-        .with_inter_op_spinning(false)
-        .map_err(|e| failed(&e))?;
-    builder.commit_from_file(path).map_err(|e| failed(&e))
+    let builder = || {
+        Session::builder(environment()?)
+            .and_then(|b| Ok(b.with_intra_threads(threads())?.with_inter_threads(1)?))
+            // Idle threads sleep: spinning keeps every core busy between lines.
+            .and_then(|b| {
+                Ok(b.with_intra_op_spinning(false)?
+                    .with_inter_op_spinning(false)?)
+            })
+            .map_err(err)
+    };
+    builder()
+        .and_then(|mut b| b.commit_from_file(path).map_err(err))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Runs a model with one input and one output, given back with its shape.
+pub(crate) fn run(
+    session: &mut Session,
+    shape: [usize; 4],
+    data: Vec<f32>,
+) -> Result<(Vec<usize>, Vec<f32>), String> {
+    let input = ort::value::Tensor::from_array((shape, data)).map_err(err)?;
+    let outputs = session.run(ort::inputs![input]).map_err(err)?;
+    let output = outputs[0].try_extract_array::<f32>().map_err(err)?;
+    Ok((output.shape().to_vec(), output.iter().copied().collect()))
 }
 
 #[cfg(test)]

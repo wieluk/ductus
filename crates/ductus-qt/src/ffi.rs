@@ -51,6 +51,14 @@ pub mod qobject {
         placeholder: String,
     }
 
+    /// A folder things can go to; `notebook` is its name as one, if it is.
+    #[derive(Debug, Default)]
+    struct PlaceRow {
+        path: String,
+        name: String,
+        notebook: String,
+    }
+
     /// Something deleted; `deleted` is in milliseconds since the epoch.
     #[derive(Debug, Default)]
     struct TrashRow {
@@ -369,12 +377,11 @@ pub mod qobject {
         fn notebook_of(self: &LibraryHandle, path: &str) -> String;
         fn add_recent(self: &LibraryHandle, page: &str) -> Result<()>;
         fn clear_recent(self: &LibraryHandle) -> Result<()>;
-        /// Where a new page can go: notebooks and their sections, as "path\tlabel" lines.
-        fn page_targets(self: &LibraryHandle) -> String;
-        /// Every notebook, as "path\tname" lines in the user's order.
-        fn notebook_list(self: &LibraryHandle) -> String;
-        /// The subfolders of `folder`, as "name\tnotebook name" lines.
-        fn subfolders(self: &LibraryHandle, folder: &str) -> String;
+        /// Where a new page can go: notebooks and their sections, named "Notebook › Section".
+        fn page_targets(self: &LibraryHandle) -> Vec<PlaceRow>;
+        /// Every notebook, in the user's order.
+        fn notebook_list(self: &LibraryHandle) -> Vec<PlaceRow>;
+        fn subfolders(self: &LibraryHandle, folder: &str) -> Vec<PlaceRow>;
         fn absolute_path(self: &LibraryHandle, path: &str) -> String;
         fn import_page(self: &LibraryHandle, parent: &str, file: &str) -> Result<String>;
         fn unique_name(self: &LibraryHandle, parent: &str, base: &str) -> String;

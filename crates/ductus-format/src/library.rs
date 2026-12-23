@@ -1,8 +1,9 @@
 //! A plain folder tree of notes; colors, order, history and trash live in the app's data folder.
 
+use crate::browse::{MAX_DEPTH, depth};
 use crate::page::{DX_NS, PageFile, read_page, write_page};
 use crate::{Error, new_id};
-use ductus_core::{Document, PageSettings, Rgba};
+use ductus_core::{Document, PageSettings, Png, Rgba};
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -21,11 +22,13 @@ pub const ASSETS_SUFFIX: &str = ".assets";
 const PAGE_PDF: &str = "source.pdf";
 const PAGE_PDF_STEM: &str = "source";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum NodeKind {
     Folder,
     Page,
     Pdf,
+    #[serde(other)]
     File,
 }
 
@@ -34,9 +37,7 @@ pub struct Node {
     pub name: String,
     pub path: String,
     pub kind: NodeKind,
-    pub color: Option<Rgba>,
     pub conflict: bool,
-    pub children: Vec<Node>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,6 +89,29 @@ pub fn pdf_stem(name: &str) -> Option<&str> {
     let (stem, ext) = (name.get(..split)?, name.get(split..)?);
     (ext.starts_with('.') && ext[1..].eq_ignore_ascii_case(PDF_EXTENSION) && !stem.is_empty())
         .then_some(stem)
+}
+
+/// The folder and the name of a library path.
+pub fn split(rel: &str) -> (&str, &str) {
+    rel.rsplit_once('/').unwrap_or(("", rel))
+}
+
+fn with_suffix(path: PathBuf, suffix: &str) -> PathBuf {
+    let mut path = path.into_os_string();
+    path.push(suffix);
+    path.into()
+}
+
+/// Milliseconds since the epoch.
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The key of a PDF's history; pages have an id for that.
+fn pdf_key(rel: &str) -> String {
+    format!("pdf-{}", stable_key(rel))
 }
 
 fn stable_key(rel: &str) -> String {
@@ -191,11 +215,13 @@ pub(crate) fn read_data<T: serde::de::DeserializeOwned + Default>(file: &Path) -
         return T::default();
     };
     serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-        let mut broken = file.as_os_str().to_owned();
-        broken.push(".broken");
-        let _ = fs::copy(file, PathBuf::from(broken));
+        let _ = fs::copy(file, with_suffix(file.to_owned(), ".broken"));
         T::default()
     })
+}
+
+pub(crate) fn write_data(file: &Path, data: &impl Serialize) -> Result<(), Error> {
+    write_atomic(file, serde_json::to_string_pretty(data)?.as_bytes())
 }
 
 /// Stable per library path; the search index uses it too.
@@ -204,12 +230,12 @@ pub fn library_key(root: &Path) -> String {
 }
 
 fn plain_file(name: &str) -> Result<&str, Error> {
-    match crate::page::is_plain_file_name(name) {
-        true => Ok(name),
-        false => Err(Error::Invalid(format!(
-            "\u{201c}{name}\u{201d} isn't a file name."
-        ))),
+    if crate::page::is_plain_file_name(name) {
+        return Ok(name);
     }
+    Err(Error::Invalid(format!(
+        "\u{201c}{name}\u{201d} isn't a file name."
+    )))
 }
 
 /// Rename where possible; across file systems, copy and then delete.
@@ -337,14 +363,12 @@ impl Library {
 
     /// Appended, not replaced: a page may be called "18.05.2026".
     pub fn page_file(&self, rel: &str) -> PathBuf {
-        let mut p = self.abs(rel).into_os_string();
-        p.push(format!(".{PAGE_EXTENSION}"));
-        p.into()
+        with_suffix(self.abs(rel), &format!(".{PAGE_EXTENSION}"))
     }
 
     /// The file of a page or PDF, going by its path alone.
     pub fn file_of(&self, rel: &str) -> PathBuf {
-        if pdf_stem(Self::split(rel).1).is_some() {
+        if pdf_stem(split(rel).1).is_some() {
             self.abs(rel)
         } else {
             self.page_file(rel)
@@ -359,7 +383,7 @@ impl Library {
             )));
         }
         let folder = self.abs(rel);
-        let (_, file) = Self::split(rel);
+        let (_, file) = split(rel);
         if pdf_stem(file).is_some() && folder.is_file() {
             return Ok((folder, NodeKind::Pdf));
         }
@@ -367,7 +391,7 @@ impl Library {
             return Ok((folder, NodeKind::Folder));
         }
         // Pages are named without extension: a file with exactly this name is some other file.
-        if !rel.is_empty() && folder.is_file() {
+        if folder.is_file() {
             return Ok((folder, NodeKind::File));
         }
         let page = self.page_file(rel);
@@ -384,16 +408,7 @@ impl Library {
     }
 
     pub fn assets_dir(&self, rel: &str) -> PathBuf {
-        let mut p = self.abs(rel).into_os_string();
-        p.push(ASSETS_SUFFIX);
-        PathBuf::from(p)
-    }
-
-    fn split(rel: &str) -> (&str, &str) {
-        match rel.rsplit_once('/') {
-            Some((parent, name)) => (parent, name),
-            None => ("", rel),
-        }
+        with_suffix(self.abs(rel), ASSETS_SUFFIX)
     }
 
     fn join(parent: &str, name: &str) -> String {
@@ -417,8 +432,7 @@ impl Library {
 
     fn save_folders(&self) -> Result<(), Error> {
         let file = self.data.join(FOLDERS_FILE);
-        let json = serde_json::to_string_pretty(&*self.folders.borrow())?;
-        write_atomic(&file, json.as_bytes())?;
+        write_data(&file, &*self.folders.borrow())?;
         self.folders_stamp
             .set(fs::metadata(&file).and_then(|m| m.modified()).ok());
         Ok(())
@@ -456,13 +470,9 @@ impl Library {
     /// Makes a folder a notebook under `name` (its own name when blank), or `None` a plain folder again.
     pub fn set_notebook(&self, folder: &str, name: Option<&str>) -> Result<(), Error> {
         let mut meta = self.read_meta(folder);
-        meta.notebook = name.map(|n| {
-            let n = n.trim();
-            if n.is_empty() {
-                folder.rsplit('/').next().unwrap_or_default().to_owned()
-            } else {
-                n.to_owned()
-            }
+        meta.notebook = name.map(|n| match n.trim() {
+            "" => split(folder).1.to_owned(),
+            n => n.to_owned(),
         });
         self.write_meta(folder, &meta)
     }
@@ -518,43 +528,24 @@ impl Library {
     }
 
     fn child_names(&self, folder: &str) -> Result<Vec<String>, Error> {
-        Ok(self
-            .scan(folder, false)?
-            .into_iter()
-            .map(|n| n.name)
-            .collect())
+        let nodes = self.list(folder)?;
+        let named = nodes.iter().filter(|n| n.kind != NodeKind::File);
+        Ok(named.map(|n| n.name.clone()).collect())
     }
 
     /// Pages and PDFs in a folder and its subfolders, in tree order.
     pub fn pages_in(&self, folder: &str) -> Result<Vec<String>, Error> {
-        fn walk(nodes: &[Node], out: &mut Vec<String>) {
-            for node in nodes {
-                match node.kind {
-                    NodeKind::Page | NodeKind::Pdf => out.push(node.path.clone()),
-                    NodeKind::Folder => walk(&node.children, out),
-                    NodeKind::File => {}
-                }
-            }
-        }
         let mut out = Vec::new();
-        walk(&self.scan(folder, true)?, &mut out);
-        Ok(out)
-    }
-
-    fn scan(&self, folder: &str, recursive: bool) -> Result<Vec<Node>, Error> {
-        let mut nodes: Vec<Node> = self
-            .list(folder)?
-            .iter()
-            .filter(|n| n.kind != NodeKind::File)
-            .cloned()
-            .collect();
-        for node in nodes.iter_mut().filter(|n| n.kind == NodeKind::Folder) {
-            node.color = self.folder_color(&node.path);
-            if recursive && node.path.matches('/').count() < 48 {
-                node.children = self.scan(&node.path, true).unwrap_or_default();
+        for node in self.list(folder)?.iter() {
+            match node.kind {
+                NodeKind::Page | NodeKind::Pdf => out.push(node.path.clone()),
+                NodeKind::Folder if depth(&node.path) <= MAX_DEPTH => {
+                    out.extend(self.pages_in(&node.path).unwrap_or_default());
+                }
+                _ => {}
             }
         }
-        Ok(nodes)
+        Ok(out)
     }
 
     pub fn folder_color(&self, folder: &str) -> Option<Rgba> {
@@ -586,9 +577,7 @@ impl Library {
                 name: name.to_owned(),
                 path,
                 kind,
-                color: None,
                 conflict: kind != NodeKind::Folder && is_conflict_copy(name),
-                children: Vec::new(),
             };
             if file_type.is_dir() {
                 if !file_name.ends_with(ASSETS_SUFFIX) {
@@ -608,36 +597,26 @@ impl Library {
         // Ordered entries first, in their stored order; the rest alphabetically.
         let order = self.read_meta(folder).order;
         let rank = |name: &str| order.iter().position(|o| o == name).unwrap_or(usize::MAX);
-        nodes.sort_by(|a, b| {
-            rank(&a.name)
-                .cmp(&rank(&b.name))
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
+        nodes.sort_by_cached_key(|n| (rank(&n.name), n.name.to_lowercase()));
         Ok(nodes)
     }
 
+    fn is_taken(&self, folder: &str, name: &str) -> bool {
+        let rel = Self::join(folder, name);
+        self.abs(&rel).exists()
+            || self.page_file(&rel).exists()
+            || self.abs(&format!("{rel}.{PDF_EXTENSION}")).exists()
+    }
+
     pub fn unique_name(&self, folder: &str, base: &str) -> String {
-        let taken = |name: &str| {
-            let rel = Self::join(folder, name);
-            self.abs(&rel).exists()
-                || self.page_file(&rel).exists()
-                || self.abs(&format!("{rel}.{PDF_EXTENSION}")).exists()
-        };
-        if !taken(base) {
-            return base.to_owned();
-        }
-        (2..)
-            .map(|n| format!("{base} {n}"))
-            .find(|n| !taken(n))
+        std::iter::once(base.to_owned())
+            .chain((2..).map(|n| format!("{base} {n}")))
+            .find(|name| !self.is_taken(folder, name))
             .expect("some number is free")
     }
 
     fn ensure_free(&self, folder: &str, name: &str) -> Result<(), Error> {
-        let rel = Self::join(folder, name);
-        if self.abs(&rel).exists()
-            || self.page_file(&rel).exists()
-            || self.abs(&format!("{rel}.{PDF_EXTENSION}")).exists()
-        {
+        if self.is_taken(folder, name) {
             return Err(Error::Invalid(format!(
                 "There is already an entry named \u{201c}{name}\u{201d} here."
             )));
@@ -665,7 +644,7 @@ impl Library {
             name,
             Document::with_contents(settings, []),
             None,
-            &[],
+            [],
         )
     }
 
@@ -676,7 +655,7 @@ impl Library {
         name: &str,
         document: Document,
         pdf: Option<&[u8]>,
-        pictures: &[(String, Vec<u8>)],
+        pictures: impl IntoIterator<Item = (String, Png)>,
     ) -> Result<String, Error> {
         let name = validate_name(name)?;
         self.ensure_free(parent, &name)?;
@@ -691,7 +670,7 @@ impl Library {
             document,
             pdf: pdf.map(|_| PAGE_PDF.to_owned()),
             recognized: Vec::new(),
-            pictures: pictures.iter().cloned().collect(),
+            pictures: pictures.into_iter().collect(),
         };
         write_atomic(&self.page_file(&rel), write_page(&page).as_bytes())?;
         self.put_in_order(parent, &name, None)?;
@@ -700,7 +679,7 @@ impl Library {
 
     fn entry(&self, rel: &str) -> Result<(PathBuf, NodeKind, String, String), Error> {
         let (path, kind) = self.entry_path(rel)?;
-        let (parent, file) = Self::split(rel);
+        let (parent, file) = split(rel);
         let name = match kind {
             NodeKind::Pdf => pdf_stem(file).unwrap_or(file),
             _ => file,
@@ -715,7 +694,8 @@ impl Library {
             NodeKind::Page => (rel.clone(), self.page_file(&rel)),
             NodeKind::Pdf => {
                 let rel = format!("{rel}.{PDF_EXTENSION}");
-                (rel.clone(), self.abs(&rel))
+                let file = self.abs(&rel);
+                (rel, file)
             }
         }
     }
@@ -728,14 +708,33 @@ impl Library {
         to_rel: &str,
         to: &Path,
     ) -> Result<(), Error> {
-        fs::rename(from, to)?;
+        move_path(from, to)?;
         if kind == NodeKind::Page {
             let assets = self.assets_dir(from_rel);
             if assets.is_dir() {
-                fs::rename(assets, self.assets_dir(to_rel))?;
+                move_path(&assets, &self.assets_dir(to_rel))?;
             }
         }
+        self.move_pdf_histories(from_rel, kind, to_rel);
         Ok(())
+    }
+
+    /// The history of a PDF is kept by its path, so it moves along.
+    fn move_pdf_histories(&self, from: &str, kind: NodeKind, to: &str) {
+        let pdfs = match kind {
+            NodeKind::Pdf => vec![to.to_owned()],
+            NodeKind::Folder => self.pages_in(to).unwrap_or_default(),
+            _ => return,
+        };
+        for new in pdfs.iter().filter(|p| pdf_stem(split(p).1).is_some()) {
+            let old = self.history_dir(&pdf_key(&format!("{from}{}", &new[to.len()..])));
+            if old.is_dir() {
+                let new = self.history_dir(&pdf_key(new));
+                // What a PDF that was there before left behind belongs to that one.
+                let _ = fs::remove_dir_all(&new);
+                let _ = fs::rename(old, new);
+            }
+        }
     }
 
     /// A notebook takes the new name too, so it is called like its folder.
@@ -814,10 +813,7 @@ impl Library {
             .unwrap_or_else(|| "Page".into());
         let name = self.unique_name(parent, &validate_name(&stem)?);
         let rel = Self::join(parent, &name);
-        let assets = PathBuf::from(format!(
-            "{}{ASSETS_SUFFIX}",
-            file.with_extension("").display()
-        ));
+        let assets = with_suffix(file.with_extension(""), ASSETS_SUFFIX);
         if assets.is_dir() {
             let target = self.assets_dir(&rel);
             fs::create_dir_all(&target)?;
@@ -839,12 +835,9 @@ impl Library {
             Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
             _ => (file_name.as_str(), String::new()),
         };
-        let name = (1..)
-            .map(|n| match n {
-                1 => format!("{stem}{ext}"),
-                n => format!("{stem} {n}{ext}"),
-            })
-            .find(|n| self.ensure_free(parent, n).is_ok())
+        let name = std::iter::once(file_name.clone())
+            .chain((2..).map(|n| format!("{stem} {n}{ext}")))
+            .find(|n| !self.is_taken(parent, n))
             .expect("some number is free");
         let rel = Self::join(parent, &name);
         write_atomic(&self.abs(&rel), bytes)?;
@@ -876,7 +869,7 @@ impl Library {
             [],
         );
         document.set_pdf_sheets(page_sizes);
-        self.add_page(parent, name, document, Some(pdf), &[])
+        self.add_page(parent, name, document, Some(pdf), [])
     }
 
     /// Another PDF for the page to be written over; returns its name. The one before stays for
@@ -931,8 +924,7 @@ impl Library {
     /// A save of a PDF written on, to be written later (maybe on another thread).
     pub fn prepare_pdf_save(&mut self, rel: &str) -> PendingSave {
         let path = self.abs(rel);
-        let key = format!("pdf-{}", stable_key(rel));
-        self.prepare_save(&key, path, PDF_EXTENSION)
+        self.prepare_save(&pdf_key(rel), path, PDF_EXTENSION)
     }
 
     /// History gets the first save of a session, then at most one per policy interval.
@@ -1054,9 +1046,7 @@ fn snapshot_into(
     policy: &HistoryPolicy,
 ) -> Result<(), Error> {
     fs::create_dir_all(dir)?;
-    let mut stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
+    let mut stamp = now_ms();
     // Two snapshots in one millisecond would overwrite each other.
     while dir.join(format!("{stamp}.{extension}")).exists() {
         stamp += 1;
@@ -1079,7 +1069,7 @@ fn history_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
-    let mut files: Vec<(u128, PathBuf)> = fs::read_dir(dir)?
+    let mut files: Vec<(u64, PathBuf)> = fs::read_dir(dir)?
         .filter_map(|e| {
             let path = e.ok()?.path();
             let stamp = path.file_stem()?.to_str()?.parse().ok()?;

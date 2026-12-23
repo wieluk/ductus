@@ -1,5 +1,14 @@
+use super::markdown::markdown_html;
+use super::numbers::n2;
+use super::path::push_path_data;
 use super::*;
-use ductus_core::SHEET_GAP;
+use crate::Error;
+use ductus_core::{
+    Image, InkPoint, Item, ItemRef, LinePattern, MathBox, Orientation, PageBackground, PageKind,
+    PageSettings, PaperSize, PatternStyle, Rgba, SHEET_GAP, Stroke, StrokeId, StrokeStyle, TextBox,
+    Tool,
+};
+use kurbo::PathEl;
 
 fn stroke(tool: Tool, color: Rgba, points: &[(f64, f64, f32)], tilt: bool) -> Stroke {
     Stroke {
@@ -239,7 +248,7 @@ fn pdf_backed_pages_keep_their_sheets_and_source() {
     }
     let height = 1122.5 + SHEET_GAP + 793.7;
     assert!(
-        svg.contains(&format!("{} {}", num(1122.5, 2), num(height, 2))),
+        svg.contains(&format!("{} {}", n2(1122.5), n2(height))),
         "viewBox covers both sheets"
     );
 }
@@ -250,7 +259,7 @@ fn pictures_are_inside_the_page_and_other_renderers_show_them() {
     red.fill(resvg::tiny_skia::Color::from_rgba8(220, 20, 20, 255));
     let png = red.encode_png().unwrap();
     let mut page = sample_page(PageSettings::default());
-    page.document = page.document.clone().with_images([Image {
+    page.document = page.document.clone().with([Image {
         id: StrokeId(0),
         source: "img-0123.png".into(),
         x: 50.0,
@@ -258,7 +267,8 @@ fn pictures_are_inside_the_page_and_other_renderers_show_them() {
         width: 320.5,
         height: 180.0,
     }]);
-    page.pictures.insert("img-0123.png".into(), png.clone());
+    page.pictures
+        .insert("img-0123.png".into(), png.clone().into());
     let svg = write_page(&page);
     assert!(svg.contains(r#"href="data:image/png;base64,"#));
     // Added last, so it lies on the ink.
@@ -266,7 +276,7 @@ fn pictures_are_inside_the_page_and_other_renderers_show_them() {
     let back = read_page(&svg).unwrap();
     let image = &back.document.images()[0];
     assert_eq!(image.source, "img-0123.png");
-    assert_eq!(back.pictures["img-0123.png"], png);
+    assert_eq!(*back.pictures["img-0123.png"], *png);
     assert_eq!(
         (image.x, image.y, image.width, image.height),
         (50.0, 400.0, 320.5, 180.0)
@@ -346,7 +356,7 @@ fn stacking_order_survives_saving() {
 fn text_boxes_round_trip_and_show_as_html() {
     let mut page = sample_page(PageSettings::default());
     let markdown = "# Limits\n\nA **sequence** converges & <b>stays</b>.\n\n- one\n- two\n";
-    page.document = page.document.clone().with_texts([TextBox {
+    page.document = page.document.clone().with([TextBox {
         id: StrokeId(0),
         markdown: markdown.into(),
         x: 40.0,
@@ -374,7 +384,7 @@ fn text_boxes_round_trip_and_show_as_html() {
 fn formulas_round_trip_as_vector_paths() {
     let mut page = sample_page(PageSettings::default());
     let source = "\\frac{a + b}{2} \\geq \\sqrt{ab}";
-    page.document = page.document.clone().with_maths([MathBox {
+    page.document = page.document.clone().with([MathBox {
         id: StrokeId(0),
         source: source.into(),
         syntax: "latex".into(),
@@ -465,7 +475,7 @@ fn text_boxes_keep_underline_color_and_size_as_xhtml() {
 
 #[test]
 fn text_links_lead_only_to_the_web_or_mail() {
-    let html = super::markdown_html(
+    let html = markdown_html(
         "[run](javascript:alert(1)) [site](https://example.org) [mail](mailto:a@b.c) ![x](http://tracker/p.png)",
     );
     assert!(!html.contains("javascript"), "{html}");
@@ -492,7 +502,8 @@ fn compact_outlines_stay_within_two_hundredths() {
         })
         .collect();
     let s = stroke(Tool::Pen, Rgba::BLACK, &points, false);
-    let d = path_data(&ductus_ink::outline(&s.points, &s.style));
+    let mut d = String::new();
+    push_path_data(&mut d, &ductus_ink::outline(&s.points, &s.style));
     assert!(d.contains('t'), "smooth runs are written as t");
     let svg = format!(r#"<svg xmlns="{SVG_NS}" width="1" height="1"><path d="{d}"/></svg>"#);
     let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
@@ -521,14 +532,14 @@ fn compact_outlines_stay_within_two_hundredths() {
 
 #[test]
 fn checklists_show_their_boxes_in_browsers() {
-    let html = super::markdown_html("- [ ] open\n- [x] done");
+    let html = markdown_html("- [ ] open\n- [x] done");
     assert_eq!(html.matches("type=\"checkbox\"").count(), 2, "{html}");
     assert_eq!(html.matches("checked").count(), 1, "{html}");
 }
 
 #[test]
 fn only_our_own_tags_reach_the_screen() {
-    let safe = super::safe_markdown;
+    let safe = safe_markdown;
     // What Ductus writes stays as it is.
     for own in [
         "# Head\n\n- [ ] a \\< b\n- **x** \\[y\\]",

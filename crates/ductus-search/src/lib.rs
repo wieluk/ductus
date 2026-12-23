@@ -1,12 +1,11 @@
 //! The index is only a cache of the library: it can be deleted any time and is rebuilt from the files.
 
-use ductus_core::{MathBox, TextBox};
+use ductus_core::{Item, ItemRef};
 use ductus_format::browse::moved;
-use ductus_format::library::online_only;
+use ductus_format::library::{online_only, pdf_stem, split};
 use ductus_format::{Library, NodeKind, links};
-use ductus_pdf::PageObject;
 use rusqlite::{Connection, OptionalExtension, params};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::UNIX_EPOCH;
@@ -43,7 +42,7 @@ impl From<std::io::Error> for Error {
 }
 
 /// Part of the index's file name: bumped when what is indexed changes, so a new index is built.
-const SCHEMA: u32 = 4;
+const SCHEMA: u32 = 5;
 /// A page with less text than this (a stamp, a page number) may be a scan.
 const LITTLE_TEXT: usize = 20;
 /// The stamp of a file indexed by name only, so the next scan looks at it again.
@@ -87,12 +86,14 @@ impl Kind {
     }
 }
 
+type Rect = (f64, f64, f64, f64);
+
 #[derive(Debug, Clone, PartialEq)]
-pub struct Entry {
-    pub kind: Kind,
-    pub text: String,
-    pub page: Option<usize>,
-    pub rect: Option<(f64, f64, f64, f64)>,
+struct Entry {
+    kind: Kind,
+    text: String,
+    page: Option<usize>,
+    rect: Option<Rect>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,7 +101,7 @@ pub struct Hit {
     pub path: String,
     pub kind: Kind,
     pub page: Option<usize>,
-    pub rect: Option<(f64, f64, f64, f64)>,
+    pub rect: Option<Rect>,
     pub snippet: String,
 }
 
@@ -132,7 +133,7 @@ pub struct Index {
 struct PdfMemo {
     file: PathBuf,
     stamp: i64,
-    /// `ductus_pdf::page_order`; none for a file only pdfium reads.
+    /// None for a file only pdfium reads.
     order: Option<u64>,
     entries: Vec<Entry>,
     scans: Vec<ScanPage>,
@@ -157,7 +158,7 @@ pub struct ScanPage {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScanLine {
     pub text: String,
-    pub rect: (f64, f64, f64, f64),
+    pub rect: Rect,
 }
 
 /// What is found in a page: its entries, and the pages it links to.
@@ -178,23 +179,25 @@ impl PdfMemo {
 }
 
 impl Contents {
-    /// `page`: whose text it is, which its links start from.
-    fn add_text(&mut self, page: &str, text: &TextBox) {
-        self.links.extend(links::targets(page, &text.markdown));
+    /// `page`: whose item it is, which its links start from.
+    fn add(&mut self, page: &str, item: ItemRef) {
+        let (kind, text, rect) = match item {
+            ItemRef::Text(t) => {
+                self.links.extend(links::targets(page, &t.markdown));
+                let rect = (t.x, t.y, t.width, t.height);
+                (Kind::Text, markdown_text(&t.markdown), rect)
+            }
+            ItemRef::Math(m) => {
+                let rect = (m.x, m.y, m.width, m.height);
+                (Kind::Math, m.source.clone(), rect)
+            }
+            ItemRef::Stroke(_) | ItemRef::Image(_) => return,
+        };
         self.entries.push(Entry {
-            kind: Kind::Text,
-            text: markdown_text(&text.markdown),
+            kind,
+            text,
             page: None,
-            rect: Some((text.x, text.y, text.width, text.height)),
-        });
-    }
-
-    fn add_math(&mut self, math: &MathBox) {
-        self.entries.push(Entry {
-            kind: Kind::Math,
-            text: math.source.clone(),
-            page: None,
-            rect: Some((math.x, math.y, math.width, math.height)),
+            rect: Some(rect),
         });
     }
 }
@@ -229,13 +232,17 @@ fn markdown_text(markdown: &str) -> String {
             _ => {}
         }
     }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    words(&out)
 }
 
-fn modified(path: &Path) -> i64 {
-    std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
+/// With single spaces.
+fn words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn stamp(file: &std::fs::Metadata) -> i64 {
+    let modified = file.modified().ok();
+    modified
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_millis() as i64)
 }
@@ -243,8 +250,7 @@ fn modified(path: &Path) -> i64 {
 fn pdf_entries(file: &ductus_pdf::PdfFile) -> Vec<Entry> {
     (0..file.page_count())
         .filter_map(|i| {
-            let text = file.page_text(i).ok()?;
-            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let text = words(&file.page_text(i).ok()?);
             (!text.is_empty()).then_some(Entry {
                 kind: Kind::Pdf,
                 text,
@@ -260,6 +266,10 @@ const SCANNED_ENTRIES: &str = "INSERT INTO entries(text, path, kind, page, x, y,
     SELECT l.text, p.path, 'pdf', p.page, p.x + l.x, p.y + l.y, l.w, l.h
     FROM scan_pages p JOIN scan_lines l ON l.key = p.key WHERE p.path = ?1";
 
+/// Entries by path: the full-text table itself can only be scanned for them.
+const NEW_ENTRY_PATHS: &str = "INSERT INTO entry_paths SELECT rowid, path FROM entries
+    WHERE rowid > (SELECT coalesce(max(entry), 0) FROM entry_paths)";
+
 /// The pages of a PDF that are pictures and have no text of their own.
 fn scans(
     rel: &str,
@@ -268,7 +278,7 @@ fn scans(
     bytes: &[u8],
     entries: &[Entry],
 ) -> Vec<ScanPage> {
-    let has_text: std::collections::HashSet<usize> = entries
+    let has_text: HashSet<usize> = entries
         .iter()
         .filter(|e| e.text.chars().count() >= LITTLE_TEXT)
         .filter_map(|e| e.page)
@@ -311,12 +321,15 @@ fn ink_entries(file: &ductus_pdf::PdfFile, lines: Vec<ductus_pdf::ReadLine>) -> 
         .collect()
 }
 
-fn fts_query(query: &str) -> String {
-    query
-        .split_whitespace()
-        .map(|w| format!("\"{}\"", w.replace('"', "\"\"")))
-        .collect::<Vec<_>>()
-        .join(" ")
+fn fts_query(words: &[&str]) -> String {
+    let quoted = |w: &&str| format!("\"{}\"", w.replace('"', "\"\""));
+    words.iter().map(quoted).collect::<Vec<_>>().join(" ")
+}
+
+/// A LIKE pattern for text with `word` in it.
+fn like(word: &str) -> String {
+    let word = word.replace('\\', "\\\\");
+    format!("%{}%", word.replace('%', "\\%").replace('_', "\\_"))
 }
 
 impl Index {
@@ -353,6 +366,8 @@ impl Index {
              CREATE TABLE IF NOT EXISTS scan_lines(key INTEGER NOT NULL, text TEXT NOT NULL,
                  x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL);
              CREATE INDEX IF NOT EXISTS scan_lines_key ON scan_lines(key);
+             CREATE TABLE IF NOT EXISTS entry_paths(entry INTEGER PRIMARY KEY, path TEXT NOT NULL);
+             CREATE INDEX IF NOT EXISTS entry_paths_path ON entry_paths(path);
              CREATE VIRTUAL TABLE IF NOT EXISTS entries USING fts5(
                  text, path UNINDEXED, kind UNINDEXED, page UNINDEXED,
                  x UNINDEXED, y UNINDEXED, w UNINDEXED, h UNINDEXED,
@@ -382,19 +397,16 @@ impl Index {
                 .iter()
                 .filter(|e| !e.text.trim().is_empty())
             {
-                let (x, y, w, h) = match e.rect {
-                    Some((x, y, w, h)) => (Some(x), Some(y), Some(w), Some(h)),
-                    None => (None, None, None, None),
-                };
+                let side = |of: fn(Rect) -> f64| e.rect.map(of);
                 insert.execute(params![
                     e.text,
                     path,
                     e.kind.name(),
                     e.page.map(|p| p as i64),
-                    x,
-                    y,
-                    w,
-                    h
+                    side(|r| r.0),
+                    side(|r| r.1),
+                    side(|r| r.2),
+                    side(|r| r.3),
                 ])?;
                 if e.kind.has_tags() {
                     for tag in tags(&e.text) {
@@ -411,6 +423,7 @@ impl Index {
             )?;
         }
         tx.execute(SCANNED_ENTRIES, [path])?;
+        tx.execute(NEW_ENTRY_PATHS, [])?;
         tx.execute(
             "INSERT OR REPLACE INTO files(path, stamp) VALUES (?1, ?2)",
             params![path, stamp],
@@ -428,12 +441,17 @@ impl Index {
     }
 
     fn stamp_of(&self, path: &str) -> Result<Option<i64>> {
+        let sql = "SELECT stamp FROM files WHERE path = ?1";
+        Ok(self.conn.query_row(sql, [path], |r| r.get(0)).optional()?)
+    }
+
+    /// The timestamp each file had when it was read.
+    fn stamps(&self) -> Result<HashMap<String, i64>> {
         Ok(self
             .conn
-            .query_row("SELECT stamp FROM files WHERE path = ?1", [path], |r| {
-                r.get(0)
-            })
-            .optional()?)
+            .prepare("SELECT path, stamp FROM files")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?)
     }
 
     fn page_contents(&mut self, library: &Library, rel: &str, saved: bool) -> Contents {
@@ -442,11 +460,8 @@ impl Index {
         };
         let doc = &page.document;
         let mut out = Contents::default();
-        for text in doc.texts() {
-            out.add_text(rel, text);
-        }
-        for math in doc.maths() {
-            out.add_math(math);
+        for item in doc.items() {
+            out.add(rel, item);
         }
         for line in &page.recognized {
             out.entries.push(Entry {
@@ -466,39 +481,36 @@ impl Index {
 
     /// `saved`: Ductus wrote the file, which changes ink but not text, unless pages were arranged.
     fn pdf_contents(&mut self, rel: &str, path: &Path, saved: bool) -> Contents {
-        if std::fs::metadata(path).is_ok_and(|m| online_only(&m)) {
+        let Ok(meta) = std::fs::metadata(path) else {
+            return Contents::default();
+        };
+        if online_only(&meta) {
             self.skipped = true;
             return Contents::default();
         }
-        let stamp = modified(path);
+        let stamp = stamp(&meta);
         if let Some(memo) = &self.pdf_memo
             && memo.file == path
             && memo.stamp == stamp
         {
             return memo.all();
         }
-        let Ok((bytes, file, lines, objects)) =
-            std::fs::read(path).map_err(|_| ()).and_then(|bytes| {
-                let lines = ductus_pdf::read_lines(&bytes).unwrap_or_default();
-                let objects = ductus_pdf::read_objects(&bytes).unwrap_or_default();
-                let file = ductus_pdf::PdfFile::open(bytes.clone()).map_err(|_| ())?;
-                Ok((bytes, file, lines, objects))
-            })
-        else {
+        let Ok(bytes) = std::fs::read(path) else {
             return Contents::default();
         };
+        let Ok(file) = ductus_pdf::PdfFile::open(bytes.clone()) else {
+            return Contents::default();
+        };
+        let notes = ductus_pdf::read_notes(&bytes).ok();
+        let order = notes.as_ref().map(|n| n.page_order);
+        let notes = notes.unwrap_or_default();
         let mut added = Contents {
-            entries: ink_entries(&file, lines),
+            entries: ink_entries(&file, notes.lines),
             ..Contents::default()
         };
-        for object in ductus_pdf::document_objects(file.page_sizes(), objects) {
-            match object {
-                PageObject::Text(text) => added.add_text(rel, &text),
-                PageObject::Math(math) => added.add_math(&math),
-                PageObject::Picture(..) => {}
-            }
+        for item in ductus_pdf::document_items(file.page_sizes(), Vec::new(), notes.objects) {
+            added.add(rel, item.as_ref());
         }
-        let order = ductus_pdf::page_order(&bytes).ok();
         let (entries, scans) = match self.pdf_memo.take() {
             Some(memo) if saved && memo.file == path && memo.order == order => {
                 (memo.entries, memo.scans)
@@ -522,43 +534,47 @@ impl Index {
 
     /// `saved`: just saved by Ductus, so indexed again even if the timestamp looks unchanged.
     pub fn index_file(&mut self, library: &Library, path: &str, saved: bool) -> Result<()> {
-        let is_pdf =
-            ductus_format::library::pdf_stem(path.rsplit('/').next().unwrap_or(path)).is_some();
+        let known = if saved { None } else { self.stamp_of(path)? };
+        self.read_file(library, path, known, saved)
+    }
+
+    /// `known`: the timestamp the file had when it was read last, unless it's read anyway.
+    fn read_file(
+        &mut self,
+        library: &Library,
+        path: &str,
+        known: Option<i64>,
+        saved: bool,
+    ) -> Result<()> {
         let file = library.file_of(path);
-        if !file.is_file() {
+        let Some(meta) = std::fs::metadata(&file).ok().filter(|m| m.is_file()) else {
             return self.remove(path);
-        }
-        let stamp = modified(&file);
+        };
+        let stamp = stamp(&meta);
         // Reading a placeholder would download it: only its name is found until it is here.
-        let online = std::fs::metadata(&file).is_ok_and(|m| online_only(&m));
-        let known = self.stamp_of(path)?;
-        if !saved && (known == Some(stamp) || online && known == Some(UNREAD)) {
+        let online = online_only(&meta);
+        if known == Some(stamp) || online && known == Some(UNREAD) {
             return Ok(());
         }
-        let name = path.rsplit('/').next().unwrap_or(path);
-        let title = ductus_format::library::pdf_stem(name).unwrap_or(name);
-        let folders = path
-            .rsplit_once('/')
-            .map_or("", |(f, _)| f)
-            .replace('/', " ");
+        let (folder, name) = split(path);
+        let pdf = pdf_stem(name);
+        self.skipped = online;
+        let mut contents = if online {
+            Contents::default()
+        } else if pdf.is_some() {
+            self.pdf_contents(path, &file, saved)
+        } else {
+            self.page_contents(library, path, saved)
+        };
         let title = Entry {
             kind: Kind::Title,
-            text: format!("{title} {folders}"),
+            text: format!("{} {}", pdf.unwrap_or(name), folder.replace('/', " ")),
             page: None,
             rect: None,
         };
-        let mut contents = Contents::default();
-        self.skipped = online;
-        if online {
-            // Only the title.
-        } else if is_pdf {
-            contents = self.pdf_contents(path, &file, saved);
-        } else {
-            contents = self.page_contents(library, path, saved);
-        }
+        contents.entries.insert(0, title);
         // Read again once downloaded, which leaves the timestamp as it was.
         let stamp = if self.skipped { UNREAD } else { stamp };
-        contents.entries.splice(0..0, [title]);
         self.set_contents(path, stamp, &contents)
     }
 
@@ -624,17 +640,13 @@ impl Index {
             .query_map([key], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<std::result::Result<_, _>>()?;
         for (path, page) in places {
-            // The PDF's own text has no place on the page.
-            tx.execute(
-                "DELETE FROM entries
-                 WHERE path = ?1 AND page = ?2 AND kind = 'pdf' AND x IS NOT NULL",
-                params![path, page],
-            )?;
+            drop_entries(&tx, &path, Some(page))?;
             tx.execute(
                 &format!("{SCANNED_ENTRIES} AND p.page = ?2"),
                 params![path, page],
             )?;
         }
+        tx.execute(NEW_ENTRY_PATHS, [])?;
         tx.commit()?;
         Ok(())
     }
@@ -648,24 +660,16 @@ impl Index {
         let mut files = Vec::new();
         collect(library, "", 0, &mut files);
         let total = files.len();
-        for (done, path) in files.iter().enumerate() {
+        let mut known = self.stamps()?;
+        for (i, path) in files.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(());
             }
-            self.index_file(library, path, false)?;
-            progress(Progress {
-                done: done + 1,
-                total,
-            });
+            self.read_file(library, path, known.remove(path), false)?;
+            progress(Progress { done: i + 1, total });
         }
-        let known: Vec<String> = {
-            let mut stmt = self.conn.prepare("SELECT path FROM files")?;
-            stmt.query_map([], |r| r.get(0))?
-                .collect::<std::result::Result<_, _>>()?
-        };
-        let present: std::collections::HashSet<&String> = files.iter().collect();
-        for path in known.iter().filter(|p| !present.contains(p)) {
-            self.remove(path)?;
+        for gone in known.keys() {
+            self.remove(gone)?;
         }
         Ok(())
     }
@@ -685,13 +689,14 @@ impl Index {
         }
         let mut files = Vec::new();
         collect(library, "", 0, &mut files);
-        let mut stmt = self.conn.prepare("SELECT path, stamp FROM files")?;
-        let known: HashMap<String, i64> = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<std::result::Result<_, _>>()?;
+        let known = self.stamps()?;
         for page in files {
             let file = library.file_of(&page);
-            if known.get(&page) != Some(&modified(&file)) && may_link(&file) {
+            let Ok(meta) = std::fs::metadata(&file) else {
+                continue;
+            };
+            // A file that would have to be downloaded isn't read.
+            if known.get(&page) != Some(&stamp(&meta)) && !online_only(&meta) && may_link(&file) {
                 found.insert(page);
             }
         }
@@ -717,85 +722,57 @@ impl Index {
 
     /// Words that are tags match only whole tags: `#exam` doesn't find `#example`.
     pub fn search(&self, query: &str, scope: Scope, limit: usize) -> Result<Vec<Hit>> {
-        let wanted: Vec<String> = query
-            .split_whitespace()
-            .filter(|w| w.starts_with('#'))
-            .flat_map(tags)
-            .collect();
-        if wanted.is_empty() {
-            return self.search_text(query, scope, limit, None);
-        }
-        let scope = if scope == Scope::Names {
-            Scope::All
-        } else {
-            scope
-        };
-        self.search_text(query, scope, limit, Some(&wanted))
-    }
-
-    fn search_text(
-        &self,
-        query: &str,
-        scope: Scope,
-        limit: usize,
-        wanted: Option<&[String]>,
-    ) -> Result<Vec<Hit>> {
         let words: Vec<&str> = query.split_whitespace().collect();
-        if scope == Scope::Names {
+        let wanted: Vec<String> = words
+            .iter()
+            .filter(|w| w.starts_with('#'))
+            .flat_map(|w| tags(w))
+            .collect();
+        if scope == Scope::Names && wanted.is_empty() {
             return self.search_names(&words, limit);
         }
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        let short = words.iter().any(|w| w.chars().count() < 3);
         // Trigrams need three characters; shorter words are matched with LIKE.
-        let (mut conds, mut args): (Vec<String>, Vec<String>) = if short {
-            let conds = (1..=words.len())
+        let short = words.iter().any(|w| w.chars().count() < 3);
+        let (mut cond, mut args) = if short {
+            let conds: Vec<String> = (1..=words.len())
                 .map(|i| format!("text LIKE ?{i} ESCAPE '\\'"))
                 .collect();
-            let args = words
-                .iter()
-                .map(|w| {
-                    let w = w
-                        .replace('\\', "\\\\")
-                        .replace('%', "\\%")
-                        .replace('_', "\\_");
-                    format!("%{w}%")
-                })
-                .collect();
-            (conds, args)
+            (conds.join(" AND "), words.iter().map(|w| like(w)).collect())
         } else {
-            (vec!["entries MATCH ?1".to_owned()], vec![fts_query(query)])
+            ("entries MATCH ?1".to_owned(), vec![fts_query(&words)])
         };
         if let Scope::Page(path) = scope {
             args.push(path.to_owned());
-            conds.push(format!("path = ?{} AND kind != 'title'", args.len()));
+            cond += &format!(
+                " AND kind != 'title'
+                 AND rowid IN (SELECT entry FROM entry_paths WHERE path = ?{})",
+                args.len()
+            );
         }
-        // What is left out below doesn't count.
-        let most = if wanted.is_some() { -1 } else { limit as i64 };
-        let sql = if short {
-            format!(
-                "SELECT path, kind, page, x, y, w, h, text, text FROM entries WHERE {}
-                 ORDER BY kind != 'title' LIMIT {most}",
-                conds.join(" AND ")
-            )
+        let (snippet, rank) = if short {
+            ("text", "")
         } else {
-            format!(
-                "SELECT path, kind, page, x, y, w, h,
-                        snippet(entries, 0, char(1), char(2), '…', 48), text
-                 FROM entries WHERE {}
-                 ORDER BY kind != 'title', bm25(entries) LIMIT {most}",
-                conds.join(" AND ")
+            (
+                "snippet(entries, 0, char(1), char(2), '…', 48)",
+                ", bm25(entries)",
             )
         };
-        let mut stmt = self.conn.prepare(&sql)?;
-        let mut rows = stmt.query(rusqlite::params_from_iter(args.iter()))?;
+        // Tags are checked below, so any number may be left out.
+        let most = if wanted.is_empty() { limit as i64 } else { -1 };
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT path, kind, page, x, y, w, h, {snippet}, text FROM entries
+             WHERE {cond} ORDER BY kind != 'title'{rank} LIMIT {most}"
+        ))?;
+        let mut rows = stmt.query(rusqlite::params_from_iter(&args))?;
         let mut hits = Vec::new();
         while hits.len() < limit
             && let Some(r) = rows.next()?
         {
             let kind = Kind::from_name(&r.get::<_, String>(1)?);
-            if let Some(wanted) = wanted {
+            if !wanted.is_empty() {
                 let found = tags(&r.get::<_, String>(8)?);
                 if !kind.has_tags() || !wanted.iter().all(|t| found.contains(t)) {
                     continue;
@@ -805,24 +782,20 @@ impl Index {
                 (Some(x), Some(y), Some(w), Some(h)) => Some((x, y, w, h)),
                 _ => None,
             };
+            let snippet: String = r.get(7)?;
             hits.push(Hit {
                 path: r.get(0)?,
                 kind,
                 page: r.get::<_, Option<i64>>(2)?.map(|p| p as usize),
                 rect,
-                snippet: r.get(7)?,
+                snippet: if short {
+                    mark(&snippet, &words)
+                } else {
+                    snippet
+                },
             });
         }
-        Ok(if short {
-            hits.into_iter()
-                .map(|h| Hit {
-                    snippet: mark(&h.snippet, &words),
-                    ..h
-                })
-                .collect()
-        } else {
-            hits
-        })
+        Ok(hits)
     }
 
     fn search_names(&self, words: &[&str], limit: usize) -> Result<Vec<Hit>> {
@@ -832,10 +805,8 @@ impl Index {
             .query_map([], |r| r.get::<_, String>(0))?
             .filter_map(|p| {
                 let path = p.ok()?;
-                let file = path.rsplit('/').next().unwrap_or(&path);
-                let name = ductus_format::library::pdf_stem(file)
-                    .unwrap_or(file)
-                    .to_lowercase();
+                let file = split(&path).1;
+                let name = pdf_stem(file).unwrap_or(file).to_lowercase();
                 words.iter().all(|w| name.contains(w.as_str())).then(|| {
                     let first = words.first().is_none_or(|w| name.starts_with(w.as_str()));
                     (!first, name, path)
@@ -859,28 +830,44 @@ impl Index {
 }
 
 fn clear(tx: &rusqlite::Transaction, path: &str) -> Result<()> {
-    tx.execute("DELETE FROM entries WHERE path = ?1", [path])?;
-    tx.execute("DELETE FROM links WHERE path = ?1", [path])?;
-    tx.execute("DELETE FROM tags WHERE path = ?1", [path])?;
-    tx.execute("DELETE FROM scan_pages WHERE path = ?1", [path])?;
+    drop_entries(tx, path, None)?;
+    for table in ["links", "tags", "scan_pages"] {
+        tx.execute(&format!("DELETE FROM {table} WHERE path = ?1"), [path])?;
+    }
     Ok(())
 }
 
-/// Text in this file may hold links; a file that would have to be downloaded isn't read.
-fn may_link(file: &Path) -> bool {
-    if std::fs::metadata(file).map_or(true, |m| online_only(&m)) {
-        return false;
+/// Takes out what is known of `path`, or only what was read on one scanned page.
+fn drop_entries(tx: &rusqlite::Transaction, path: &str, scanned: Option<i64>) -> Result<()> {
+    // The PDF's own text has no place on the page.
+    let old: Vec<i64> = tx
+        .prepare(
+            "SELECT rowid FROM entries
+             WHERE rowid IN (SELECT entry FROM entry_paths WHERE path = ?1)
+             AND (?2 IS NULL OR page = ?2 AND kind = 'pdf' AND x IS NOT NULL)",
+        )?
+        .query_map(params![path, scanned], |r| r.get(0))?
+        .collect::<std::result::Result<_, _>>()?;
+    let mut entry = tx.prepare("DELETE FROM entries WHERE rowid = ?1")?;
+    let mut place = tx.prepare("DELETE FROM entry_paths WHERE entry = ?1")?;
+    for id in old {
+        entry.execute([id])?;
+        place.execute([id])?;
     }
+    Ok(())
+}
+
+/// Text in this file may hold links.
+fn may_link(file: &Path) -> bool {
     let Ok(bytes) = std::fs::read(file) else {
         return false;
     };
     if !bytes.starts_with(b"%PDF") {
         return bytes.windows(2).any(|w| w == b"](");
     }
-    let objects = ductus_pdf::read_objects(&bytes).unwrap_or_default();
-    objects
-        .iter()
-        .any(|o| matches!(&o.object, PageObject::Text(t) if t.markdown.contains("](")))
+    let notes = ductus_pdf::read_notes(&bytes).unwrap_or_default();
+    let mut objects = notes.objects.iter();
+    objects.any(|o| matches!(&o.item, Item::Text(t) if t.markdown.contains("](")))
 }
 
 fn collect(library: &Library, folder: &str, depth: usize, out: &mut Vec<String>) {

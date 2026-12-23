@@ -14,8 +14,9 @@ pub use view::{MAX_ZOOM, MIN_ZOOM, View};
 use ductus_core::{
     Command, Document, History, InkPoint, PageSettings, Rgba, Stroke, StrokeId, StrokeStyle, Tool,
 };
-use ductus_ink::{PressureCurve, RawSample, Shape, Smoothing, StrokeBuilder};
-use ductus_render::{Layer, PageChar, PageLayout, SheetPainter, StrokePath, Viewport};
+pub use ductus_ink::Sample;
+use ductus_ink::{PressureCurve, Shape, Smoothing, StrokeBuilder, points_bounds};
+use ductus_render::{PageChar, PageLayout, SheetPainter, StrokePath, Viewport};
 use kurbo::{Affine, Point, Rect, Vec2};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -34,6 +35,8 @@ const PASTE_OFFSET: f64 = 24.0;
 const SELECTION_COLOR: Rgba = Rgba::rgb(0.35, 0.26, 0.75);
 /// Tiles kept around the visible ones, so short scrolls back don't re-render.
 const TILE_MARGIN: i32 = 2;
+/// Room around a band's items for smooth edges.
+const BAND_PAD: f64 = 2.0;
 
 // The clipboard is shared between the canvases of a thread (every page and split view), so
 // copying on one page and pasting on another works. `Rc` is enough: the UI thread owns them.
@@ -72,29 +75,6 @@ pub enum Device {
     PenEraser,
     Mouse,
     Touch,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Sample {
-    pub x: f64,
-    pub y: f64,
-    pub pressure: Option<f64>,
-    pub tilt_x: f64,
-    pub tilt_y: f64,
-    pub time_ms: u32,
-}
-
-impl Sample {
-    pub fn at(x: f64, y: f64, time_ms: u32) -> Self {
-        Self {
-            x,
-            y,
-            pressure: None,
-            tilt_x: 0.0,
-            tilt_y: 0.0,
-            time_ms,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -153,12 +133,9 @@ impl ShapeDraft {
             .into_iter()
             .enumerate()
             .map(|(i, p)| InkPoint {
-                x: p.x,
-                y: p.y,
                 pressure: self.pressure,
-                tilt_x: 0.0,
-                tilt_y: 0.0,
                 t: i as u32 * 8,
+                ..InkPoint::at(p.x, p.y)
             })
             .collect()
     }
@@ -384,8 +361,7 @@ impl Canvas {
             .collect();
         self.pictures.retain(|name, _| used.contains(name.as_str()));
         self.history = History::new();
-        self.paths.clear();
-        self.outlined = None;
+        self.forget_outlines();
         // Another page may have reached the same version.
         *self.stack.borrow_mut() = stack::Stack::default();
         self.sync_layout();
@@ -400,8 +376,7 @@ impl Canvas {
     pub fn set_page_settings(&mut self, settings: PageSettings) {
         let kind_changed = settings.kind != self.doc.settings().kind;
         if let Some(cmd) = Command::set_settings(&self.doc, settings) {
-            self.history.apply(&mut self.doc, cmd);
-            self.sync_layout();
+            self.commit(cmd);
             if kind_changed {
                 self.show_start();
             }
@@ -430,8 +405,7 @@ impl Canvas {
             return;
         }
         self.dark_pages = on;
-        self.paths.clear();
-        self.outlined = None;
+        self.forget_outlines();
         self.pictures
             .values_mut()
             .for_each(selection::PictureData::drop_dark);
@@ -452,8 +426,7 @@ impl Canvas {
             .iter()
             .filter(|s| s.overlaps(view))
         {
-            let px = (*sheet - vp.origin.to_vec2()).scale_from_origin(vp.scale);
-            ductus_render::darken_area(pixmap, px);
+            ductus_render::darken_area(pixmap, vp.to_px_rect(*sheet));
         }
     }
 
@@ -466,6 +439,17 @@ impl Canvas {
     fn repaint_backgrounds(&mut self) {
         self.backgrounds.clear();
         self.tiles.invalidate_layer(TileLayer::Base);
+    }
+
+    /// One step to undo.
+    fn commit(&mut self, cmd: Command) {
+        self.history.apply(&mut self.doc, cmd);
+        self.sync_layout();
+    }
+
+    fn forget_outlines(&mut self) {
+        self.paths.clear();
+        self.outlined = None;
     }
 
     /// Paper pages always show one blank sheet after the last one with ink.
@@ -566,108 +550,63 @@ impl Canvas {
         } else {
             self.tool
         });
-        let at = self.view.to_doc(Point::new(sample.x, sample.y));
+        let at = self.view.to_doc(sample.pos());
         if device == Device::Touch && !self.finger_draws {
             return false;
         }
-        if tool == ToolMode::Hand {
-            self.pointer_cancel();
-            let gesture = self.begin_hand_gesture(at);
-            let grabbed = gesture.is_some();
-            self.gesture = gesture;
-            self.redraw_overlay();
-            return grabbed;
-        }
         self.pointer_cancel();
-        let erase = tool == ToolMode::Eraser;
-        if tool == ToolMode::Lasso {
-            let gesture = self.begin_selection_gesture(at);
-            self.gesture = Some(gesture);
-            self.redraw_overlay();
-            return true;
+        if !matches!(tool, ToolMode::Hand | ToolMode::Lasso) {
+            self.clear_selection();
         }
-        self.clear_selection();
-        if tool == ToolMode::Space {
-            self.gesture = Some(self.begin_spacing(at));
-            self.redraw_overlay();
-            return true;
-        }
-        let mut sample = sample;
-        if !erase {
-            let width = match tool {
-                ToolMode::Highlighter => self.highlighter.width,
-                _ => self.pen.width,
-            };
-            self.guide = self.ruler.and_then(|r| {
-                r.edge_near(Point::new(sample.x, sample.y), width * self.view.zoom / 2.0)
-            });
-            if let Some(edge) = self.guide {
-                sample = edge.along(sample);
-            }
-        }
-        let at = self.view.to_doc(Point::new(sample.x, sample.y));
-        self.gesture = Some(if erase {
-            Gesture::Erasing {
+        self.gesture = match tool {
+            ToolMode::Hand => self.begin_hand_gesture(at),
+            ToolMode::Lasso => Some(self.begin_selection_gesture(at)),
+            ToolMode::Space => Some(self.begin_spacing(at)),
+            ToolMode::Eraser => Some(Gesture::Erasing {
                 splits: Vec::new(),
                 last: None,
-            }
-        } else {
-            let style = match tool {
-                ToolMode::Highlighter => self.highlighter,
-                _ => self.pen,
-            };
-            Gesture::Drawing {
-                builder: Box::new(StrokeBuilder::new(
-                    style,
-                    self.curve,
-                    self.smoothing,
-                    self.view.zoom,
-                )),
-                tail: None,
-                shape: None,
-                pen: at,
-            }
-        });
-        self.pointer_move(&[sample]);
-        true
+            }),
+            ToolMode::Pen => Some(self.begin_drawing(self.pen, sample)),
+            ToolMode::Highlighter => Some(self.begin_drawing(self.highlighter, sample)),
+        };
+        match tool {
+            ToolMode::Hand | ToolMode::Lasso | ToolMode::Space => self.redraw_overlay(),
+            _ => self.pointer_move(&[sample]),
+        }
+        self.gesture.is_some()
+    }
+
+    fn begin_drawing(&mut self, style: StrokeStyle, sample: Sample) -> Gesture {
+        let zoom = self.view.zoom;
+        self.guide = self
+            .ruler
+            .and_then(|r| r.edge_near(sample.pos(), style.width * zoom / 2.0));
+        let builder = StrokeBuilder::new(style, self.curve, self.smoothing, zoom);
+        Gesture::Drawing {
+            builder: Box::new(builder),
+            tail: None,
+            shape: None,
+            pen: self.view.to_doc(sample.pos()),
+        }
     }
 
     pub fn pointer_move(&mut self, samples: &[Sample]) {
         if self.gesture.is_none() || samples.is_empty() {
             return;
         }
-        let raw: Vec<RawSample> = samples
+        let samples: Vec<Sample> = samples
             .iter()
             .map(|s| {
-                let s = &self.guide.map_or(*s, |edge| edge.along(*s));
-                let p = self.view.to_doc(Point::new(s.x, s.y));
-                RawSample {
+                let s = self.guide.map_or(*s, |edge| edge.along(*s));
+                let p = self.view.to_doc(s.pos());
+                Sample {
                     x: p.x,
                     y: p.y,
-                    pressure: s.pressure,
-                    tilt_x: s.tilt_x,
-                    tilt_y: s.tilt_y,
-                    time_ms: s.time_ms,
+                    ..s
                 }
             })
             .collect();
-
-        let pen = raw
-            .last()
-            .map(|s| Point::new(s.x, s.y))
-            .unwrap_or(Point::ZERO);
-        // Fill gaps between tablet packets. Work in document units, but limit
-        // subdivision for a malformed device coordinate or a lost contact.
-        let mut centers = Vec::new();
-        if let Some(Gesture::Erasing { last, .. }) = &mut self.gesture {
-            let radius = self.eraser_radius / self.view.zoom;
-            for sample in &raw {
-                let b = Point::new(sample.x, sample.y);
-                let a = last.replace(b).unwrap_or(b);
-                let count = ((b - a).hypot() / radius).ceil().clamp(1.0, 2048.0) as usize;
-                centers.extend((1..=count).map(|i| a.lerp(b, i as f64 / count as f64)));
-            }
-        }
+        let pen = samples.last().map_or(Point::ZERO, Sample::pos);
         match &mut self.gesture {
             Some(Gesture::Drawing {
                 shape: Some(draft),
@@ -690,68 +629,20 @@ impl Canvas {
                 ..
             }) => {
                 *last = pen;
-                for sample in raw {
+                for sample in samples {
                     builder.push(sample);
                 }
                 let new_tail = tail_bounds(builder.points(), builder.style());
-                let dirty = match (*tail, new_tail) {
-                    (Some(a), Some(b)) => Some(a.union(b)),
-                    (a, b) => a.or(b),
-                };
+                let dirty = union(tail.iter().chain(&new_tail).copied());
                 *tail = new_tail;
                 self.active_stale = true;
                 if let Some(dirty) = dirty {
                     self.tiles.invalidate(TileLayer::Overlay, dirty);
                 }
             }
-            Some(Gesture::Erasing { splits, .. }) if self.eraser_mode == EraserMode::Partial => {
-                let radius = self.eraser_radius / self.view.zoom;
-                for center in centers {
-                    let cuts: Vec<_> = self
-                        .doc
-                        .strokes()
-                        .iter()
-                        .filter_map(|s| {
-                            ductus_ink::erase_circle(s, center, radius).map(|p| (s.id, p))
-                        })
-                        .collect();
-                    for (id, pieces) in cuts {
-                        let style = self.doc.strokes()[self.doc.index_of(id).unwrap()].style;
-                        let pieces = pieces
-                            .into_iter()
-                            .map(|points| Stroke {
-                                id: self.doc.alloc_id(),
-                                style,
-                                points,
-                            })
-                            .collect();
-                        if let Some(cmd) = Command::split(&self.doc, id, pieces) {
-                            if let Command::Split { original, .. } = &cmd {
-                                self.tiles
-                                    .invalidate(TileLayer::Base, ductus_ink::bounds(original));
-                            }
-                            cmd.apply(&mut self.doc);
-                            splits.push(cmd);
-                        }
-                    }
-                }
-            }
-            Some(Gesture::Erasing { .. }) => {
-                let radius = self.eraser_radius / self.view.zoom;
-                for center in centers {
-                    for stroke in self.doc.strokes() {
-                        if !self.erased.contains(&stroke.id)
-                            && ductus_ink::hits_circle(stroke, center, radius)
-                        {
-                            self.erased.insert(stroke.id);
-                            self.tiles
-                                .invalidate(TileLayer::Base, ductus_ink::bounds(stroke));
-                        }
-                    }
-                }
-            }
+            Some(Gesture::Erasing { .. }) => self.erase(&samples),
             Some(Gesture::Lasso { points }) => {
-                points.extend(raw.iter().map(|s| Point::new(s.x, s.y)));
+                points.extend(samples.iter().map(Sample::pos));
                 self.redraw_overlay();
             }
             Some(Gesture::MovingSelection { start }) => {
@@ -777,8 +668,7 @@ impl Canvas {
                     angle = snapped;
                 }
                 let c = center.to_vec2();
-                self.selection_transform =
-                    Affine::translate(c) * Affine::rotate(angle) * Affine::translate(-c);
+                self.selection_transform = selection::around(c, Affine::rotate(angle));
                 self.redraw_overlay();
             }
             Some(Gesture::ScalingSelection { anchor, start }) => {
@@ -786,11 +676,71 @@ impl Canvas {
                 let diagonal = *start - *anchor;
                 let scale = ((pen - *anchor).dot(diagonal) / diagonal.hypot2()).max(0.05);
                 let a = anchor.to_vec2();
-                self.selection_transform =
-                    Affine::translate(a) * Affine::scale(scale) * Affine::translate(-a);
+                self.selection_transform = selection::around(a, Affine::scale(scale));
                 self.redraw_overlay();
             }
             None => {}
+        }
+    }
+
+    fn erase(&mut self, samples: &[Sample]) {
+        let Some(Gesture::Erasing { splits, last }) = &mut self.gesture else {
+            return;
+        };
+        let radius = self.eraser_radius / self.view.zoom;
+        // Fills the gaps between tablet packets, within limits for a malformed coordinate.
+        let mut centers = Vec::new();
+        for b in samples.iter().map(Sample::pos) {
+            let a = last.replace(b).unwrap_or(b);
+            let count = ((b - a).hypot() / radius).ceil().clamp(1.0, 2048.0) as usize;
+            centers.extend((1..=count).map(|i| a.lerp(b, i as f64 / count as f64)));
+        }
+        for center in centers {
+            // The outlines' bounds are at hand; the stroke's own take all its points.
+            let near = |s: &&Stroke| {
+                let reach = radius + s.style.width;
+                match self.paths.get(&s.id) {
+                    None | Some(Outline::Built(None)) => true,
+                    Some(o) => o.bounds().inflate(reach, reach).contains(center),
+                }
+            };
+            let strokes = self.doc.strokes().iter().filter(near);
+            if self.eraser_mode == EraserMode::Stroke {
+                for stroke in strokes {
+                    if !self.erased.contains(&stroke.id)
+                        && ductus_ink::hits_circle(stroke, center, radius)
+                    {
+                        self.erased.insert(stroke.id);
+                        self.tiles
+                            .invalidate(TileLayer::Base, ductus_ink::bounds(stroke));
+                    }
+                }
+                continue;
+            }
+            let cuts: Vec<_> = strokes
+                .filter_map(|s| {
+                    let pieces = ductus_ink::erase_circle(s, center, radius)?;
+                    Some((s.id, s.style, pieces))
+                })
+                .collect();
+            for (id, style, pieces) in cuts {
+                let pieces = pieces
+                    .into_iter()
+                    .map(|points| Stroke {
+                        id: self.doc.alloc_id(),
+                        style,
+                        points,
+                    })
+                    .collect();
+                if let Some(cmd) = Command::split(&self.doc, id, pieces) {
+                    if let Command::Split { original, .. } = &cmd {
+                        self.tiles
+                            .invalidate(TileLayer::Base, ductus_ink::bounds(original));
+                    }
+                    cmd.apply(&mut self.doc);
+                    splits.push(cmd);
+                }
+            }
         }
     }
 
@@ -844,13 +794,7 @@ impl Canvas {
             Some(Gesture::Drawing { builder, .. }) => {
                 let id = self.doc.alloc_id();
                 if let Some(stroke) = builder.finish(id) {
-                    if let Some(path) = on_page(StrokePath::new(&stroke), self.dark_pages) {
-                        self.tiles.invalidate(TileLayer::Base, path.bounds);
-                        self.paths.insert(id, Outline::Built(Some(path)));
-                    }
-                    self.history
-                        .apply(&mut self.doc, Command::AddStroke(stroke));
-                    self.sync_layout();
+                    self.commit_stroke(stroke);
                 }
             }
             Some(Gesture::Erasing { splits, .. }) if !splits.is_empty() => {
@@ -858,10 +802,9 @@ impl Canvas {
                 self.sync_layout();
             }
             Some(Gesture::Erasing { .. }) => {
-                let ids: Vec<_> = self.erased.drain().collect();
-                if let Some(cmd) = Command::remove(&self.doc, &ids) {
-                    self.history.apply(&mut self.doc, cmd);
-                    self.sync_layout();
+                let erased = std::mem::take(&mut self.erased);
+                if let Some(cmd) = Command::remove(&self.doc, &erased) {
+                    self.commit(cmd);
                 }
             }
             Some(Gesture::Lasso { points }) => self.finish_lasso(&points),
@@ -884,19 +827,11 @@ impl Canvas {
             self.tiles.invalidate(TileLayer::Base, path.bounds);
             self.paths.insert(stroke.id, Outline::Built(Some(path)));
         }
-        self.history
-            .apply(&mut self.doc, Command::AddStroke(stroke));
-        self.sync_layout();
+        self.commit(Command::add(stroke));
     }
 
     pub fn pointer_cancel(&mut self) {
-        if let Some(
-            Gesture::MovingSelection { .. }
-            | Gesture::ScalingSelection { .. }
-            | Gesture::RotatingSelection { .. }
-            | Gesture::Spacing { .. },
-        ) = self.gesture
-        {
+        if self.transforming() {
             self.selection_transform = Affine::IDENTITY;
             if let Some(b) = self.selection_bounds() {
                 self.tiles.invalidate(TileLayer::Base, b);
@@ -928,7 +863,7 @@ impl Canvas {
         self.guide = None;
         self.active = None;
         self.active_stale = false;
-        self.tiles.drop_layer(TileLayer::Overlay);
+        self.redraw_overlay();
     }
 
     fn redraw_overlay(&mut self) {
@@ -959,26 +894,20 @@ impl Canvas {
     }
 
     pub fn undo(&mut self) {
-        self.pointer_cancel();
-        self.cancel_math();
-        self.clear_selection();
-        if self.history.undo(&mut self.doc) {
-            // Moves and recolors keep stroke ids, so cached outlines may be stale.
-            self.paths.clear();
-            self.outlined = None;
-            self.tiles.invalidate_layer(TileLayer::Base);
-            self.sync_layout();
-        }
+        self.step(History::undo);
     }
 
     pub fn redo(&mut self) {
+        self.step(History::redo);
+    }
+
+    fn step(&mut self, step: fn(&mut History, &mut Document) -> bool) {
         self.pointer_cancel();
         self.cancel_math();
         self.clear_selection();
-        if self.history.redo(&mut self.doc) {
+        if step(&mut self.history, &mut self.doc) {
             // Moves and recolors keep stroke ids, so cached outlines may be stale.
-            self.paths.clear();
-            self.outlined = None;
+            self.forget_outlines();
             self.tiles.invalidate_layer(TileLayer::Base);
             self.sync_layout();
         }
@@ -986,11 +915,10 @@ impl Canvas {
 
     pub fn clear(&mut self) {
         self.pointer_cancel();
-        let ids: Vec<_> = self.doc.strokes().iter().map(|s| s.id).collect();
+        let ids = self.doc.strokes().iter().map(|s| s.id).collect();
         if let Some(cmd) = Command::remove(&self.doc, &ids) {
-            self.history.apply(&mut self.doc, cmd);
             self.tiles.invalidate_layer(TileLayer::Base);
-            self.sync_layout();
+            self.commit(cmd);
         }
     }
 
@@ -1011,50 +939,44 @@ impl Canvas {
         }
         self.prepare_frame();
         let visible = self.view.visible_doc_rect();
-        let range = self.tiles.range(visible);
-        let mut out = Vec::new();
         match layer {
             TileLayer::Base => {
-                for y in range.1..=range.3 {
-                    for x in range.0..=range.2 {
-                        out.push(self.ensure_tile(TileKey { layer, x, y }));
-                    }
-                }
+                let out = self.tiles_over(layer, visible);
+                let range = self.tiles.range(visible);
                 self.tiles.evict_outside(layer, range, TILE_MARGIN);
+                out
             }
+            TileLayer::Band(0) => Vec::new(),
             TileLayer::Band(band) => {
-                let Some(bounds) = self.stack().bounds.get(usize::from(band)).copied() else {
-                    return out;
-                };
-                let area = bounds.inflate(2.0, 2.0).intersect(visible);
-                if band == 0 || !bounds.inflate(2.0, 2.0).overlaps(visible) {
-                    return out;
-                }
-                let r = self.tiles.range(area);
-                for y in r.1..=r.3 {
-                    for x in r.0..=r.2 {
-                        out.push(self.ensure_tile(TileKey { layer, x, y }));
-                    }
+                let bounds = self.stack().bounds.get(usize::from(band)).copied();
+                let bounds = bounds.map(|b| b.inflate(BAND_PAD, BAND_PAD));
+                match bounds.filter(|b| b.overlaps(visible)) {
+                    Some(b) => self.tiles_over(layer, b.intersect(visible)),
+                    None => Vec::new(),
                 }
             }
             TileLayer::Overlay => {
-                if let Some(bounds) = self.overlay_bounds() {
-                    let visible = visible - self.overlay_offset();
-                    let range = self.tiles.range(visible);
-                    self.tiles.evict_outside(layer, range, TILE_MARGIN);
-                    let area = bounds.intersect(visible);
-                    if bounds.overlaps(visible) {
-                        let r = self.tiles.range(area);
-                        for y in r.1..=r.3 {
-                            for x in r.0..=r.2 {
-                                out.push(self.ensure_tile(TileKey { layer, x, y }));
-                            }
-                        }
-                    }
+                let Some(bounds) = self.overlay_bounds() else {
+                    return Vec::new();
+                };
+                let visible = visible - self.overlay_offset();
+                let range = self.tiles.range(visible);
+                self.tiles.evict_outside(layer, range, TILE_MARGIN);
+                if bounds.overlaps(visible) {
+                    self.tiles_over(layer, bounds.intersect(visible))
+                } else {
+                    Vec::new()
                 }
             }
         }
-        out
+    }
+
+    fn tiles_over(&mut self, layer: TileLayer, area: Rect) -> Vec<TileView> {
+        let (x0, y0, x1, y1) = self.tiles.range(area);
+        (y0..=y1)
+            .flat_map(|y| (x0..=x1).map(move |x| TileKey { layer, x, y }))
+            .map(|key| self.ensure_tile(key))
+            .collect()
     }
 
     fn prepare_frame(&mut self) {
@@ -1104,23 +1026,8 @@ impl Canvas {
         // Otherwise every PDF page scrolled past would stay in memory.
         self.backgrounds
             .retain(|&(x, y), _| tiles::within(range, TILE_MARGIN, x, y));
-        let bounds = self.stack().bounds.clone();
-        let tiles = &self.tiles;
-        let keep = |band: u8, x: i32, y: i32| {
-            bounds.get(usize::from(band)).is_some_and(|b| {
-                tiles::within(range, TILE_MARGIN, x, y)
-                    && tiles.tile_doc_rect(x, y).overlaps(b.inflate(2.0, 2.0))
-            })
-        };
-        let stale: Vec<TileKey> = tiles
-            .tiles
-            .keys()
-            .filter(|k| matches!(k.layer, TileLayer::Band(b) if !keep(b, k.x, k.y)))
-            .copied()
-            .collect();
-        for key in stale {
-            self.tiles.tiles.remove(&key);
-        }
+        let bounds: Vec<Rect> = self.stack().bounds.to_vec();
+        self.tiles.evict_bands(&bounds, range, TILE_MARGIN);
     }
 
     fn ensure_tile(&mut self, key: TileKey) -> TileView {
@@ -1221,10 +1128,7 @@ impl Canvas {
         let stack = self.stack();
         let mut run: Vec<&StrokePath> = Vec::new();
         let flush = |run: &mut Vec<&StrokePath>, pixmap: &mut Pixmap| {
-            for layer in [Layer::Highlight, Layer::Ink] {
-                let strokes = run.iter().copied().filter(|p| p.layer == layer);
-                ductus_render::render_strokes(pixmap, vp, strokes, clip.as_ref());
-            }
+            ductus_render::render_layered(pixmap, vp, run, Affine::IDENTITY, clip.as_ref());
             run.clear();
         };
         for entry in stack.entries.iter().filter(|e| {
@@ -1294,15 +1198,11 @@ impl Outline {
     }
 }
 
-fn points_bounds(points: &[ductus_core::InkPoint]) -> Option<Rect> {
-    let first = points.first()?;
-    Some(points.iter().fold(
-        Rect::from_points(Point::new(first.x, first.y), Point::new(first.x, first.y)),
-        |r, p| r.union_pt(Point::new(p.x, p.y)),
-    ))
+fn union(rects: impl IntoIterator<Item = Rect>) -> Option<Rect> {
+    rects.into_iter().reduce(|a, b| a.union(b))
 }
 
-fn tail_bounds(points: &[ductus_core::InkPoint], style: &StrokeStyle) -> Option<Rect> {
+fn tail_bounds(points: &[InkPoint], style: &StrokeStyle) -> Option<Rect> {
     let r = points_bounds(&points[points.len().saturating_sub(LIVE_TAIL)..])?;
     let pad = style.width / 2.0 + 1.0;
     Some(r.inflate(pad, pad))

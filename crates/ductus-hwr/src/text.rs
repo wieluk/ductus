@@ -147,21 +147,17 @@ impl Ctc {
                 }
             }
         }
-        let input =
-            ndarray::Array4::from_shape_vec((1, self.channels, rows, cols), data).map_err(err)?;
-        let input = ort::value::Tensor::from_array(input).map_err(err)?;
-        let outputs = self.session.run(ort::inputs![input]).map_err(err)?;
-        let scores = outputs[0].try_extract_array::<f32>().map_err(err)?;
-        let (steps, classes) = match *scores.shape() {
+        let shape = [1, self.channels, rows, cols];
+        let (shape, scores) = crate::runtime::run(&mut self.session, shape, data)?;
+        let (steps, classes) = match shape[..] {
             [1, t, c] | [t, 1, c] => (t, c),
-            ref s => return Err(format!("unexpected output shape {s:?}")),
+            _ => return Err(format!("unexpected output shape {shape:?}")),
         };
-        let flat: Vec<f32> = scores.iter().copied().collect();
-        let (text, confidence) = decode(&flat, steps, classes, &self.chars);
-        Ok(match self.reverse {
-            true => (reading_order(&text), confidence),
-            false => (text, confidence),
-        })
+        let (mut text, confidence) = decode(&scores, steps, classes, &self.chars);
+        if self.reverse {
+            text = reading_order(&text);
+        }
+        Ok((text, confidence))
     }
 }
 
@@ -182,9 +178,10 @@ fn decode(scores: &[f32], steps: usize, classes: usize, chars: &[String]) -> (St
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap_or((0, 0.0));
         if best != 0 {
-            let p = match probabilities {
-                true => top,
-                false => 1.0 / row.iter().map(|v| (v - top).exp()).sum::<f32>(),
+            let p = if probabilities {
+                top
+            } else {
+                1.0 / row.iter().map(|v| (v - top).exp()).sum::<f32>()
             };
             log_sum += f64::from(p.max(1e-9)).ln();
             count += 1;
@@ -206,22 +203,9 @@ fn decode(scores: &[f32], steps: usize, classes: usize, chars: &[String]) -> (St
 /// around, while runs of Latin letters, digits and their punctuation keep their own order.
 fn reading_order(text: &str) -> String {
     let keeps = |c: char| c.is_ascii_alphanumeric() || " :*./%+-".contains(c);
-    let mut parts: Vec<String> = Vec::new();
-    let mut run = String::new();
-    for c in text.chars() {
-        if keeps(c) {
-            run.push(c);
-        } else {
-            if !run.is_empty() {
-                parts.push(std::mem::take(&mut run));
-            }
-            parts.push(c.to_string());
-        }
-    }
-    if !run.is_empty() {
-        parts.push(run);
-    }
-    parts.into_iter().rev().collect()
+    let chars: Vec<char> = text.chars().collect();
+    let parts = chars.chunk_by(|a, b| keeps(*a) && keeps(*b));
+    parts.rev().flatten().collect()
 }
 
 /// Both line recognizers: DE·HTR when German is among the languages, PP-OCRv6 for the others;
@@ -248,19 +232,17 @@ impl TextModel {
         let langs = crate::builtin::languages_in(langs);
         let german = langs.iter().any(|l| l.code == "de");
         let latin = langs.iter().any(|l| l.model == "text" && l.code != "de");
-        let german = match german {
-            true => Some(self.german.read(image)?),
-            false => None,
-        };
-        let latin = match latin || german.is_none() {
-            true => Some(self.latin.read(image)?),
-            false => None,
-        };
-        Ok([german, latin]
-            .into_iter()
-            .flatten()
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-            .unwrap_or_default())
+        let mut best = (String::new(), 0.0);
+        if german {
+            best = self.german.read(image)?;
+        }
+        if latin || !german {
+            let other = self.latin.read(image)?;
+            if !german || other.1 >= best.1 {
+                best = other;
+            }
+        }
+        Ok(best)
     }
 }
 

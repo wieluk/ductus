@@ -1,9 +1,9 @@
 //! Fixed-size pages from other apps, laid out as the sheets of one Ductus page.
 
-use crate::{ImportedPage, pdf_error};
+use crate::{ImportedPage, Pictures};
 use ductus_core::{
-    Document, Image, MathBox, Orientation, PageBackground, PageKind, PageSettings, PaperSize,
-    Stroke, TextBox, UNITS_PER_MM, UNITS_PER_POINT, stack_sheets,
+    Document, Item, Orientation, PageBackground, PageKind, PageSettings, PaperSize, UNITS_PER_MM,
+    UNITS_PER_POINT, stack_sheets,
 };
 use ductus_format::Error;
 use ductus_pdf::SheetSource;
@@ -16,10 +16,8 @@ pub(crate) struct Sheet {
     pub background: Option<PageBackground>,
     /// A page of one of the PDFs handed to `assemble`, as (file, page index).
     pub pdf: Option<(usize, usize)>,
-    pub strokes: Vec<Stroke>,
-    pub images: Vec<Image>,
-    pub texts: Vec<TextBox>,
-    pub maths: Vec<MathBox>,
+    /// Bottom first.
+    pub items: Vec<Item>,
 }
 
 /// Paper when every sheet is the same standard size without a PDF, else a PDF with blank pages.
@@ -27,39 +25,33 @@ pub(crate) fn assemble(
     name: String,
     sheets: Vec<Sheet>,
     pdfs: &[Vec<u8>],
-    pictures: Vec<(String, Vec<u8>)>,
+    pictures: Pictures,
 ) -> Result<ImportedPage, Error> {
     let mut sizes: Vec<(f64, f64)> = sheets.iter().map(|s| (s.width, s.height)).collect();
-    let paper = match sizes.first() {
-        Some(&first)
-            if sheets
-                .iter()
-                .all(|s| s.pdf.is_none() && (s.width, s.height) == first) =>
-        {
-            paper_kind(first)
-        }
-        _ => None,
-    };
+    let first = sizes.first().copied();
+    let uniform = sheets
+        .iter()
+        .all(|s| s.pdf.is_none() && Some((s.width, s.height)) == first);
+    let paper = first.filter(|_| uniform).and_then(paper_kind);
     // Laid out like Ductus lays out its paper, so later sheets don't drift.
     if let Some(size) = paper.and_then(|kind| kind.sheet_size()) {
         sizes.fill(size);
     }
-    let pdf = match paper {
-        Some(_) => None,
-        None if sheets.is_empty() => None,
-        None => {
-            let sources: Vec<SheetSource> = sheets
-                .iter()
-                .map(|s| match s.pdf {
-                    Some((file, index)) => SheetSource::Page { file, index },
-                    None => SheetSource::Blank {
-                        width: s.width / UNITS_PER_POINT,
-                        height: s.height / UNITS_PER_POINT,
-                    },
-                })
-                .collect();
-            Some(ductus_pdf::compose(pdfs, &sources).map_err(pdf_error)?)
-        }
+    let pdf = if paper.is_some() || sheets.is_empty() {
+        None
+    } else {
+        let sources: Vec<SheetSource> = sheets
+            .iter()
+            .map(|s| match s.pdf {
+                Some((file, index)) => SheetSource::Page { file, index },
+                None => SheetSource::Blank {
+                    width: s.width / UNITS_PER_POINT,
+                    height: s.height / UNITS_PER_POINT,
+                },
+            })
+            .collect();
+        let pdf = ductus_pdf::compose(pdfs, &sources);
+        Some(pdf.map_err(|e| Error::Invalid(e.to_string()))?)
     };
     let settings = PageSettings {
         kind: match (paper, &pdf) {
@@ -70,36 +62,11 @@ pub(crate) fn assemble(
         background: sheets.iter().find_map(|s| s.background).unwrap_or_default(),
     };
 
-    let (mut strokes, mut images, mut texts, mut maths) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (sheet, (x, y, _, _)) in sheets.into_iter().zip(stack_sheets(&sizes)) {
-        strokes.extend(sheet.strokes.into_iter().map(|mut s| {
-            for p in &mut s.points {
-                p.x += x;
-                p.y += y;
-            }
-            s
-        }));
-        images.extend(sheet.images.into_iter().map(|i| Image {
-            x: i.x + x,
-            y: i.y + y,
-            ..i
-        }));
-        texts.extend(sheet.texts.into_iter().map(|t| TextBox {
-            x: t.x + x,
-            y: t.y + y,
-            ..t
-        }));
-        maths.extend(sheet.maths.into_iter().map(|m| MathBox {
-            x: m.x + x,
-            y: m.y + y,
-            ..m
-        }));
-    }
-    let mut document = Document::with_contents(settings, strokes)
-        .with_images(images)
-        .with_texts(texts)
-        .with_maths(maths);
+    let items = sheets
+        .into_iter()
+        .zip(stack_sheets(&sizes))
+        .flat_map(|(sheet, (x, y, _, _))| sheet.items.into_iter().map(move |i| i.moved(x, y)));
+    let mut document = Document::with_items(settings, items);
     if pdf.is_some() {
         document.set_pdf_sheets(sizes);
     }
@@ -107,7 +74,7 @@ pub(crate) fn assemble(
         name,
         document,
         pdf,
-        pictures,
+        pictures: pictures.0,
     })
 }
 
@@ -130,25 +97,18 @@ fn paper_kind((w, h): (f64, f64)) -> Option<PageKind> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ductus_core::{InkPoint, StrokeId, StrokeStyle};
+    use ductus_core::{InkPoint, Stroke, StrokeId, StrokeStyle};
 
     fn sheet(width: f64, height: f64, y: f64) -> Sheet {
-        let point = InkPoint {
-            x: 10.0,
-            y,
-            pressure: 1.0,
-            tilt_x: 0.0,
-            tilt_y: 0.0,
-            t: 0,
-        };
+        let point = InkPoint::at(10.0, y);
         Sheet {
             width,
             height,
-            strokes: vec![Stroke {
+            items: vec![Item::Stroke(Stroke {
                 id: StrokeId(0),
                 style: StrokeStyle::default(),
                 points: vec![point, point],
-            }],
+            })],
             ..Sheet::default()
         }
     }
@@ -160,7 +120,7 @@ mod tests {
             "Notes".into(),
             vec![sheet(a4.0, a4.1, 5.0), sheet(a4.0, a4.1, 5.0)],
             &[],
-            Vec::new(),
+            Pictures::default(),
         )
         .unwrap();
         assert!(page.pdf.is_none());
@@ -182,7 +142,7 @@ mod tests {
             "Notes".into(),
             vec![sheet(400.0, 300.0, 0.0), sheet(200.0, 300.0, 0.0)],
             &[],
-            Vec::new(),
+            Pictures::default(),
         )
         .unwrap();
         assert_eq!(page.document.settings().kind, PageKind::Pdf);

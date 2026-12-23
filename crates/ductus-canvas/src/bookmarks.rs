@@ -2,11 +2,8 @@
 //! anywhere.
 
 use crate::Canvas;
+use crate::focus::ABOVE;
 use ductus_core::{Bookmark, Command, SheetRect, sheet_at};
-use kurbo::Vec2;
-
-/// How far a place on an endless page ends up below the top of the view.
-const ABOVE: f64 = 24.0;
 
 impl Canvas {
     fn sheet_list(&self) -> Vec<SheetRect> {
@@ -91,17 +88,9 @@ impl Canvas {
             return;
         };
         let (x, y) = (bookmark.x, bookmark.y);
-        if let Some(sheet) = sheet {
-            self.focus_sheet(sheet);
-            return;
-        }
-        let z = self.view.zoom;
-        self.view.offset = Vec2::new(
-            (self.view.width / 2.0 - x * z).round(),
-            (ABOVE - y * z).round(),
-        );
-        if let Some(target) = self.fit_target() {
-            self.fit_to(target);
+        match sheet {
+            Some(sheet) => self.focus_sheet(sheet),
+            None => self.show_at_top(x, y),
         }
     }
 }
@@ -110,6 +99,7 @@ impl Canvas {
 mod tests {
     use super::*;
     use ductus_core::{Document, PageKind, PageSettings};
+    use kurbo::Vec2;
 
     #[test]
     fn a_sheet_has_one_bookmark() {

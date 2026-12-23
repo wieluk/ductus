@@ -1,13 +1,15 @@
-use crate::Error;
+use crate::content::{draw, fill, image_in, op, rect, rgb};
+use crate::tree::{compressed, page, with_pages};
+use crate::{Error, PageBookmark, PageInk, PdfImage, PlacedObject};
 use ductus_core::{
-    Bookmark, Document, PageKind, PatternStyle, Rgba, SheetRect, Tool, UNITS_PER_MM,
-    UNITS_PER_POINT,
+    Bookmark, Document, Item, ItemRef, PageKind, PatternStyle, Png, SheetRect, Tool, UNITS_PER_MM,
+    UNITS_PER_POINT, sheet_at, stack_sheets,
 };
-use kurbo::{BezPath, PathEl, Point, Rect, Shape};
-use lopdf::content::{Content, Operation};
-use lopdf::{Dictionary, Object, Stream, dictionary};
+use ductus_ink::item_rect;
+use kurbo::{Affine, Point, Rect, Shape, Size};
+use lopdf::{Dictionary, dictionary};
 
-const A4: (f64, f64) = (210.0 * UNITS_PER_MM, 297.0 * UNITS_PER_MM);
+const A4: Size = Size::new(210.0 * UNITS_PER_MM, 297.0 * UNITS_PER_MM);
 
 pub fn page_areas(doc: &Document) -> Vec<Rect> {
     let sheets = doc.sheets(0);
@@ -17,32 +19,12 @@ pub fn page_areas(doc: &Document) -> Vec<Rect> {
             .map(|(x, y, w, h)| Rect::new(x, y, x + w, y + h))
             .collect();
     }
-    let Some(content) = doc
-        .strokes()
-        .iter()
-        .map(ductus_ink::bounds)
-        .chain(
-            doc.images()
-                .iter()
-                .map(|i| Rect::new(i.x, i.y, i.x + i.width, i.y + i.height)),
-        )
-        .chain(
-            doc.texts()
-                .iter()
-                .map(|t| Rect::new(t.x, t.y, t.x + t.width, t.y + t.height)),
-        )
-        .chain(
-            doc.maths()
-                .iter()
-                .map(|m| Rect::new(m.x, m.y, m.x + m.width, m.y + m.height)),
-        )
-        .reduce(|a, b| a.union(b))
-    else {
-        return vec![Rect::new(0.0, 0.0, A4.0, A4.1)];
+    let Some(content) = doc.unordered().map(item_rect).reduce(|a, b| a.union(b)) else {
+        return vec![A4.to_rect()];
     };
     let content = content.inflate(24.0, 24.0);
-    let width = content.width().max(A4.0 / 2.0);
-    let height = width * A4.1 / A4.0;
+    let width = content.width().max(A4.width / 2.0);
+    let height = width * A4.height / A4.width;
     let count = (content.height() / height).ceil().max(1.0) as usize;
     (0..count)
         .map(|i| {
@@ -52,314 +34,257 @@ pub fn page_areas(doc: &Document) -> Vec<Rect> {
         .collect()
 }
 
-fn n(v: f64) -> Object {
-    Object::Real(v as f32)
+/// A page of the PDF as an area of the document.
+struct Page {
+    area: Rect,
+    /// From the document to the page, in points with y up.
+    to_page: Affine,
+    content: String,
 }
 
-fn color(c: Rgba) -> Vec<Object> {
-    vec![n(f64::from(c.r)), n(f64::from(c.g)), n(f64::from(c.b))]
-}
-
-fn path_ops(path: &BezPath, area: Rect, scale: f64, ops: &mut Vec<Operation>) {
-    let map = |p: Point| {
-        let x = (p.x - area.x0) * scale;
-        let y = (area.y1 - p.y) * scale;
-        (n(x), n(y))
-    };
-    let mut current = Point::ZERO;
-    for el in path.elements() {
-        match *el {
-            PathEl::MoveTo(a) => {
-                let (x, y) = map(a);
-                ops.push(Operation::new("m", vec![x, y]));
-                current = a;
-            }
-            PathEl::LineTo(a) => {
-                let (x, y) = map(a);
-                ops.push(Operation::new("l", vec![x, y]));
-                current = a;
-            }
-            PathEl::QuadTo(q, a) => {
-                let c1 = current + (q - current) * (2.0 / 3.0);
-                let c2 = a + (q - a) * (2.0 / 3.0);
-                let ((x1, y1), (x2, y2), (x, y)) = (map(c1), map(c2), map(a));
-                ops.push(Operation::new("c", vec![x1, y1, x2, y2, x, y]));
-                current = a;
-            }
-            PathEl::CurveTo(c1, c2, a) => {
-                let ((x1, y1), (x2, y2), (x, y)) = (map(c1), map(c2), map(a));
-                ops.push(Operation::new("c", vec![x1, y1, x2, y2, x, y]));
-                current = a;
-            }
-            PathEl::ClosePath => ops.push(Operation::new("h", vec![])),
+impl Page {
+    fn new(area: Rect) -> Self {
+        let scale = 1.0 / UNITS_PER_POINT;
+        let (x, y) = (-area.x0 * scale, area.y1 * scale);
+        Self {
+            area,
+            to_page: Affine::new([scale, 0.0, 0.0, -scale, x, y]),
+            content: String::new(),
         }
     }
-}
 
-fn pattern_ops(doc: &Document, area: Rect, scale: f64, ops: &mut Vec<Operation>) {
-    let bg = &doc.settings().background;
-    if bg.pattern == PatternStyle::Blank || bg.spacing <= 0.0 {
-        return;
-    }
-    let ruling = doc.settings().ruling((area.x0, area.y0, area.x1, area.y1));
-    let sheet = area;
-    let px = |x: f64| n((x - sheet.x0) * scale);
-    let py = |y: f64| n((sheet.y1 - y) * scale);
-    let line = |(x0, y0, x1, y1): (f64, f64, f64, f64), ops: &mut Vec<Operation>| {
-        ops.push(Operation::new("m", vec![px(x0), py(y0)]));
-        ops.push(Operation::new("l", vec![px(x1), py(y1)]));
-    };
-    if !ruling.marks.is_empty() {
-        ops.push(Operation::new("RG", color(ductus_core::MARGIN_LINE)));
-        ops.push(Operation::new("w", vec![n(0.6)]));
-        for &mark in &ruling.marks {
-            line(mark, ops);
+    fn line(&mut self, (x0, y0, x1, y1): (f64, f64, f64, f64)) {
+        for ((x, y), name) in [((x0, y0), "m"), ((x1, y1), "l")] {
+            let p = self.to_page * Point::new(x, y);
+            op(&mut self.content, &[p.x, p.y], name);
         }
-        ops.push(Operation::new("S", vec![]));
     }
-    ops.push(Operation::new("rg", color(bg.ink)));
-    ops.push(Operation::new("RG", color(bg.ink)));
-    ops.push(Operation::new("w", vec![n(0.4)]));
-    let origin = Point::from(ruling.origin);
-    let (x0, y0, x1, y1) = ruling.area;
-    let area = Rect::new(x0, y0, x1, y1);
-    let first = |lo: f64, o: f64| ((lo - o) / bg.spacing).floor() as i64 + 1;
-    let last = |hi: f64, o: f64| ((hi - o) / bg.spacing).ceil() as i64 - 1;
-    let ys: Vec<f64> = (first(area.y0, origin.y)..=last(area.y1, origin.y))
-        .filter(|&k| bg.pattern.has_row(k))
-        .map(|k| origin.y + k as f64 * bg.spacing)
-        .collect();
-    let xs: Vec<f64> = (first(area.x0, origin.x)..=last(area.x1, origin.x))
-        .map(|k| origin.x + k as f64 * bg.spacing)
-        .collect();
-    match bg.pattern {
-        PatternStyle::Lined | PatternStyle::Cornell | PatternStyle::Music | PatternStyle::Grid => {
-            for &y in &ys {
-                line((area.x0, y, area.x1, y), ops);
+
+    fn fill_rect(&mut self, r: Rect) {
+        rect(&mut self.content, self.to_page.transform_rect_bbox(r));
+    }
+
+    fn pattern(&mut self, doc: &Document) {
+        let settings = doc.settings();
+        let bg = &settings.background;
+        if bg.pattern == PatternStyle::Blank || bg.spacing <= 0.0 {
+            return;
+        }
+        let Rect { x0, y0, x1, y1 } = self.area;
+        let ruling = settings.ruling((x0, y0, x1, y1));
+        if !ruling.marks.is_empty() {
+            op(&mut self.content, &rgb(ductus_core::MARGIN_LINE), "RG");
+            op(&mut self.content, &[0.6], "w");
+            for &mark in &ruling.marks {
+                self.line(mark);
             }
-            if bg.pattern == PatternStyle::Grid {
-                for &x in &xs {
-                    line((x, area.y0, x, area.y1), ops);
+            op(&mut self.content, &[], "S");
+        }
+        op(&mut self.content, &rgb(bg.ink), "rg");
+        op(&mut self.content, &rgb(bg.ink), "RG");
+        op(&mut self.content, &[0.4], "w");
+        let (x0, y0, x1, y1) = ruling.area;
+        let steps = |lo: f64, hi: f64, origin: f64| {
+            let first = ((lo - origin) / bg.spacing).floor() as i64 + 1;
+            let last = ((hi - origin) / bg.spacing).ceil() as i64 - 1;
+            (first..=last).map(move |k| (k, origin + k as f64 * bg.spacing))
+        };
+        let rows = steps(y0, y1, ruling.origin.1).filter(|(k, _)| bg.pattern.has_row(*k));
+        let columns = steps(x0, x1, ruling.origin.0);
+        match bg.pattern {
+            PatternStyle::Dotted => {
+                let r = 0.6 * UNITS_PER_POINT;
+                for (_, y) in rows {
+                    for (_, x) in columns.clone() {
+                        self.fill_rect(Rect::new(x - r, y - r, x + r, y + r));
+                    }
+                }
+                op(&mut self.content, &[], "f");
+                return;
+            }
+            PatternStyle::Isometric => {
+                for l in ductus_core::isometric_lines(bg.spacing, ruling.origin, ruling.area) {
+                    self.line(l);
                 }
             }
-            ops.push(Operation::new("S", vec![]));
-        }
-        PatternStyle::Isometric => {
-            for l in ductus_core::isometric_lines(bg.spacing, ruling.origin, ruling.area) {
-                line(l, ops);
-            }
-            ops.push(Operation::new("S", vec![]));
-        }
-        PatternStyle::Dotted => {
-            let r = 0.6;
-            for &y in &ys {
-                for &x in &xs {
-                    let (cx, cy) = ((x - sheet.x0) * scale, (sheet.y1 - y) * scale);
-                    ops.push(Operation::new(
-                        "re",
-                        vec![n(cx - r), n(cy - r), n(2.0 * r), n(2.0 * r)],
-                    ));
+            _ => {
+                for (_, y) in rows {
+                    self.line((x0, y, x1, y));
+                }
+                if bg.pattern == PatternStyle::Grid {
+                    for (_, x) in columns {
+                        self.line((x, y0, x, y1));
+                    }
                 }
             }
-            ops.push(Operation::new("f", vec![]));
         }
-        PatternStyle::Blank => {}
+        op(&mut self.content, &[], "S");
+    }
+
+    fn pictures(
+        &mut self,
+        pdf: &mut lopdf::Document,
+        doc: &Document,
+        image: &dyn Fn(&str) -> Option<PdfImage>,
+    ) -> Dictionary {
+        let mut xobjects = Dictionary::new();
+        for (i, picture) in doc.images().iter().enumerate() {
+            let r = item_rect(ItemRef::Image(picture));
+            if !r.overlaps(self.area) {
+                continue;
+            }
+            let Some(pixels) = image(&picture.source) else {
+                continue;
+            };
+            let name = format!("DxIm{i}");
+            xobjects.set(name.as_str(), pixels.add_to(pdf));
+            draw(&mut self.content, &name, self.to_page * image_in(r));
+        }
+        xobjects
+    }
+
+    fn formulas(&mut self, doc: &Document) {
+        for math in doc.maths() {
+            if item_rect(ItemRef::Math(math)).overlaps(self.area) {
+                for (path, color) in ductus_math::outlines(math) {
+                    fill(&mut self.content, &(self.to_page * path), color);
+                }
+            }
+        }
+    }
+
+    fn add_to(self, pdf: &mut lopdf::Document, resources: Dictionary) -> lopdf::ObjectId {
+        let contents = pdf.add_object(compressed(Dictionary::new(), self.content.into_bytes()));
+        let size = self.to_page.transform_rect_bbox(self.area);
+        pdf.add_object(page(size, contents, resources))
     }
 }
 
-fn math_ops(doc: &Document, area: Rect, scale: f64, ops: &mut Vec<Operation>) {
-    for math in doc.maths() {
-        let r = Rect::new(math.x, math.y, math.x + math.width, math.y + math.height);
-        if !r.overlaps(area) {
-            continue;
-        }
-        for (path, fill) in ductus_math::outlines(math) {
-            ops.push(Operation::new("rg", color(fill)));
-            path_ops(&path, area, scale, ops);
-            ops.push(Operation::new("f", vec![]));
-        }
-    }
-}
-
+/// The formulas alone, a page per area; None if there are none.
 pub fn math_overlay(doc: &Document, areas: &[Rect]) -> Result<Option<Vec<u8>>, Error> {
     if doc.maths().is_empty() || areas.is_empty() {
         return Ok(None);
     }
     let mut pdf = lopdf::Document::with_version("1.7");
-    let pages_id = pdf.new_object_id();
-    let scale = 1.0 / UNITS_PER_POINT;
-    let mut kids = Vec::new();
+    let mut pages = Vec::new();
     for &area in areas {
-        let mut ops = Vec::new();
-        math_ops(doc, area, scale, &mut ops);
-        let content = Content { operations: ops }.encode()?;
-        let content_id = pdf.add_object(Stream::new(Dictionary::new(), content));
-        let page = pdf.add_object(dictionary! {
-            "Type" => "Page",
-            "Parent" => pages_id,
-            "MediaBox" => vec![n(0.0), n(0.0), n(area.width() * scale), n(area.height() * scale)],
-            "Contents" => content_id,
-            "Resources" => Dictionary::new(),
-        });
-        kids.push(Object::Reference(page));
+        let mut page = Page::new(area);
+        page.formulas(doc);
+        pages.push(page.add_to(&mut pdf, Dictionary::new()));
     }
-    let count = kids.len() as i64;
-    pdf.objects.insert(
-        pages_id,
-        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }),
-    );
-    let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
-    pdf.trailer.set("Root", catalog);
-    let mut out = Vec::new();
-    pdf.save_to(&mut out)?;
-    Ok(Some(out))
+    with_pages(pdf, &pages).map(Some)
 }
 
 pub fn export_notes(
     doc: &Document,
-    image: &dyn Fn(&str) -> Option<crate::PdfImage>,
+    image: &dyn Fn(&str) -> Option<PdfImage>,
 ) -> Result<Vec<u8>, Error> {
     let mut pdf = lopdf::Document::with_version("1.7");
-    let pages_id = pdf.new_object_id();
-    let scale = 1.0 / UNITS_PER_POINT;
-    let alpha_states = dictionary! {
+    let states = pdf.add_object(dictionary! {
         "GSink" => dictionary! { "Type" => "ExtGState", "ca" => 1.0, "CA" => 1.0 },
         "GSmark" => dictionary! { "Type" => "ExtGState", "ca" => 0.4, "CA" => 0.4, "BM" => "Multiply" },
-    };
-    let alpha_states = pdf.add_object(alpha_states);
+    });
+    // Highlights beneath ink, as on screen.
+    let mut ink: Vec<_> = doc
+        .strokes()
+        .iter()
+        .map(|s| {
+            let outline = ductus_ink::outline(&s.points, &s.style);
+            (s.style, outline.bounding_box(), outline)
+        })
+        .collect();
+    ink.sort_by_key(|(style, ..)| style.tool == Tool::Pen);
 
-    let mut kids = Vec::new();
+    let mut pages = Vec::new();
     for area in page_areas(doc) {
-        let mut ops = vec![
-            Operation::new("rg", color(doc.settings().background.paper)),
-            Operation::new(
-                "re",
-                vec![
-                    n(0.0),
-                    n(0.0),
-                    n(area.width() * scale),
-                    n(area.height() * scale),
-                ],
-            ),
-            Operation::new("f", vec![]),
-        ];
-        pattern_ops(doc, area, scale, &mut ops);
-        let xobjects =
-            crate::pictures::notes_page_pictures(&mut pdf, doc, area, scale, image, &mut ops);
-        math_ops(doc, area, scale, &mut ops);
-        // Highlights beneath ink, as on screen.
-        for tool in [Tool::Highlighter, Tool::Pen] {
-            for stroke in doc.strokes().iter().filter(|s| s.style.tool == tool) {
-                let outline = ductus_ink::outline(&stroke.points, &stroke.style);
-                if !outline.bounding_box().overlaps(area) {
-                    continue;
-                }
-                let state = if tool == Tool::Pen { "GSink" } else { "GSmark" };
-                ops.push(Operation::new("q", vec![]));
-                ops.push(Operation::new(
-                    "gs",
-                    vec![Object::Name(state.as_bytes().to_vec())],
-                ));
-                ops.push(Operation::new("rg", color(stroke.style.color)));
-                path_ops(&outline, area, scale, &mut ops);
-                ops.push(Operation::new("f", vec![]));
-                ops.push(Operation::new("Q", vec![]));
+        let mut page = Page::new(area);
+        op(
+            &mut page.content,
+            &rgb(doc.settings().background.paper),
+            "rg",
+        );
+        page.fill_rect(area);
+        op(&mut page.content, &[], "f");
+        page.pattern(doc);
+        let xobjects = page.pictures(&mut pdf, doc, image);
+        page.formulas(doc);
+        for (style, bounds, outline) in &ink {
+            if !bounds.overlaps(area) {
+                continue;
             }
+            page.content.push_str(match style.tool {
+                Tool::Pen => "q\n/GSink gs\n",
+                Tool::Highlighter => "q\n/GSmark gs\n",
+            });
+            fill(&mut page.content, &(page.to_page * outline), style.color);
+            page.content.push_str("Q\n");
         }
-        let content = Content { operations: ops }.encode()?;
-        let content_id = pdf.add_object(Stream::new(Dictionary::new(), content));
-        let page = pdf.add_object(dictionary! {
-            "Type" => "Page",
-            "Parent" => pages_id,
-            "MediaBox" => vec![n(0.0), n(0.0), n(area.width() * scale), n(area.height() * scale)],
-            "Contents" => content_id,
-            "Resources" => dictionary! { "ExtGState" => alpha_states, "XObject" => xobjects },
-        });
-        kids.push(Object::Reference(page));
+        let resources = dictionary! { "ExtGState" => states, "XObject" => xobjects };
+        pages.push(page.add_to(&mut pdf, resources));
     }
-    let count = kids.len() as i64;
-    pdf.objects.insert(
-        pages_id,
-        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }),
-    );
-    let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
-    pdf.trailer.set("Root", catalog);
-    let mut out = Vec::new();
-    pdf.save_to(&mut out)?;
-    Ok(out)
+    with_pages(pdf, &pages)
 }
 
 /// Each stroke belongs to the sheet holding its first point.
-pub fn ink_by_page(doc: &Document) -> Vec<crate::PageInk> {
-    let sheets = ductus_core::stack_sheets(doc.pdf_sheets());
+pub fn ink_by_page(doc: &Document) -> Vec<PageInk> {
+    let sheets = stack_sheets(doc.pdf_sheets());
     doc.strokes()
         .iter()
         .filter_map(|stroke| {
-            let first = stroke.points.first()?;
-            let index = ductus_core::sheet_at(&sheets, first.y)?;
-            let (x0, y0, _, _) = sheets[index];
-            let mut local = stroke.clone();
-            for p in &mut local.points {
-                p.x -= x0;
-                p.y -= y0;
-            }
-            Some(crate::PageInk {
-                page: index,
-                stroke: local,
-            })
+            let page = sheet_at(&sheets, stroke.points.first()?.y)?;
+            let mut stroke = stroke.clone();
+            stroke.shift(-sheets[page].0, -sheets[page].1);
+            Some(PageInk { page, stroke })
         })
         .collect()
 }
 
 /// Text boxes, formulas and pictures of a PDF written in place, by page in page units.
-pub fn objects_by_page(
-    doc: &Document,
-    picture: &dyn Fn(&str) -> Option<Vec<u8>>,
-) -> Vec<crate::PlacedObject> {
-    use crate::PageObject;
-    let sheets = ductus_core::stack_sheets(doc.pdf_sheets());
-    let texts = doc.texts().iter().cloned().map(PageObject::Text);
-    let maths = doc.maths().iter().cloned().map(PageObject::Math);
-    let pictures = doc
-        .images()
-        .iter()
-        .filter_map(|i| Some(PageObject::Picture(i.clone(), picture(&i.source)?)));
-    texts
-        .chain(maths)
-        .chain(pictures)
-        .filter_map(|object| {
-            let page = ductus_core::sheet_at(&sheets, object.rect().y0)?;
-            let (x0, y0, _, _) = sheets[page];
-            Some(crate::PlacedObject {
+pub fn objects_by_page(doc: &Document, picture: &dyn Fn(&str) -> Option<Png>) -> Vec<PlacedObject> {
+    let sheets = stack_sheets(doc.pdf_sheets());
+    doc.unordered()
+        .filter_map(|item| {
+            let png = match item {
+                ItemRef::Stroke(_) => return None,
+                ItemRef::Image(i) => picture(&i.source)?,
+                _ => Png::default(),
+            };
+            let page = sheet_at(&sheets, item_rect(item).y0)?;
+            Some(PlacedObject {
                 page,
-                object: object.moved(-x0, -y0),
+                item: item.to_item().moved(-sheets[page].0, -sheets[page].1),
+                png,
             })
         })
         .collect()
 }
 
-/// Objects read from a PDF, placed on its stacked sheets.
-pub fn document_objects(
+/// Ink and objects read from a PDF, placed on its stacked sheets and stacked as it shows them.
+pub fn document_items(
     sizes: &[(f64, f64)],
-    placed: Vec<crate::PlacedObject>,
-) -> Vec<crate::PageObject> {
-    let sheets = ductus_core::stack_sheets(sizes);
-    placed
-        .into_iter()
-        .filter_map(|p| {
-            let &(x0, y0, _, _) = sheets.get(p.page)?;
-            Some(p.object.moved(x0, y0))
+    ink: Vec<PageInk>,
+    mut objects: Vec<PlacedObject>,
+) -> Vec<Item> {
+    let sheets = stack_sheets(sizes);
+    objects.sort_by_key(PlacedObject::layer);
+    let objects = objects.into_iter().map(|o| (o.page, o.item));
+    let ink = ink.into_iter().map(|i| (i.page, Item::Stroke(i.stroke)));
+    objects
+        .chain(ink)
+        .filter_map(|(page, item)| {
+            let &(x, y, _, _) = sheets.get(page)?;
+            Some(item.moved(x, y))
         })
         .collect()
 }
 
 /// `areas` are the pages of the PDF as they lie on the document.
-pub fn bookmarks_by_page(doc: &Document, areas: &[SheetRect]) -> Vec<crate::PageBookmark> {
+pub fn bookmarks_by_page(doc: &Document, areas: &[SheetRect]) -> Vec<PageBookmark> {
     doc.bookmarks()
         .iter()
         .filter_map(|b| {
-            let page = ductus_core::sheet_at(areas, b.y)?;
-            Some(crate::PageBookmark {
+            let page = sheet_at(areas, b.y)?;
+            Some(PageBookmark {
                 page,
                 y: b.y - areas[page].1,
                 title: b.title.clone(),
@@ -368,11 +293,8 @@ pub fn bookmarks_by_page(doc: &Document, areas: &[SheetRect]) -> Vec<crate::Page
         .collect()
 }
 
-pub fn document_bookmarks(
-    sizes: &[(f64, f64)],
-    bookmarks: Vec<crate::PageBookmark>,
-) -> Vec<Bookmark> {
-    let sheets = ductus_core::stack_sheets(sizes);
+pub fn document_bookmarks(sizes: &[(f64, f64)], bookmarks: Vec<PageBookmark>) -> Vec<Bookmark> {
+    let sheets = stack_sheets(sizes);
     bookmarks
         .into_iter()
         .filter_map(|b| {
@@ -382,23 +304,6 @@ pub fn document_bookmarks(
                 y: y + b.y,
                 title: b.title,
             })
-        })
-        .collect()
-}
-
-pub fn document_strokes(
-    sizes: &[(f64, f64)],
-    ink: Vec<crate::PageInk>,
-) -> Vec<ductus_core::Stroke> {
-    let sheets = ductus_core::stack_sheets(sizes);
-    ink.into_iter()
-        .filter_map(|mut item| {
-            let &(x0, y0, _, _) = sheets.get(item.page)?;
-            for p in &mut item.stroke.points {
-                p.x += x0;
-                p.y += y0;
-            }
-            Some(item.stroke)
         })
         .collect()
 }
@@ -415,14 +320,7 @@ mod tests {
             id: StrokeId(0),
             style: StrokeStyle::default(),
             points: (0..10)
-                .map(|i| InkPoint {
-                    x: 100.0 + f64::from(i) * 10.0,
-                    y,
-                    pressure: 0.7,
-                    tilt_x: 0.0,
-                    tilt_y: 0.0,
-                    t: 0,
-                })
+                .map(|i| InkPoint::at(100.0 + f64::from(i) * 10.0, y))
                 .collect(),
         }
     }
@@ -457,8 +355,11 @@ mod tests {
         let ink = ink_by_page(&doc);
         assert_eq!(ink.iter().map(|i| i.page).collect::<Vec<_>>(), [0, 1]);
         assert!((ink[1].stroke.points[0].y - 50.0).abs() < 1e-9);
-        let back = document_strokes(&sizes, ink);
-        assert!((back[1].points[0].y - (600.0 + SHEET_GAP + 50.0)).abs() < 1e-9);
+        let back = document_items(&sizes, ink, Vec::new());
+        let Item::Stroke(second) = &back[1] else {
+            panic!("a stroke")
+        };
+        assert!((second.points[0].y - (600.0 + SHEET_GAP + 50.0)).abs() < 1e-9);
     }
 
     #[test]

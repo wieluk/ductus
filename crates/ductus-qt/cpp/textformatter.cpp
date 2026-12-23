@@ -1,4 +1,5 @@
 #include "ductus-qt/cpp/textformatter.h"
+#include "ductus-qt/cpp/textmarks.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QTextBlock>
@@ -7,6 +8,8 @@
 #include <QTextList>
 
 #include <algorithm>
+
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -22,10 +25,10 @@ QString escaped(const QString &text, bool blockStart, bool inTag)
         const QChar c = text.at(i);
         // Between two tags Qt takes the backslash off and reads the result as HTML.
         if (inTag && (c == u'<' || c == u'>' || c == u'&')) {
-            out += c == u'<' ? QStringLiteral("&lt;") : c == u'>' ? QStringLiteral("&gt;") : QStringLiteral("&amp;");
+            out += c == u'<' ? u"&lt;"_s : c == u'>' ? u"&gt;"_s : u"&amp;"_s;
             continue;
         }
-        static const QString special = QStringLiteral("\\`*_~<>[]|&");
+        static const QString special = u"\\`*_~<>[]|&"_s;
         bool escape = special.contains(c);
         // At the start of a block these would begin a heading, list or quote.
         if (blockStart && i == 0 && (c == u'#' || c == u'-' || c == u'+' || c == u'>'))
@@ -46,12 +49,20 @@ QString linkAddress(const QString &href)
 {
     QString out;
     for (const QChar c : href) {
-        if (c.isSpace() || QStringLiteral("()<>\\").contains(c))
+        if (c.isSpace() || u"()<>\\"_s.contains(c))
             out += QString::fromLatin1(QString(c).toUtf8().toPercentEncoding());
         else
             out += c;
     }
     return out;
+}
+
+/// The colour the user gave the text; invalid for the text's own, and for links, which have Qt's.
+QColor ownColor(const QTextCharFormat &f)
+{
+    const bool own = !f.isAnchor() && f.hasProperty(QTextFormat::ForegroundBrush)
+        && f.foreground().style() != Qt::NoBrush;
+    return own ? f.foreground().color() : QColor();
 }
 
 /// One line of a fragment, its formats around it.
@@ -69,36 +80,35 @@ QString formatted(const QString &text, const QTextCharFormat &c, bool heading, b
     QString open;
     QString close;
     QStringList style;
-    // Links have the look Qt gives them, not one of their own.
     const bool link = c.isAnchor() && !c.anchorHref().isEmpty();
-    if (!link && c.hasProperty(QTextFormat::ForegroundBrush) && c.foreground().style() != Qt::NoBrush)
-        style << QStringLiteral("color:") + c.foreground().color().name();
+    if (const QColor color = ownColor(c); color.isValid())
+        style << u"color:"_s + color.name();
     if (const int px = c.intProperty(QTextFormat::FontPixelSize); px > 0 && !heading)
-        style << QStringLiteral("font-size:%1px").arg(px);
+        style << u"font-size:%1px"_s.arg(px);
     if (!style.isEmpty()) {
-        open += QStringLiteral("<span style=\"%1\">").arg(style.join(u';'));
-        close.prepend(QStringLiteral("</span>"));
+        open += u"<span style=\"%1\">"_s.arg(style.join(u';'));
+        close.prepend(u"</span>"_s);
     }
     if (c.fontUnderline() && !link) {
-        open += QStringLiteral("<u>");
-        close.prepend(QStringLiteral("</u>"));
+        open += u"<u>"_s;
+        close.prepend(u"</u>"_s);
     }
     const bool inTag = !open.isEmpty();
     if (link) {
         open.prepend(u'[');
-        close.append(QStringLiteral("](%1)").arg(linkAddress(c.anchorHref())));
+        close.append(u"](%1)"_s.arg(linkAddress(c.anchorHref())));
     }
     if (!heading && c.fontWeight() >= QFont::DemiBold) {
-        open += QStringLiteral("**");
-        close.prepend(QStringLiteral("**"));
+        open += u"**"_s;
+        close.prepend(u"**"_s);
     }
     if (c.fontItalic()) {
         open += u'*';
         close.prepend(u'*');
     }
     if (c.fontStrikeOut()) {
-        open += QStringLiteral("~~");
-        close.prepend(QStringLiteral("~~"));
+        open += u"~~"_s;
+        close.prepend(u"~~"_s);
     }
     return lead + open + escaped(core, blockStart && lead.isEmpty(), inTag) + close + text.mid(end);
 }
@@ -114,7 +124,7 @@ QString inlineMarkdown(const QTextBlock &block, bool heading)
         QStringList lines = fragment.text().split(QChar::LineSeparator);
         for (qsizetype i = 0; i < lines.size(); ++i)
             lines[i] = formatted(lines[i], fragment.charFormat(), heading, out.isEmpty() && i == 0);
-        out += lines.join(QStringLiteral("\\\n"));
+        out += lines.join(u"\\\n"_s);
     }
     return out;
 }
@@ -189,27 +199,22 @@ void TextFormatter::changeFormat(const std::function<void(QTextCharFormat &)> &c
         QTextCursor piece(c.document());
         piece.setPosition(position);
         const QTextBlock block = piece.block();
-        int end = to;
+        int end = qMin(to, block.position() + block.length());
         for (auto it = block.begin(); !it.atEnd(); ++it) {
-            const QTextFragment f = it.fragment();
-            if (f.position() <= position && position < f.position() + f.length()) {
-                end = qMin(to, f.position() + f.length());
+            const int fragmentEnd = it.fragment().position() + it.fragment().length();
+            if (position < fragmentEnd) {
+                end = qMin(to, fragmentEnd);
                 break;
             }
         }
-        if (end <= position)
-            end = qMin(to, block.position() + block.length());
-        piece.setPosition(qMax(position, block.position()));
-        piece.setPosition(end, QTextCursor::KeepAnchor);
+        // A cursor has the format of the letter before it.
+        piece.setPosition(position + 1);
         QTextCharFormat format = piece.charFormat();
-        if (piece.hasSelection()) {
-            QTextCursor probe(c.document());
-            probe.setPosition(piece.selectionStart() + 1);
-            format = probe.charFormat();
-        }
         change(format);
+        piece.setPosition(position);
+        piece.setPosition(end, QTextCursor::KeepAnchor);
         piece.setCharFormat(format);
-        position = qMax(end, position + 1);
+        position = end;
     }
     c.endEditBlock();
     Q_EMIT formatChanged();
@@ -222,10 +227,8 @@ bool TextFormatter::underline() const
 
 QString TextFormatter::color() const
 {
-    const QTextCharFormat f = charFormat();
-    return !f.isAnchor() && f.hasProperty(QTextFormat::ForegroundBrush) && f.foreground().style() != Qt::NoBrush
-               ? f.foreground().color().name()
-               : QString();
+    const QColor color = ownColor(charFormat());
+    return color.isValid() ? color.name() : QString();
 }
 
 int TextFormatter::size() const
@@ -284,17 +287,17 @@ QString TextFormatter::markdown(QQuickTextDocument *document) const
             const int depth = qMax(0, list->format().indent() - 1);
             prefix = QString(depth * 3, u' ')
                      + (list->format().style() == QTextListFormat::ListDecimal
-                            ? QString::number(list->itemNumber(block) + 1) + QStringLiteral(". ")
-                            : QStringLiteral("- "));
+                            ? QString::number(list->itemNumber(block) + 1) + u". "_s
+                            : u"- "_s);
             const auto marker = block.blockFormat().marker();
             if (marker != QTextBlockFormat::MarkerType::NoMarker)
-                prefix += marker == QTextBlockFormat::MarkerType::Checked ? QStringLiteral("[x] ")
-                                                                          : QStringLiteral("[ ] ");
+                prefix += marker == QTextBlockFormat::MarkerType::Checked ? u"[x] "_s
+                                                                          : u"[ ] "_s;
         } else if (heading > 0) {
             prefix = QString(qMin(heading, 6), u'#') + u' ';
         }
         if (!first)
-            out += list && inList ? QStringLiteral("\n") : QStringLiteral("\n\n");
+            out += list && inList ? u"\n"_s : u"\n\n"_s;
         out += prefix + inlineMarkdown(block, heading > 0);
         inList = list != nullptr;
         first = false;
@@ -394,8 +397,7 @@ void TextFormatter::removeLink()
         QTextCharFormat format = letter.charFormat();
         if (format.anchorHref() != url)
             continue;
-        for (const int property : {QTextFormat::IsAnchor, QTextFormat::AnchorHref, QTextFormat::ForegroundBrush})
-            format.clearProperty(property);
+        clearLink(format);
         letter.setCharFormat(format);
     }
     c.endEditBlock();

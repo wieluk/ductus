@@ -4,15 +4,33 @@
 use std::path::Path;
 use tiny_skia::Pixmap;
 
-/// One file of a model, pinned to a revision and digest.
+/// A model repository and its pinned revision.
+type Source = (&'static str, &'static str);
+
+/// One file of a model, pinned to a digest.
 pub struct ModelFile {
-    repo: &'static str,
-    revision: &'static str,
+    source: Source,
     path: &'static str,
     /// The name in the model's folder.
     name: &'static str,
     size: u64,
     sha256: &'static str,
+}
+
+const fn file(
+    source: Source,
+    path: &'static str,
+    name: &'static str,
+    size: u64,
+    sha256: &'static str,
+) -> ModelFile {
+    ModelFile {
+        source,
+        path,
+        name,
+        size,
+        sha256,
+    }
 }
 
 /// A downloadable recognition model.
@@ -31,22 +49,30 @@ impl ModelInfo {
 /// The detector's name in the folder of every text model.
 pub const DETECTOR: &str = "detect.onnx";
 
-const DEHTR: &str = "naeyn/de-htr-web-v2";
-const DEHTR_REV: &str = "6241c1ff0fd42725e0dc46fcd3217469cac851bb";
-const PPOCR: &str = "PaddlePaddle/PP-OCRv6_medium_rec_onnx";
-const PPOCR_REV: &str = "50c7eacafc52fa7bcf4194e8cd08e46f8558504b";
-const TEXTELLER: &str = "onnx-community/TexTeller3-ONNX";
-const TEXTELLER_REV: &str = "ed90c6164810242882ca90863bb85697a76f4841";
+const DEHTR: Source = (
+    "naeyn/de-htr-web-v2",
+    "6241c1ff0fd42725e0dc46fcd3217469cac851bb",
+);
+const PPOCR: Source = (
+    "PaddlePaddle/PP-OCRv6_medium_rec_onnx",
+    "50c7eacafc52fa7bcf4194e8cd08e46f8558504b",
+);
+const TEXTELLER: Source = (
+    "onnx-community/TexTeller3-ONNX",
+    "ed90c6164810242882ca90863bb85697a76f4841",
+);
 
 /// Comes with every text model, so that scanned pages can be read in any language.
-const FIND_LINES: ModelFile = ModelFile {
-    repo: "PaddlePaddle/PP-OCRv6_tiny_det_onnx",
-    revision: "2ba1506c0380b8f0b03dd142459aac66d4421f6c",
-    path: "inference.onnx",
-    name: DETECTOR,
-    size: 1780590,
-    sha256: "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8",
-};
+const FIND_LINES: ModelFile = file(
+    (
+        "PaddlePaddle/PP-OCRv6_tiny_det_onnx",
+        "2ba1506c0380b8f0b03dd142459aac66d4421f6c",
+    ),
+    "inference.onnx",
+    DETECTOR,
+    1780590,
+    "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8",
+);
 
 /// PaddleOCR's recognizer for one script: its ONNX model and the dictionary in its inference.yml.
 macro_rules! script {
@@ -56,22 +82,14 @@ macro_rules! script {
             id: $id,
             title: $title,
             files: &[
-                ModelFile {
-                    repo: $repo,
-                    revision: $rev,
-                    path: "inference.onnx",
-                    name: "ppocr.onnx",
-                    size: $onnx,
-                    sha256: $onnx_sha,
-                },
-                ModelFile {
-                    repo: $repo,
-                    revision: $rev,
-                    path: "inference.yml",
-                    name: "ppocr.yml",
-                    size: $yml,
-                    sha256: $yml_sha,
-                },
+                file(
+                    ($repo, $rev),
+                    "inference.onnx",
+                    "ppocr.onnx",
+                    $onnx,
+                    $onnx_sha,
+                ),
+                file(($repo, $rev), "inference.yml", "ppocr.yml", $yml, $yml_sha),
                 FIND_LINES,
             ],
         }
@@ -83,38 +101,34 @@ pub const MODELS: &[ModelInfo] = &[
         id: "text",
         title: "Handwriting: Latin script, Chinese, Japanese",
         files: &[
-            ModelFile {
-                repo: DEHTR,
-                revision: DEHTR_REV,
-                path: "model.onnx",
-                name: "dehtr.onnx",
-                size: 10396365,
-                sha256: "b576a0a1281b9be46b2574028b75575e041b7d7cb650f063886e733467cc1499",
-            },
-            ModelFile {
-                repo: DEHTR,
-                revision: DEHTR_REV,
-                path: "config.json",
-                name: "dehtr.json",
-                size: 1362,
-                sha256: "4ebd69d9d27b398ea3997b031318accc13123f6a8950def1fedc6e364cb758fa",
-            },
-            ModelFile {
-                repo: PPOCR,
-                revision: PPOCR_REV,
-                path: "inference.onnx",
-                name: "ppocr.onnx",
-                size: 76554979,
-                sha256: "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba",
-            },
-            ModelFile {
-                repo: PPOCR,
-                revision: PPOCR_REV,
-                path: "inference.yml",
-                name: "ppocr.yml",
-                size: 150580,
-                sha256: "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129",
-            },
+            file(
+                DEHTR,
+                "model.onnx",
+                "dehtr.onnx",
+                10396365,
+                "b576a0a1281b9be46b2574028b75575e041b7d7cb650f063886e733467cc1499",
+            ),
+            file(
+                DEHTR,
+                "config.json",
+                "dehtr.json",
+                1362,
+                "4ebd69d9d27b398ea3997b031318accc13123f6a8950def1fedc6e364cb758fa",
+            ),
+            file(
+                PPOCR,
+                "inference.onnx",
+                "ppocr.onnx",
+                76554979,
+                "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba",
+            ),
+            file(
+                PPOCR,
+                "inference.yml",
+                "ppocr.yml",
+                150580,
+                "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129",
+            ),
             FIND_LINES,
         ],
     },
@@ -122,62 +136,55 @@ pub const MODELS: &[ModelInfo] = &[
         id: "math",
         title: "Formulas",
         files: &[
-            ModelFile {
-                repo: TEXTELLER,
-                revision: TEXTELLER_REV,
-                path: "onnx/encoder_model_int8.onnx",
-                name: "encoder.onnx",
-                size: 88188694,
-                sha256: "4b478e6dbc05b83615e1760b625b20a42648c36ace766682a247dacba8ceab27",
-            },
-            ModelFile {
-                repo: TEXTELLER,
-                revision: TEXTELLER_REV,
-                path: "onnx/decoder_model_merged_int8.onnx",
-                name: "decoder.onnx",
-                size: 229140257,
-                sha256: "1e26574671fdbff033c1e213b23a4ad2f9afef24e1b227709fd6daf3ccd67aa1",
-            },
-            ModelFile {
-                repo: TEXTELLER,
-                revision: TEXTELLER_REV,
-                path: "vocab.json",
-                name: "vocab.json",
-                size: 146663,
-                sha256: "6c5fdc7c688b7da8ca9f6abca73ff2c12c08e14386461daf9af1f0716b31e359",
-            },
-            ModelFile {
-                repo: TEXTELLER,
-                revision: TEXTELLER_REV,
-                path: "added_tokens.json",
-                name: "added_tokens.json",
-                size: 56003,
-                sha256: "7e88a0bc018da0461d442e43efdb9c36d0c9ccee4ee77040435a6393c4dc0f0e",
-            },
-            ModelFile {
-                repo: TEXTELLER,
-                revision: TEXTELLER_REV,
-                path: "config.json",
-                name: "config.json",
-                size: 4667,
-                sha256: "d94417e62061a944f002c9d838ef5428df99fca2b8b54b089e30a1d5964cab65",
-            },
-            ModelFile {
-                repo: TEXTELLER,
-                revision: TEXTELLER_REV,
-                path: "generation_config.json",
-                name: "generation_config.json",
-                size: 132,
-                sha256: "6bf3790b65ff35b3f2e745c4ea71d236e3a44e23af5fb6ed3003a814871b22f1",
-            },
-            ModelFile {
-                repo: TEXTELLER,
-                revision: TEXTELLER_REV,
-                path: "preprocessor_config.json",
-                name: "preprocessor_config.json",
-                size: 352,
-                sha256: "9e30687f05b936e9f74915206a5425d0a19517910514bca7b348e619d7ec9349",
-            },
+            file(
+                TEXTELLER,
+                "onnx/encoder_model_int8.onnx",
+                "encoder.onnx",
+                88188694,
+                "4b478e6dbc05b83615e1760b625b20a42648c36ace766682a247dacba8ceab27",
+            ),
+            file(
+                TEXTELLER,
+                "onnx/decoder_model_merged_int8.onnx",
+                "decoder.onnx",
+                229140257,
+                "1e26574671fdbff033c1e213b23a4ad2f9afef24e1b227709fd6daf3ccd67aa1",
+            ),
+            file(
+                TEXTELLER,
+                "vocab.json",
+                "vocab.json",
+                146663,
+                "6c5fdc7c688b7da8ca9f6abca73ff2c12c08e14386461daf9af1f0716b31e359",
+            ),
+            file(
+                TEXTELLER,
+                "added_tokens.json",
+                "added_tokens.json",
+                56003,
+                "7e88a0bc018da0461d442e43efdb9c36d0c9ccee4ee77040435a6393c4dc0f0e",
+            ),
+            file(
+                TEXTELLER,
+                "config.json",
+                "config.json",
+                4667,
+                "d94417e62061a944f002c9d838ef5428df99fca2b8b54b089e30a1d5964cab65",
+            ),
+            file(
+                TEXTELLER,
+                "generation_config.json",
+                "generation_config.json",
+                132,
+                "6bf3790b65ff35b3f2e745c4ea71d236e3a44e23af5fb6ed3003a814871b22f1",
+            ),
+            file(
+                TEXTELLER,
+                "preprocessor_config.json",
+                "preprocessor_config.json",
+                352,
+                "9e30687f05b936e9f74915206a5425d0a19517910514bca7b348e619d7ec9349",
+            ),
         ],
     },
     script!(
@@ -351,10 +358,10 @@ pub fn language(code: &str) -> Option<&'static Language> {
 /// The languages in a comma-separated list of codes (`hwr/lang`); English when none is known.
 pub fn languages_in(list: &str) -> Vec<&'static Language> {
     let found: Vec<_> = list.split(',').filter_map(|c| language(c.trim())).collect();
-    match found.is_empty() {
-        true => language("en").into_iter().collect(),
-        false => found,
+    if found.is_empty() {
+        return language("en").into_iter().collect();
     }
+    found
 }
 
 /// The models that read handwriting in the languages of `list`, each once.
@@ -399,12 +406,13 @@ pub fn install(
     let mut done = 0;
     for file in info.files {
         let dest = partial.join(file.name);
+        let (repo, revision) = file.source;
         if !dest.is_file() {
             let asset = ductus_update::Asset {
                 name: file.name.to_string(),
                 url: format!(
-                    "https://huggingface.co/{}/resolve/{}/{}",
-                    file.repo, file.revision, file.path
+                    "https://huggingface.co/{repo}/resolve/{revision}/{}",
+                    file.path
                 ),
                 size: file.size,
             };

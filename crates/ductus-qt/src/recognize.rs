@@ -1,14 +1,12 @@
-use crate::ffi::qobject::RecognitionResult;
-use ductus_core::Stroke;
-use ductus_hwr::InkLine;
-use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+//! Reads the page's handwriting line by line while the user does nothing else.
 
-/// How long after the last scroll, stroke or key press recognition waits before its next line.
-const QUIET: Duration = Duration::from_millis(600);
+use crate::ffi::qobject::RecognitionResult;
+use crate::worker::{LastInput, guarded, lock, lower_priority, thread};
+use ductus_core::Stroke;
+use ductus_hwr::{InkLine, Recognizer};
+use std::collections::HashSet;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 
 /// A line's own strokes: its image is drawn on the worker, not on the interface thread.
 struct Job {
@@ -18,7 +16,28 @@ struct Job {
     lang: String,
 }
 
-type Config = (String, String, String);
+/// Kind, folder and model, as for `ductus_hwr::from_settings`.
+pub type Config = (String, String, String);
+
+/// A recognizer, kept while the settings stay: a built-in model takes seconds to load.
+#[derive(Default)]
+pub struct Loaded {
+    /// The settings and thread count the recognizer was made for.
+    made_for: Option<(Config, usize)>,
+    recognizer: Option<Box<dyn Recognizer>>,
+}
+
+impl Loaded {
+    pub fn for_config(&mut self, config: &Config) -> Option<&dyn Recognizer> {
+        let wanted = Some((config.clone(), ductus_hwr::threads()));
+        if self.made_for != wanted {
+            self.recognizer = None; // two models may not fit in memory
+            self.recognizer = ductus_hwr::from_settings(&config.0, &config.1, &config.2);
+            self.made_for = wanted;
+        }
+        self.recognizer.as_deref()
+    }
+}
 
 #[derive(Default)]
 struct Shared {
@@ -31,84 +50,67 @@ struct Shared {
 pub struct RecognitionHandle {
     jobs: Sender<Job>,
     shared: Arc<Mutex<Shared>>,
-    started: Instant,
-    /// Milliseconds after `started` of the user's last input.
-    last_input: Arc<AtomicU64>,
+    input: Arc<LastInput>,
 }
 
 pub fn open_recognizer() -> Box<RecognitionHandle> {
-    let (jobs, inbox) = channel::<Job>();
-    let shared = Arc::new(Mutex::new(Shared::default()));
-    let worker = Arc::clone(&shared);
-    let started = Instant::now();
-    let last_input = Arc::new(AtomicU64::new(0));
-    let input = Arc::clone(&last_input);
-    std::thread::Builder::new()
-        .name("handwriting".into())
-        .spawn(move || {
-            crate::priority::lower_this_thread();
-            // Kept while the settings stay: a built-in model takes seconds to load.
-            type Loaded = ((Config, usize), Option<Box<dyn ductus_hwr::Recognizer>>);
-            let mut current: Option<Loaded> = None;
-            while let Ok(job) = inbox.recv() {
-                // Lines wait while the user scrolls or writes, so the page keeps up.
-                loop {
-                    let idle = started
-                        .elapsed()
-                        .saturating_sub(Duration::from_millis(input.load(Ordering::Relaxed)));
-                    if idle >= QUIET {
-                        break;
-                    }
-                    std::thread::sleep(QUIET - idle);
-                }
-                let config = worker.lock().map(|s| s.config.clone()).unwrap_or_default();
-                let wanted = (config, ductus_hwr::threads());
-                if current.as_ref().is_none_or(|(c, _)| *c != wanted) {
-                    let c = &wanted.0;
-                    let r = ductus_hwr::from_settings(&c.0, &c.1, &c.2);
-                    current = Some((wanted, r));
-                }
-                let png = ductus_hwr::line_png(&job.ink, &job.line, 96);
-                let outcome = match (current.as_ref().and_then(|(_, r)| r.as_ref()), png) {
-                    // One unreadable line must not end reading for the rest of the session.
-                    (Some(r), Some(png)) => crate::guarded(|| r.recognize(&png, &job.lang)),
-                    _ => Err(String::new()), // turned off meanwhile, or no ink to see
-                };
-                let Ok(mut s) = worker.lock() else { break };
-                s.queued.remove(&(job.page.clone(), job.line.key.clone()));
-                match outcome {
-                    Ok(text) => {
-                        s.error.clear();
-                        let rect = job.line.rect;
-                        s.results.push(RecognitionResult {
-                            page: job.page,
-                            key: job.line.key,
-                            text,
-                            x: rect.x0,
-                            y: rect.y0,
-                            w: rect.width(),
-                            h: rect.height(),
-                            lang: job.lang,
-                        });
-                    }
-                    Err(e) => s.error = e,
-                }
-            }
-        })
-        .expect("a thread can be started");
+    let (jobs, inbox) = channel();
+    let shared = Arc::<Mutex<Shared>>::default();
+    let input = LastInput::new();
+    let (worker, last_input) = (Arc::clone(&shared), Arc::clone(&input));
+    thread("handwriting", move || {
+        lower_priority();
+        read_lines(&inbox, &worker, &last_input);
+    });
     Box::new(RecognitionHandle {
         jobs,
         shared,
-        started,
-        last_input,
+        input,
     })
+}
+
+fn read_lines(inbox: &Receiver<Job>, shared: &Mutex<Shared>, input: &LastInput) {
+    let mut recognizer = Loaded::default();
+    while let Ok(job) = inbox.recv() {
+        // Lines wait while the user scrolls or writes, so the page keeps up.
+        loop {
+            let wait = input.quiet_for();
+            if wait.is_zero() {
+                break;
+            }
+            std::thread::sleep(wait);
+        }
+        let config = lock(shared).config.clone();
+        // One unreadable line must not end reading for the rest of the session.
+        let outcome = guarded(|| {
+            let png = ductus_hwr::line_png(&job.ink, &job.line, 96);
+            match (recognizer.for_config(&config), png) {
+                (Some(r), Some(png)) => r.recognize(&png, &job.lang),
+                _ => Err(String::new()), // turned off meanwhile, or no ink to see
+            }
+        });
+        let mut s = lock(shared);
+        s.queued.remove(&(job.page.clone(), job.line.key.clone()));
+        s.error = outcome.as_ref().err().cloned().unwrap_or_default();
+        if let Ok(text) = outcome {
+            let rect = job.line.rect;
+            s.results.push(RecognitionResult {
+                page: job.page,
+                key: job.line.key,
+                text,
+                x: rect.x0,
+                y: rect.y0,
+                w: rect.width(),
+                h: rect.height(),
+                lang: job.lang,
+            });
+        }
+    }
 }
 
 impl RecognitionHandle {
     pub fn configure(&self, kind: &str, dir: &str, model: &str) {
-        if let Ok(mut s) = self.shared.lock() {
-            s.config = (kind.into(), dir.into(), model.into());
-        }
+        lock(&self.shared).config = (kind.into(), dir.into(), model.into());
     }
 
     /// Queues a line of `strokes` unless it is queued already; true when it was added.
@@ -119,50 +121,37 @@ impl RecognitionHandle {
         strokes: &[Stroke],
         lang: &str,
     ) -> bool {
-        let Ok(mut s) = self.shared.lock() else {
-            return false;
-        };
-        if !s.queued.insert((page.into(), line.key.clone())) {
+        let entry = (page.to_owned(), line.key.clone());
+        if !lock(&self.shared).queued.insert(entry) {
             return false;
         }
-        drop(s);
         let ink: Vec<Stroke> = line.strokes.iter().map(|&i| strokes[i].clone()).collect();
-        let line = InkLine {
-            strokes: (0..ink.len()).collect(),
-            rect: line.rect,
-            key: line.key.clone(),
+        let job = Job {
+            page: page.into(),
+            line: InkLine {
+                strokes: (0..ink.len()).collect(),
+                rect: line.rect,
+                key: line.key.clone(),
+            },
+            ink,
+            lang: lang.into(),
         };
-        self.jobs
-            .send(Job {
-                page: page.into(),
-                line,
-                ink,
-                lang: lang.into(),
-            })
-            .is_ok()
+        self.jobs.send(job).is_ok()
     }
 
-    /// The user scrolled, wrote or typed just now.
     pub fn user_active(&self) {
-        let now = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        self.last_input.store(now, Ordering::Relaxed);
+        self.input.now();
     }
 
     pub fn pending(&self) -> usize {
-        self.shared.lock().map_or(0, |s| s.queued.len())
+        lock(&self.shared).queued.len()
     }
 
     pub fn take_results(&self) -> Vec<RecognitionResult> {
-        self.shared
-            .lock()
-            .map(|mut s| std::mem::take(&mut s.results))
-            .unwrap_or_default()
+        std::mem::take(&mut lock(&self.shared).results)
     }
 
     pub fn last_error(&self) -> String {
-        self.shared
-            .lock()
-            .map(|s| s.error.clone())
-            .unwrap_or_default()
+        lock(&self.shared).error.clone()
     }
 }

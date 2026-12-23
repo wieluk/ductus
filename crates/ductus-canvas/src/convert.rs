@@ -1,13 +1,11 @@
 use crate::{Canvas, TileLayer};
-use ductus_core::{Command, MathBox, Stroke, StrokeId, TextBox, Tool};
+use ductus_core::{Command, Item, MathBox, Stroke, StrokeId, TextBox, Tool};
 
 impl Canvas {
     /// The selected pen strokes; highlights stay as they are.
     pub fn selected_ink(&self) -> Vec<Stroke> {
-        self.doc
-            .strokes()
-            .iter()
-            .filter(|s| s.style.tool == Tool::Pen && self.selection.contains(&s.id))
+        self.selected_strokes()
+            .filter(|s| s.style.tool == Tool::Pen)
             .cloned()
             .collect()
     }
@@ -25,16 +23,13 @@ impl Canvas {
         if !only.is_empty() {
             ink.retain(|s| only.contains(&s.id));
         }
-        let bounds = ink
-            .iter()
-            .map(ductus_ink::bounds)
-            .reduce(|a, b| a.union(b))?;
+        let bounds = crate::union(ink.iter().map(ductus_ink::bounds))?;
         if content.trim().is_empty() {
             return None;
         }
-        let ids: Vec<StrokeId> = ink.iter().map(|s| s.id).collect();
+        let ids = ink.iter().map(|s| s.id).collect();
         let id = self.doc.alloc_id();
-        let added = if math {
+        let added: Item = if math {
             let at_one = crate::math::measured(MathBox {
                 id,
                 source: ductus_math::strip_delimiters(content).to_owned(),
@@ -47,14 +42,15 @@ impl Canvas {
                 color: self.pen.color,
             });
             // About as tall as the handwriting it replaces.
-            let scale = match at_one.height > 0.0 {
-                true => (bounds.height() / at_one.height).clamp(0.8, 4.0),
-                false => 1.5,
+            let scale = if at_one.height > 0.0 {
+                (bounds.height() / at_one.height).clamp(0.8, 4.0)
+            } else {
+                1.5
             };
-            Command::AddMaths(vec![crate::math::measured(MathBox { scale, ..at_one })])
+            crate::math::measured(MathBox { scale, ..at_one }).into()
         } else {
             let lines = content.lines().count().max(1) as f64;
-            Command::AddTexts(vec![TextBox {
+            TextBox {
                 id,
                 markdown: content.to_owned(),
                 x: bounds.x0,
@@ -62,19 +58,16 @@ impl Canvas {
                 width: bounds.width().max(160.0),
                 height: lines * TextBox::FONT_SIZE * 1.5,
                 scale: 1.0,
-            }])
+            }
+            .into()
         };
-        let corner = match &added {
-            Command::AddMaths(m) => kurbo::Point::new(m[0].x + m[0].width, m[0].y + m[0].height),
-            Command::AddTexts(t) => kurbo::Point::new(t[0].x + t[0].width, t[0].y + t[0].height),
-            _ => bounds.origin(),
-        };
-        let cmd = Command::batch([Command::remove(&self.doc, &ids), Some(added)])?;
+        let placed = ductus_ink::item_rect(added.as_ref());
+        let removed = Command::remove(&self.doc, &ids)?;
+        let cmd = Command::Batch(vec![removed, Command::add(added)]);
         self.clear_selection();
         self.tiles
             .invalidate(TileLayer::Base, bounds.inflate(8.0, 8.0));
-        self.history.apply(&mut self.doc, cmd);
-        self.sync_layout();
-        Some((id, corner))
+        self.commit(cmd);
+        Some((id, kurbo::Point::new(placed.x1, placed.y1)))
     }
 }

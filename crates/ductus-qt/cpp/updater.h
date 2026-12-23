@@ -6,7 +6,6 @@
 #include <QTimer>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
-#include <optional>
 
 #include "rust/cxx.h"
 
@@ -76,7 +75,7 @@ private:
     void flatpakUpdate();
     void finishFlatpak(const QString &status);
 
-    std::optional<rust::Box<UpdateHandle>> m_handle;
+    rust::Box<UpdateHandle> m_handle;
     QString m_channel;
     QString m_feed;
     QString m_latest;

@@ -2,7 +2,7 @@ use crate::{
     Image, MathBox, PageKind, PageSettings, SHEET_GAP, SheetEdit, SheetRect, Stroke, StrokeId,
     TextBox, sheet_at, stack_sheets,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Largest coordinate or size a file may hold; anything beyond is dropped when a page is read.
 pub const MAX_COORD: f64 = 1e6;
@@ -45,12 +45,46 @@ pub enum ItemRef<'a> {
 }
 
 impl Item {
+    pub fn as_ref(&self) -> ItemRef<'_> {
+        match self {
+            Item::Stroke(s) => ItemRef::Stroke(s),
+            Item::Image(i) => ItemRef::Image(i),
+            Item::Text(t) => ItemRef::Text(t),
+            Item::Math(m) => ItemRef::Math(m),
+        }
+    }
+
+    pub fn id(&self) -> StrokeId {
+        self.as_ref().id()
+    }
+
+    pub fn with_id(mut self, id: StrokeId) -> Self {
+        match &mut self {
+            Item::Stroke(s) => s.id = id,
+            Item::Image(i) => i.id = id,
+            Item::Text(t) => t.id = id,
+            Item::Math(m) => m.id = id,
+        }
+        self
+    }
+
+    pub fn moved(mut self, dx: f64, dy: f64) -> Self {
+        let shift = |x: &mut f64, y: &mut f64| (*x, *y) = (*x + dx, *y + dy);
+        match &mut self {
+            Item::Stroke(s) => s.shift(dx, dy),
+            Item::Image(i) => shift(&mut i.x, &mut i.y),
+            Item::Text(t) => shift(&mut t.x, &mut t.y),
+            Item::Math(m) => shift(&mut m.x, &mut m.y),
+        }
+        self
+    }
+
     /// Within bounds, or None if nothing drawable is left.
-    fn sanitized(self) -> Option<Self> {
+    fn sanitized(mut self) -> Option<Self> {
         let boxed =
             |x: f64, y: f64, w: f64, h: f64| sane(x) && sane(y) && sane_size(w) && sane_size(h);
-        match self {
-            Item::Stroke(mut s) => {
+        let drawable = match &mut self {
+            Item::Stroke(s) => {
                 s.points.retain(|p| sane(p.x) && sane(p.y));
                 s.points.truncate(MAX_POINTS);
                 s.style.width = if s.style.width.is_finite() {
@@ -58,18 +92,19 @@ impl Item {
                 } else {
                     3.0
                 };
-                (!s.points.is_empty()).then_some(Item::Stroke(s))
+                !s.points.is_empty()
             }
-            Item::Image(i) => boxed(i.x, i.y, i.width, i.height).then_some(Item::Image(i)),
-            Item::Text(mut t) => {
+            Item::Image(i) => boxed(i.x, i.y, i.width, i.height),
+            Item::Text(t) => {
                 t.scale = sane_scale(t.scale);
-                boxed(t.x, t.y, t.width, t.height).then_some(Item::Text(t))
+                boxed(t.x, t.y, t.width, t.height)
             }
-            Item::Math(mut m) => {
+            Item::Math(m) => {
                 m.scale = sane_scale(m.scale);
-                boxed(m.x, m.y, m.width, m.height).then_some(Item::Math(m))
+                boxed(m.x, m.y, m.width, m.height)
             }
-        }
+        };
+        drawable.then_some(self)
     }
 }
 
@@ -82,6 +117,31 @@ impl ItemRef<'_> {
             ItemRef::Math(m) => m.id,
         }
     }
+
+    pub fn to_item(self) -> Item {
+        match self {
+            ItemRef::Stroke(s) => Item::Stroke(s.clone()),
+            ItemRef::Image(i) => Item::Image(i.clone()),
+            ItemRef::Text(t) => Item::Text(t.clone()),
+            ItemRef::Math(m) => Item::Math(m.clone()),
+        }
+    }
+}
+
+macro_rules! into_item {
+    ($($kind:ident($ty:ty)),*) => {$(
+        impl From<$ty> for Item {
+            fn from(item: $ty) -> Self {
+                Item::$kind(item)
+            }
+        }
+    )*};
+}
+
+into_item!(Stroke(Stroke), Image(Image), Text(TextBox), Math(MathBox));
+
+fn insert_at<T>(items: &mut Vec<T>, index: usize, item: T) {
+    items.insert(index.min(items.len()), item);
 }
 
 /// A place on the page to come back to.
@@ -170,132 +230,88 @@ impl Document {
         doc
     }
 
-    pub fn with_images(mut self, images: impl IntoIterator<Item = Image>) -> Self {
-        self.extend(images.into_iter().map(Item::Image));
-        self
-    }
-
-    pub fn with_texts(mut self, texts: impl IntoIterator<Item = TextBox>) -> Self {
-        self.extend(texts.into_iter().map(Item::Text));
-        self
-    }
-
-    pub fn with_maths(mut self, maths: impl IntoIterator<Item = MathBox>) -> Self {
-        self.extend(maths.into_iter().map(Item::Math));
+    /// More items on top of the ones there.
+    pub fn with<T: Into<Item>>(mut self, items: impl IntoIterator<Item = T>) -> Self {
+        self.extend(items.into_iter().map(Into::into));
         self
     }
 
     fn extend(&mut self, items: impl IntoIterator<Item = Item>) {
         for item in items.into_iter().filter_map(Item::sanitized) {
             let id = self.alloc_id();
-            self.stack_on_top(id);
-            match item {
-                Item::Stroke(mut s) => {
-                    s.id = id;
-                    self.strokes.push(s);
-                }
-                Item::Image(mut i) => {
-                    i.id = id;
-                    self.images.push(i);
-                }
-                Item::Text(mut t) => {
-                    t.id = id;
-                    self.texts.push(t);
-                }
-                Item::Math(mut m) => {
-                    m.id = id;
-                    self.maths.push(m);
-                }
-            }
+            self.insert(usize::MAX, item.with_id(id));
         }
     }
 
-    pub fn maths(&self) -> &[MathBox] {
-        &self.maths
-    }
-
-    pub fn math_index_of(&self, id: StrokeId) -> Option<usize> {
-        self.maths.iter().position(|m| m.id == id)
-    }
-
-    pub(crate) fn insert_math(&mut self, index: usize, math: MathBox) {
-        self.next_id = self.next_id.max(math.id.0);
-        self.stack_on_top(math.id);
+    /// Among the items of its kind; on top unless it was on the page before.
+    pub(crate) fn insert(&mut self, index: usize, item: Item) {
+        self.next_id = self.next_id.max(item.id().0);
+        self.stack_on_top(item.id());
         self.version += 1;
-        self.maths.insert(index.min(self.maths.len()), math);
-    }
-
-    pub(crate) fn remove_math(&mut self, id: StrokeId) -> Option<(usize, MathBox)> {
-        let index = self.math_index_of(id)?;
-        self.version += 1;
-        Some((index, self.maths.remove(index)))
-    }
-
-    pub(crate) fn replace_maths(&mut self, maths: &[MathBox]) {
-        self.version += 1;
-        for math in maths {
-            if let Some(i) = self.math_index_of(math.id) {
-                self.maths[i] = math.clone();
-            }
+        match item {
+            Item::Stroke(s) => insert_at(&mut self.strokes, index, s),
+            Item::Image(i) => insert_at(&mut self.images, index, i),
+            Item::Text(t) => insert_at(&mut self.texts, index, t),
+            Item::Math(m) => insert_at(&mut self.maths, index, m),
         }
     }
 
-    /// Outside the undo history: the size is derived from the source.
-    pub fn update_math_quietly(&mut self, math: MathBox) {
+    pub(crate) fn remove(&mut self, ids: &HashSet<StrokeId>) {
         self.version += 1;
-        if let Some(i) = self.math_index_of(math.id) {
-            self.maths[i] = math;
+        self.strokes.retain(|s| !ids.contains(&s.id));
+        self.images.retain(|i| !ids.contains(&i.id));
+        self.texts.retain(|t| !ids.contains(&t.id));
+        self.maths.retain(|m| !ids.contains(&m.id));
+    }
+
+    /// Items with these ids become these. Outside the undo history, for sizes, which follow
+    /// from the contents.
+    pub fn replace(&mut self, items: &[Item]) {
+        self.version += 1;
+        let new: HashMap<StrokeId, &Item> = items.iter().map(|i| (i.id(), i)).collect();
+        macro_rules! replace_in {
+            ($($list:ident: $kind:ident),*) => {$(
+                for old in &mut self.$list {
+                    if let Some(Item::$kind(item)) = new.get(&old.id) {
+                        old.clone_from(item);
+                    }
+                }
+            )*};
         }
+        replace_in!(strokes: Stroke, images: Image, texts: Text, maths: Math);
+    }
+
+    pub(crate) fn rewrite_texts(&mut self, rewrite: &dyn Fn(&str) -> Option<String>) -> bool {
+        let mut changed = false;
+        for text in &mut self.texts {
+            changed |= text.rewrite(rewrite);
+        }
+        self.version += u64::from(changed);
+        changed
+    }
+
+    pub fn stroke(&self, id: StrokeId) -> Option<&Stroke> {
+        self.strokes.iter().find(|i| i.id == id)
+    }
+
+    pub fn image(&self, id: StrokeId) -> Option<&Image> {
+        self.images.iter().find(|i| i.id == id)
+    }
+
+    pub fn text(&self, id: StrokeId) -> Option<&TextBox> {
+        self.texts.iter().find(|i| i.id == id)
+    }
+
+    pub fn math(&self, id: StrokeId) -> Option<&MathBox> {
+        self.maths.iter().find(|i| i.id == id)
     }
 
     pub fn texts(&self) -> &[TextBox] {
         &self.texts
     }
 
-    pub fn text_index_of(&self, id: StrokeId) -> Option<usize> {
-        self.texts.iter().position(|t| t.id == id)
-    }
-
-    pub(crate) fn insert_text(&mut self, index: usize, text: TextBox) {
-        self.next_id = self.next_id.max(text.id.0);
-        self.stack_on_top(text.id);
-        self.version += 1;
-        self.texts.insert(index.min(self.texts.len()), text);
-    }
-
-    pub(crate) fn remove_text(&mut self, id: StrokeId) -> Option<(usize, TextBox)> {
-        let index = self.text_index_of(id)?;
-        self.version += 1;
-        Some((index, self.texts.remove(index)))
-    }
-
-    /// Outside the undo history: the height is derived from the contents.
-    pub fn update_text_quietly(&mut self, text: TextBox) {
-        self.version += 1;
-        if let Some(i) = self.text_index_of(text.id) {
-            self.texts[i] = text;
-        }
-    }
-
-    pub(crate) fn rewrite_texts(&mut self, rewrite: &dyn Fn(&str) -> Option<String>) -> bool {
-        let mut changed = false;
-        for text in &mut self.texts {
-            if let Some(markdown) = rewrite(&text.markdown) {
-                text.markdown = markdown;
-                changed = true;
-            }
-        }
-        self.version += u64::from(changed);
-        changed
-    }
-
-    pub(crate) fn replace_texts(&mut self, texts: &[TextBox]) {
-        self.version += 1;
-        for text in texts {
-            if let Some(i) = self.text_index_of(text.id) {
-                self.texts[i] = text.clone();
-            }
-        }
+    pub fn maths(&self) -> &[MathBox] {
+        &self.maths
     }
 
     pub fn strokes(&self) -> &[Stroke] {
@@ -377,22 +393,19 @@ impl Document {
             (image.x, image.y) = (x - image.width / 2.0, y - image.height / 2.0);
             true
         });
-        self.texts.retain_mut(|t| {
-            let to = turn_at(t.y).map(|turn| turn.upright((t.x, t.y, t.width, t.height)));
-            (t.x, t.y) = to.unwrap_or((t.x, t.y));
-            to.is_some()
-        });
-        self.maths.retain_mut(|m| {
-            let to = turn_at(m.y).map(|turn| turn.upright((m.x, m.y, m.width, m.height)));
-            (m.x, m.y) = to.unwrap_or((m.x, m.y));
-            to.is_some()
-        });
+        let settle = |x: &mut f64, y: &mut f64, w: f64, h: f64| {
+            let turn = turn_at(*y);
+            if let Some(turn) = turn {
+                (*x, *y) = turn.upright((*x, *y, w, h));
+            }
+            turn.is_some()
+        };
+        self.texts
+            .retain_mut(|t| settle(&mut t.x, &mut t.y, t.width, t.height));
+        self.maths
+            .retain_mut(|m| settle(&mut m.x, &mut m.y, m.width, m.height));
         let mut bookmarks = std::mem::take(&mut self.bookmarks);
-        bookmarks.retain_mut(|b| {
-            let to = turn_at(b.y).map(|turn| turn.upright((b.x, b.y, 0.0, 0.0)));
-            (b.x, b.y) = to.unwrap_or((b.x, b.y));
-            to.is_some()
-        });
+        bookmarks.retain_mut(|b| settle(&mut b.x, &mut b.y, 0.0, 0.0));
         self.set_bookmarks(bookmarks);
     }
 
@@ -434,70 +447,10 @@ impl Document {
         StrokeId(self.next_id)
     }
 
-    pub fn index_of(&self, id: StrokeId) -> Option<usize> {
-        self.strokes.iter().position(|s| s.id == id)
-    }
-
-    pub(crate) fn insert(&mut self, index: usize, stroke: Stroke) {
-        self.next_id = self.next_id.max(stroke.id.0);
-        self.stack_on_top(stroke.id);
-        self.version += 1;
-        self.strokes.insert(index.min(self.strokes.len()), stroke);
-    }
-
-    pub(crate) fn remove(&mut self, id: StrokeId) -> Option<(usize, Stroke)> {
-        let index = self.index_of(id)?;
-        self.version += 1;
-        Some((index, self.strokes.remove(index)))
-    }
-
-    pub(crate) fn replace(&mut self, strokes: &[Stroke]) {
-        self.version += 1;
-        for stroke in strokes {
-            if let Some(i) = self.index_of(stroke.id) {
-                self.strokes[i] = stroke.clone();
-            }
-        }
-    }
-
-    pub fn image_index_of(&self, id: StrokeId) -> Option<usize> {
-        self.images.iter().position(|i| i.id == id)
-    }
-
-    pub(crate) fn insert_image(&mut self, index: usize, image: Image) {
-        self.next_id = self.next_id.max(image.id.0);
-        self.stack_on_top(image.id);
-        self.version += 1;
-        self.images.insert(index.min(self.images.len()), image);
-    }
-
-    pub(crate) fn remove_image(&mut self, id: StrokeId) -> Option<(usize, Image)> {
-        let index = self.image_index_of(id)?;
-        self.version += 1;
-        Some((index, self.images.remove(index)))
-    }
-
-    pub(crate) fn replace_images(&mut self, images: &[Image]) {
-        self.version += 1;
-        for image in images {
-            if let Some(i) = self.image_index_of(image.id) {
-                self.images[i] = image.clone();
-            }
-        }
-    }
-
     fn stack_on_top(&mut self, id: StrokeId) {
         if !self.z.contains_key(&id) {
             self.z_top += 1;
             self.z.insert(id, self.z_top);
-        }
-    }
-
-    /// Puts items that aren't on the page yet on top, in this order; adding them keeps it.
-    pub fn stack_new_on_top(&mut self, ids: &[StrokeId]) {
-        for id in ids {
-            self.z.remove(id);
-            self.stack_on_top(*id);
         }
     }
 
@@ -526,17 +479,19 @@ impl Document {
         (self.z(id), id)
     }
 
-    /// Every item, bottom first.
-    pub fn items(&self) -> Vec<ItemRef<'_>> {
-        let mut items: Vec<ItemRef<'_>> = self
-            .strokes
-            .iter()
-            .map(ItemRef::Stroke)
+    /// Every item, by kind.
+    pub fn unordered(&self) -> impl Iterator<Item = ItemRef<'_>> {
+        let strokes = self.strokes.iter().map(ItemRef::Stroke);
+        strokes
             .chain(self.images.iter().map(ItemRef::Image))
             .chain(self.texts.iter().map(ItemRef::Text))
             .chain(self.maths.iter().map(ItemRef::Math))
-            .collect();
-        items.sort_by_key(|i| self.stack_key(i.id()));
+    }
+
+    /// Every item, bottom first.
+    pub fn items(&self) -> Vec<ItemRef<'_>> {
+        let mut items: Vec<ItemRef<'_>> = self.unordered().collect();
+        items.sort_by_cached_key(|i| self.stack_key(i.id()));
         items
     }
 
@@ -636,8 +591,8 @@ mod tests {
             PageSettings::default(),
             [stroke(5.0, 10.0), stroke(20.0, 234.0), stroke(30.0, 458.0)],
         )
-        .with_images([image])
-        .with_texts([text_at(228.0), text_at(460.0)]);
+        .with([image])
+        .with([text_at(228.0), text_at(460.0)]);
         doc.set_pdf_sheets(vec![(300.0, 200.0); 3]);
         doc.set_bookmarks(
             [(0.0, "one"), (448.0, "three")]

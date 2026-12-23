@@ -15,7 +15,7 @@ pub trait Recognizer: Send {
 
 /// A built-in model (see [`crate::builtin`]), loaded on first use.
 pub struct Builtin {
-    dir: std::path::PathBuf,
+    dir: PathBuf,
     id: String,
 }
 
@@ -97,7 +97,7 @@ impl Recognizer for Builtin {
     }
 
     fn read_print(&self, page: &Pixmap, line: &PrintLine, lang: &str) -> Result<String, String> {
-        let image = line.cut(page).ok_or("empty line")?;
+        let image = line.cut(page)?;
         self.best(lang, |model| match model.read_print(&image) {
             // A picture or a rule taken for text.
             Err(e) if e == crate::text::NO_INK => Ok(Default::default()),

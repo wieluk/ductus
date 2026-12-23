@@ -29,7 +29,7 @@ impl Canvas {
             }
             if y >= at.y {
                 below.push(e.id);
-                taken = Some(taken.map_or(e.rect, |r| r.union(e.rect)));
+                taken = crate::union(taken.into_iter().chain([e.rect]));
             } else {
                 above = above.max(e.rect.y1);
             }

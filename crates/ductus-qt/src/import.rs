@@ -1,26 +1,15 @@
 //! Reading notes from other apps on a worker thread; the main thread then writes the pages.
 
 use crate::ffi::qobject::ImportSummary;
-use ductus_import::Entry;
+use crate::worker::Worker;
+use ductus_import::{Entry, Import};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-
-type Outcome = Result<ductus_import::Import, String>;
 
 #[derive(Default)]
-struct Shared {
-    busy: bool,
-    outcome: Option<Outcome>,
-}
-
-pub struct ImportHandle {
-    shared: Arc<Mutex<Shared>>,
-}
+pub struct ImportHandle(Worker<Option<Import>>);
 
 pub fn open_importer() -> Box<ImportHandle> {
-    Box::new(ImportHandle {
-        shared: Arc::default(),
-    })
+    Box::default()
 }
 
 /// Xournal++, Rnote and OneNote files.
@@ -30,79 +19,68 @@ pub fn can_import(file: &str) -> bool {
 
 impl ImportHandle {
     pub fn start(&self, file: &str) {
-        {
-            let Ok(mut s) = self.shared.lock() else {
-                return;
-            };
-            if s.busy {
-                return;
-            }
-            s.busy = true;
-            s.outcome = None;
-        }
         let file = file.to_owned();
-        let shared = Arc::clone(&self.shared);
-        std::thread::Builder::new()
-            .name("import".into())
-            .spawn(move || {
-                let outcome = crate::guarded(|| {
-                    ductus_import::read(Path::new(&file)).map_err(|e| e.to_string())
-                });
-                if let Ok(mut s) = shared.lock() {
-                    s.outcome = Some(outcome);
-                    s.busy = false;
-                }
-            })
-            .expect("a thread can be started");
+        self.0.start(
+            "import",
+            |import| *import = None,
+            move |worker| {
+                let import = ductus_import::read(Path::new(&file)).map_err(|e| e.to_string())?;
+                worker.status().state = Some(import);
+                Ok(())
+            },
+        );
     }
 
     pub fn busy(&self) -> bool {
-        self.shared.lock().is_ok_and(|s| s.busy)
+        self.0.status().busy
     }
 
-    pub(crate) fn take(&self) -> Option<Outcome> {
-        self.shared.lock().ok()?.outcome.take()
+    pub(crate) fn take(&self) -> Result<Import, String> {
+        let mut status = self.0.status();
+        let import = status.state.take();
+        let error = std::mem::take(&mut status.error);
+        import.ok_or(if error.is_empty() {
+            "Nothing was imported.".into()
+        } else {
+            error
+        })
     }
 
     /// What was read, to show before anything is saved.
     pub fn summary(&self) -> ImportSummary {
-        let Ok(s) = self.shared.lock() else {
-            return ImportSummary::default();
-        };
-        match &s.outcome {
-            None => ImportSummary::default(),
-            Some(Err(e)) => ImportSummary {
-                error: e.clone(),
+        let status = self.0.status();
+        let Some(import) = &status.state else {
+            return ImportSummary {
+                error: status.error.clone(),
                 ..ImportSummary::default()
-            },
-            Some(Ok(import)) => {
-                let (kind, name) = match &import.entry {
-                    Entry::Page(page) => ("page", page.name.clone()),
-                    Entry::Folder {
-                        notebook: true,
-                        name,
-                        ..
-                    } => ("notebook", name.clone()),
-                    Entry::Folder { name, .. } => ("section", name.clone()),
-                    Entry::File { name, .. } => ("file", name.clone()),
-                };
-                let (mut pages, mut sections) = (0, 0);
-                count(&import.entry, &mut pages, &mut sections);
-                ImportSummary {
-                    ready: true,
-                    kind: kind.into(),
-                    name,
-                    pages,
-                    sections: sections.saturating_sub(u32::from(kind != "page" && kind != "file")),
-                    ..ImportSummary::default()
-                }
-            }
+            };
+        };
+        let (kind, name) = match &import.entry {
+            Entry::Page(page) => ("page", &page.name),
+            Entry::Folder {
+                notebook: true,
+                name,
+                ..
+            } => ("notebook", name),
+            Entry::Folder { name, .. } => ("section", name),
+            Entry::File { name, .. } => ("file", name),
+        };
+        let (mut pages, mut folders) = (0, 0);
+        count(&import.entry, &mut pages, &mut folders);
+        ImportSummary {
+            ready: true,
+            kind: kind.into(),
+            name: name.clone(),
+            pages,
+            // Without the one everything is in.
+            sections: folders.saturating_sub(1),
+            ..ImportSummary::default()
         }
     }
 
     /// Nothing is saved.
     pub fn discard(&self) {
-        drop(self.take());
+        let _ = self.take();
     }
 }
 

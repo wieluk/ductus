@@ -1,18 +1,30 @@
 use crate::outline::{lerp, radius_at};
-use ductus_core::{InkPoint, Stroke};
+use ductus_core::{InkPoint, ItemRef, Stroke};
 use kurbo::{Line, ParamCurveNearest, Point, Rect};
 
 pub fn bounds(stroke: &Stroke) -> Rect {
     let half = stroke.style.width / 2.0;
-    let mut rect: Option<Rect> = None;
-    for p in &stroke.points {
-        let pt = Point::new(p.x, p.y);
-        rect = Some(match rect {
-            Some(r) => r.union_pt(pt),
-            None => Rect::from_points(pt, pt),
-        });
-    }
-    rect.map_or(Rect::ZERO, |r| r.inflate(half, half))
+    points_bounds(&stroke.points).map_or(Rect::ZERO, |r| r.inflate(half, half))
+}
+
+pub fn item_rect(item: ItemRef) -> Rect {
+    let (x, y, width, height) = match item {
+        ItemRef::Stroke(s) => return bounds(s),
+        ItemRef::Image(i) => (i.x, i.y, i.width, i.height),
+        ItemRef::Text(t) => (t.x, t.y, t.width, t.height),
+        ItemRef::Math(m) => (m.x, m.y, m.width, m.height),
+    };
+    Rect::new(x, y, x + width, y + height)
+}
+
+pub fn points_bounds(points: &[InkPoint]) -> Option<Rect> {
+    let first = points.first()?;
+    let start = Rect::new(first.x, first.y, first.x, first.y);
+    Some(
+        points
+            .iter()
+            .fold(start, |r, p| r.union_pt(Point::new(p.x, p.y))),
+    )
 }
 
 pub fn hits_circle(stroke: &Stroke, center: Point, r: f64) -> bool {
@@ -86,12 +98,8 @@ mod tests {
             points: [(0.0, 0.0), (100.0, 0.0)]
                 .into_iter()
                 .map(|(x, y)| InkPoint {
-                    x,
-                    y,
                     pressure: 1.0,
-                    tilt_x: 0.0,
-                    tilt_y: 0.0,
-                    t: 0,
+                    ..InkPoint::at(x, y)
                 })
                 .collect(),
         }

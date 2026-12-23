@@ -1,14 +1,14 @@
 //! Libraries can be whole existing folder trees, so nothing here reads more than the visible rows need.
 
 use crate::Error;
-use crate::library::{Library, Node, NodeKind, write_atomic};
+use crate::library::{Library, Node, NodeKind, read_data, split, write_atomic, write_data};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 /// Deeper folders are ignored, which also stops symlink loops.
-const MAX_DEPTH: usize = 48;
+pub(crate) const MAX_DEPTH: usize = 48;
 /// Coarse file timestamps could hide a second change this soon after the first.
 const SETTLE: Duration = Duration::from_secs(2);
 const FAVORITES_FILE: &str = "favorites.json";
@@ -62,7 +62,7 @@ struct PathList {
     paths: Vec<String>,
 }
 
-fn depth(rel: &str) -> usize {
+pub(crate) fn depth(rel: &str) -> usize {
     rel.split('/').filter(|p| !p.is_empty()).count()
 }
 
@@ -131,15 +131,13 @@ impl Library {
         if depth(folder) > MAX_DEPTH {
             return false;
         }
-        let Ok(nodes) = self.list(folder) else {
-            return false;
-        };
-        nodes
-            .iter()
-            .any(|n| n.kind != NodeKind::Folder && filter.shows(n.kind))
-            || nodes
-                .iter()
-                .any(|n| n.kind == NodeKind::Folder && self.holds_files(&n.path, filter))
+        let shown = |n: &Node| n.kind != NodeKind::Folder && filter.shows(n.kind);
+        self.list(folder).is_ok_and(|nodes| {
+            nodes.iter().any(shown)
+                || nodes
+                    .iter()
+                    .any(|n| n.kind == NodeKind::Folder && self.holds_files(&n.path, filter))
+        })
     }
 
     /// A library first opened on this device: the topmost folders with pages become notebooks once.
@@ -183,7 +181,7 @@ impl Library {
             .collect();
         let order = self.stored_paths(NOTEBOOK_ORDER_FILE);
         let rank = |p: &String| order.iter().position(|o| o == p).unwrap_or(usize::MAX);
-        found.sort_by_key(rank);
+        found.sort_by_cached_key(rank);
         found
     }
 
@@ -220,19 +218,23 @@ impl Library {
             if !folder.is_empty() && self.abs(folder).is_dir() && self.is_notebook(folder) {
                 return Some(folder.to_owned());
             }
-            folder = folder.rsplit_once('/').map_or("", |(parent, _)| parent);
+            folder = split(folder).0;
             if folder.is_empty() {
                 return None;
             }
         }
     }
 
+    /// Entries deleted or moved by other programs are left out.
+    fn existing_paths(&self, file: &str) -> Vec<String> {
+        let mut paths = self.stored_paths(file);
+        paths.retain(|p| self.exists(p));
+        paths
+    }
+
     /// The pages opened last, newest first.
     pub fn recent(&self) -> Vec<String> {
-        self.stored_paths(RECENT_FILE)
-            .into_iter()
-            .filter(|p| self.exists(p))
-            .collect()
+        self.existing_paths(RECENT_FILE)
     }
 
     pub fn add_recent(&self, rel: &str) -> Result<(), Error> {
@@ -248,22 +250,16 @@ impl Library {
     }
 
     fn stored_paths(&self, file: &str) -> Vec<String> {
-        crate::library::read_data::<PathList>(&self.data_dir().join(file)).paths
+        read_data::<PathList>(&self.data_dir().join(file)).paths
     }
 
     fn set_paths(&self, file: &str, paths: &[String]) -> Result<(), Error> {
-        let json = serde_json::to_string_pretty(&PathList {
-            paths: paths.to_vec(),
-        })?;
-        write_atomic(&self.data_dir().join(file), json.as_bytes())
+        let paths = paths.to_vec();
+        write_data(&self.data_dir().join(file), &PathList { paths })
     }
 
-    /// Entries deleted or moved by other programs are left out.
     pub fn favorites(&self) -> Vec<String> {
-        self.stored_paths(FAVORITES_FILE)
-            .into_iter()
-            .filter(|p| self.exists(p))
-            .collect()
+        self.existing_paths(FAVORITES_FILE)
     }
 
     pub fn set_pinned(&self, rel: &str, pinned: bool) -> Result<(), Error> {
@@ -277,30 +273,20 @@ impl Library {
 
     pub(crate) fn path_lists_moved(&self, from: &str, to: &str) -> Result<(), Error> {
         self.folders_moved(from, Some(to))?;
-        for file in PATH_LISTS {
-            let paths = self.stored_paths(file);
-            if paths.iter().any(|p| moved(p, from, to).is_some()) {
-                let paths: Vec<String> = paths
-                    .iter()
-                    .map(|p| moved(p, from, to).unwrap_or_else(|| p.clone()))
-                    .collect();
-                self.set_paths(file, &paths)?;
-            }
-        }
-        Ok(())
+        self.edit_path_lists(|p| Some(moved(p, from, to).unwrap_or_else(|| p.to_owned())))
     }
 
     pub(crate) fn path_lists_removed(&self, rel: &str) -> Result<(), Error> {
         self.folders_moved(rel, None)?;
+        self.edit_path_lists(|p| moved(p, rel, "").is_none().then(|| p.to_owned()))
+    }
+
+    fn edit_path_lists(&self, edit: impl Fn(&str) -> Option<String>) -> Result<(), Error> {
         for file in PATH_LISTS {
-            let paths = self.stored_paths(file);
-            let kept: Vec<String> = paths
-                .iter()
-                .filter(|p| moved(p, rel, "").is_none())
-                .cloned()
-                .collect();
-            if kept.len() != paths.len() {
-                self.set_paths(file, &kept)?;
+            let old = self.stored_paths(file);
+            let new: Vec<String> = old.iter().filter_map(|p| edit(p)).collect();
+            if new != old {
+                self.set_paths(file, &new)?;
             }
         }
         Ok(())
@@ -484,7 +470,7 @@ mod tests {
             .create_page("", "Limits", PageSettings::default())
             .unwrap();
         let mut page = lib.load_page(&rel).unwrap();
-        page.document = page.document.with_images([ductus_core::Image {
+        page.document = page.document.with([ductus_core::Image {
             id: ductus_core::StrokeId(0),
             source: "img-a.png".into(),
             x: 0.0,
@@ -492,11 +478,11 @@ mod tests {
             width: 10.0,
             height: 10.0,
         }]);
-        page.pictures.insert("img-a.png".into(), b"png-a".to_vec());
+        page.pictures.insert("img-a.png".into(), (*b"png-a").into());
         lib.save_page(&rel, &page).unwrap();
         lib.rename("Limits", "Grenzwerte").unwrap();
         assert!(!lib.abs("Grenzwerte.assets").exists());
         let back = lib.load_page("Grenzwerte").unwrap();
-        assert_eq!(back.pictures["img-a.png"], b"png-a");
+        assert_eq!(*back.pictures["img-a.png"], *b"png-a");
     }
 }

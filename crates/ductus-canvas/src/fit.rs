@@ -38,10 +38,13 @@ impl Canvas {
 
     /// The sheet in the middle of the window, or the nearest one.
     pub fn sheet_in_view(&self) -> Option<usize> {
-        let y = self.view.visible_doc_rect().center().y;
-        let distance = |r: &Rect| (r.y0 - y).max(y - r.y1).max(0.0);
+        self.sheet_near(self.view.visible_doc_rect().center().y)
+    }
+
+    pub(crate) fn sheet_near(&self, y: f64) -> Option<usize> {
         let sheets = self.layout.sheet_rects();
-        (0..sheets.len()).min_by(|&a, &b| distance(&sheets[a]).total_cmp(&distance(&sheets[b])))
+        let distance = |&i: &usize| (sheets[i].y0 - y).max(y - sheets[i].y1).max(0.0);
+        (0..sheets.len()).min_by(|a, b| distance(a).total_cmp(&distance(b)))
     }
 
     pub(crate) fn fit_target(&self) -> Option<Target> {
@@ -51,12 +54,7 @@ impl Canvas {
         let area = match self.sheet_in_view() {
             Some(index) => self.layout.sheet_rects()[index],
             // An endless page is as wide as what is on it.
-            None => self
-                .stack()
-                .entries
-                .iter()
-                .map(|e| e.rect)
-                .reduce(|a, b| a.union(b))
+            None => crate::union(self.stack().entries.iter().map(|e| e.rect))
                 .filter(|r| r.width() > 0.0 && r.height() > 0.0)?,
         };
         Some(Target {
@@ -84,7 +82,7 @@ impl Canvas {
             height / 2.0 - area.center().y * zoom
         } else {
             // Reading on where the window was, but not above the page.
-            -(top.max(area.y0 - MARGIN / zoom)) * zoom
+            -top.max(area.y0 - MARGIN / zoom) * zoom
         };
         self.view.zoom = zoom;
         self.view.offset = Vec2::new(x.round(), y.round());

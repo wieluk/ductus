@@ -7,19 +7,9 @@ fn lib() -> (tempfile::TempDir, Library) {
     (dir, lib)
 }
 
-fn names(node: &Node) -> Vec<&str> {
-    node.children.iter().map(|n| n.name.as_str()).collect()
-}
-
-fn find<'a>(node: &'a Node, path: &str) -> &'a Node {
-    if node.path == path {
-        return node;
-    }
-    node.children
-        .iter()
-        .find(|c| path == c.path || path.starts_with(&format!("{}/", c.path)))
-        .map(|c| find(c, path))
-        .unwrap_or_else(|| panic!("{path} not found"))
+/// The folders, pages and PDFs in a folder, as listed.
+fn names(lib: &Library, folder: &str) -> Vec<String> {
+    lib.child_names(folder).unwrap()
 }
 
 fn page_with_stroke(id: &str) -> PageFile {
@@ -28,16 +18,9 @@ fn page_with_stroke(id: &str) -> PageFile {
     let stroke = Stroke {
         id: doc.alloc_id(),
         style: StrokeStyle::default(),
-        points: vec![InkPoint {
-            x: 10.0,
-            y: 10.0,
-            pressure: 0.5,
-            tilt_x: 0.0,
-            tilt_y: 0.0,
-            t: 0,
-        }],
+        points: vec![InkPoint::at(10.0, 10.0)],
     };
-    history.apply(&mut doc, Command::AddStroke(stroke));
+    history.apply(&mut doc, Command::add(stroke));
     PageFile {
         id: id.into(),
         document: doc,
@@ -58,16 +41,15 @@ fn builds_a_notebook_tree_in_creation_order() {
     lib.create_page("Math/Analysis", "Derivatives", PageSettings::default())
         .unwrap();
 
-    let tree = lib.tree().unwrap();
     assert_eq!(
-        names(&tree),
+        names(&lib, ""),
         ["Physics", "Math"],
         "creation order, not alphabetical"
     );
-    let analysis = find(&tree, "Math/Analysis");
-    assert_eq!(names(analysis), ["Limits", "Derivatives"]);
-    assert_eq!(analysis.children[0].kind, NodeKind::Page);
-    assert_eq!(analysis.children[0].path, "Math/Analysis/Limits");
+    let analysis = lib.list("Math/Analysis").unwrap();
+    assert_eq!(names(&lib, "Math/Analysis"), ["Limits", "Derivatives"]);
+    assert_eq!(analysis[0].kind, NodeKind::Page);
+    assert_eq!(analysis[0].path, "Math/Analysis/Limits");
     assert!(lib.root().join("Math/Analysis/Limits.svg").is_file());
 }
 
@@ -81,9 +63,8 @@ fn rename_keeps_position_and_contents() {
         .unwrap();
     let new = lib.rename("B", "Bee").unwrap();
     assert_eq!(new, "Bee");
-    let tree = lib.tree().unwrap();
-    assert_eq!(names(&tree), ["A", "Bee", "C"]);
-    assert_eq!(names(find(&tree, "Bee")), ["Page"]);
+    assert_eq!(names(&lib, ""), ["A", "Bee", "C"]);
+    assert_eq!(names(&lib, "Bee"), ["Page"]);
 
     assert_eq!(lib.rename("Bee/Page", "Renamed").unwrap(), "Bee/Renamed");
     assert!(lib.load_page("Bee/Renamed").is_ok());
@@ -92,7 +73,7 @@ fn rename_keeps_position_and_contents() {
     let dated = lib.rename("Bee/Renamed", "18.05.2026").unwrap();
     let page = lib.load_page(&dated).unwrap();
     lib.save_page(&dated, &page).unwrap();
-    assert_eq!(names(find(&lib.tree().unwrap(), "Bee")), ["18.05.2026"]);
+    assert_eq!(names(&lib, "Bee"), ["18.05.2026"]);
 
     // A notebook is called like its folder, even when it was named otherwise.
     lib.set_notebook("A", Some("Physics")).unwrap();
@@ -126,7 +107,7 @@ fn delete_moves_to_trash() {
     lib.create_page("Old", "Notes", PageSettings::default())
         .unwrap();
     lib.delete("Old").unwrap();
-    assert!(lib.tree().unwrap().children.is_empty());
+    assert!(names(&lib, "").is_empty());
     let trash: Vec<_> = fs::read_dir(lib.data_dir().join("trash"))
         .unwrap()
         .collect();
@@ -145,19 +126,15 @@ fn move_between_folders_and_reorder() {
             .unwrap();
     }
     lib.move_to("Math/Three", "Math", Some(0)).unwrap();
-    assert_eq!(
-        names(find(&lib.tree().unwrap(), "Math")),
-        ["Three", "One", "Two"]
-    );
+    assert_eq!(names(&lib, "Math"), ["Three", "One", "Two"]);
     lib.create_page("Physics", "Waves", PageSettings::default())
         .unwrap();
     assert_eq!(
         lib.move_to("Math/One", "Physics", Some(0)).unwrap(),
         "Physics/One"
     );
-    let tree = lib.tree().unwrap();
-    assert_eq!(names(find(&tree, "Math")), ["Three", "Two"]);
-    assert_eq!(names(find(&tree, "Physics")), ["One", "Waves"]);
+    assert_eq!(names(&lib, "Math"), ["Three", "Two"]);
+    assert_eq!(names(&lib, "Physics"), ["One", "Waves"]);
     lib.create_folder("Math", "Inner").unwrap();
     assert!(lib.move_to("Math", "Math/Inner", None).is_err());
 }
@@ -250,22 +227,26 @@ fn sync_conflict_copies_are_flagged() {
         &svg,
     )
     .unwrap();
-    let tree = lib.tree().unwrap();
-    let flagged: Vec<_> = tree
-        .children
-        .iter()
-        .filter(|n| n.conflict)
-        .map(|n| &n.name)
-        .collect();
+    let nodes = lib.list("").unwrap();
+    let (flagged, fine): (Vec<_>, Vec<_>) = nodes.iter().partition(|n| n.conflict);
     assert_eq!(flagged.len(), 2);
-    assert!(
-        !tree
-            .children
-            .iter()
-            .find(|n| n.name == "Page")
-            .unwrap()
-            .conflict
-    );
+    assert!(fine.iter().any(|n| n.name == "Page"));
+}
+
+#[test]
+fn a_pdfs_versions_follow_it() {
+    let (_d, mut lib) = lib();
+    lib.create_folder("", "Math").unwrap();
+    let rel = lib.add_pdf("Math", "Doc", b"one").unwrap();
+    lib.save_pdf(&rel, b"two").unwrap();
+    let renamed = lib.rename(&rel, "Script").unwrap();
+    assert_eq!(lib.versions(&renamed).unwrap().len(), 1);
+    lib.rename("Math", "Analysis").unwrap();
+    assert_eq!(lib.versions("Analysis/Script.pdf").unwrap().len(), 1);
+    // Another PDF under the old name starts without any.
+    lib.create_folder("", "Math").unwrap();
+    let other = lib.add_pdf("Math", "Doc", b"other").unwrap();
+    assert!(lib.versions(&other).unwrap().is_empty());
 }
 
 #[test]
@@ -368,9 +349,8 @@ fn trash_restores_entries_where_they_were() {
 
     assert_eq!(lib.restore(&id).unwrap(), "Math/Limits");
     assert!(lib.exists("Math/Limits"));
-    let tree = lib.tree().unwrap();
     assert_eq!(
-        names(find(&tree, "Math")),
+        names(&lib, "Math"),
         ["Limits", "Series"],
         "back in its place"
     );
@@ -499,24 +479,6 @@ fn paths_never_lead_out_of_the_library() {
     }
     assert_eq!(lib.abs("../x"), lib.root().join("x"));
     assert!(lib.exists("Page"));
-}
-
-impl Library {
-    fn tree(&self) -> Result<Node, Error> {
-        let name = self
-            .root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        Ok(Node {
-            name,
-            path: String::new(),
-            kind: NodeKind::Folder,
-            color: None,
-            conflict: false,
-            children: self.scan("", true)?,
-        })
-    }
 }
 
 #[test]

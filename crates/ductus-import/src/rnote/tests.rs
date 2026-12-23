@@ -1,4 +1,5 @@
 use super::*;
+use crate::Entry;
 use ductus_core::{Orientation, PaperSize};
 use serde_json::json;
 use std::io::Write as _;

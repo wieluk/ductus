@@ -5,58 +5,7 @@ use std::process::Command;
 fn main() {
     // cxx-qt-build reads it but doesn't rebuild when it changes (the Android build sets it).
     println!("cargo::rerun-if-env-changed=CXX_QT_AUTORCC_OPTIONS");
-    let qml = QmlModule::new("Ductus").qml_files([
-        QmlFile::from("qml/Main.qml"),
-        QmlFile::from("qml/Theme.qml").singleton(true),
-        QmlFile::from("qml/Papers.qml").singleton(true),
-        QmlFile::from("qml/Help.qml").singleton(true),
-        QmlFile::from("qml/HelpButton.qml"),
-        QmlFile::from("qml/TitleBar.qml"),
-        QmlFile::from("qml/Ribbon.qml"),
-        QmlFile::from("qml/RibbonButton.qml"),
-        QmlFile::from("qml/ColorSwatch.qml"),
-        QmlFile::from("qml/ResizeHandles.qml"),
-        QmlFile::from("qml/AppMenu.qml"),
-        QmlFile::from("qml/AppMenuItem.qml"),
-        QmlFile::from("qml/AppMenuSeparator.qml"),
-        QmlFile::from("qml/AppComboBox.qml"),
-        QmlFile::from("qml/AppTextField.qml"),
-        QmlFile::from("qml/AppCheckBox.qml"),
-        QmlFile::from("qml/NameField.qml"),
-        QmlFile::from("qml/ScrollArrows.qml"),
-        QmlFile::from("qml/AppScrollBar.qml"),
-        QmlFile::from("qml/NotebookTree.qml"),
-        QmlFile::from("qml/Toast.qml"),
-        QmlFile::from("qml/AppDialog.qml"),
-        QmlFile::from("qml/SettingsDialog.qml"),
-        QmlFile::from("qml/PdfTextBar.qml"),
-        QmlFile::from("qml/PenBar.qml"),
-        QmlFile::from("qml/SelectionBar.qml"),
-        QmlFile::from("qml/TextLayer.qml"),
-        QmlFile::from("qml/MathLayer.qml"),
-        QmlFile::from("qml/MathSnippets.qml").singleton(true),
-        QmlFile::from("qml/LinePatternIcon.qml"),
-        QmlFile::from("qml/LinkDialog.qml"),
-        QmlFile::from("qml/SearchBox.qml"),
-        QmlFile::from("qml/UpdateDialog.qml"),
-        QmlFile::from("qml/TransferProgress.qml"),
-        QmlFile::from("qml/LocationBar.qml"),
-        QmlFile::from("qml/PageTabs.qml"),
-        QmlFile::from("qml/PagePane.qml"),
-        QmlFile::from("qml/PenOptions.qml"),
-        QmlFile::from("qml/NewPageDialog.qml"),
-        QmlFile::from("qml/NewNotebookDialog.qml"),
-        QmlFile::from("qml/TrashDialog.qml"),
-        QmlFile::from("qml/HistoryDialog.qml"),
-        QmlFile::from("qml/MoveDialog.qml"),
-        QmlFile::from("qml/PlacePicker.qml"),
-        QmlFile::from("qml/ImportDialog.qml"),
-        QmlFile::from("qml/BarSeparator.qml"),
-        QmlFile::from("qml/Ruler.qml"),
-        QmlFile::from("qml/PagesPanel.qml"),
-        QmlFile::from("qml/PenTest.qml"),
-    ]);
-    let mut builder = CxxQtBuilder::new_qml_module(qml)
+    let mut builder = CxxQtBuilder::new_qml_module(QmlModule::new("Ductus").qml_files(qml_files()))
         .qt_module("Quick")
         .qt_module("QuickControls2")
         .qt_module("Svg")
@@ -69,6 +18,8 @@ fn main() {
             "cpp/inkcanvas.cpp",
             "cpp/appcontroller.h",
             "cpp/appcontroller.cpp",
+            "cpp/notebookmodel.h",
+            "cpp/notebookmodel.cpp",
             "cpp/textformatter.h",
             "cpp/textformatter.cpp",
             "cpp/textmarks.h",
@@ -86,7 +37,7 @@ fn main() {
             "cpp/translations.h",
             "cpp/translations.cpp",
         ])
-        .qrc_resources(QResources::from(icons()))
+        .qrc_resources(QResources::from(files("qml/icons", "svg")))
         .qrc_resources(translations());
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let test_hooks = std::env::var_os("CARGO_FEATURE_TEST_HOOKS").is_some();
@@ -148,14 +99,14 @@ fn main() {
 /// Qt takes the window icon from IDI_ICON1.
 #[cfg(windows)]
 fn windows_icon() {
-    let ico = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    let ico = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../data/icons/app.ductus.Ductus.ico")
         .canonicalize()
         .expect("data/icons/app.ductus.Ductus.ico exists");
     println!("cargo::rerun-if-changed={}", ico.display());
     let ico = ico.display().to_string();
     let ico = ico.strip_prefix(r"\\?\").unwrap_or(&ico).replace('\\', "/");
-    let rc = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("ductus.rc");
+    let rc = out_dir("").join("ductus.rc");
     std::fs::write(&rc, format!("IDI_ICON1 ICON \"{ico}\"\n")).unwrap();
     embed_resource::compile(&rc, embed_resource::NONE)
         .manifest_optional()
@@ -164,31 +115,22 @@ fn windows_icon() {
 
 /// i18n/ductus_<code>.ts compiled by Qt's lrelease, served from :/i18n.
 fn translations() -> QResources {
-    println!("cargo::rerun-if-changed=i18n");
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("i18n");
-    std::fs::create_dir_all(&out).unwrap();
+    let out = out_dir("i18n");
     let lrelease = lrelease();
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir("i18n").expect("i18n exists") {
-        let ts = entry.unwrap().path();
-        if ts.extension().is_none_or(|e| e != "ts") {
-            continue;
-        }
-        let qm = out.join(ts.with_extension("qm").file_name().unwrap());
+    let mut compiled = Vec::new();
+    for ts in files("i18n", "ts") {
+        let name = Path::new(&ts).with_extension("qm");
+        let name = name.file_name().unwrap().to_str().unwrap();
+        let qm = out.join(name);
         let status = Command::new(&lrelease)
-            .args([
-                "-silent".as_ref(),
-                ts.as_os_str(),
-                "-qm".as_ref(),
-                qm.as_os_str(),
-            ])
+            .args(["-silent", &ts, "-qm"])
+            .arg(&qm)
             .status()
             .unwrap_or_else(|e| panic!("{} could not run: {e}", lrelease.display()));
-        assert!(status.success(), "lrelease failed on {}", ts.display());
-        let name = qm.file_name().unwrap().to_string_lossy().into_owned();
-        files.push(qt_build_utils::QResourceFile::new(qm).alias(name));
+        assert!(status.success(), "lrelease failed on {ts}");
+        compiled.push(qt_build_utils::QResourceFile::new(&qm).alias(name));
     }
-    QResources::new().resource(QResource::new().prefix("/i18n").files(files))
+    QResources::new().resource(QResource::new().prefix("/i18n").files(compiled))
 }
 
 /// Qt's lrelease: LRELEASE, or beside the qmake cxx-qt uses (its host tools for Android).
@@ -197,53 +139,51 @@ fn lrelease() -> PathBuf {
         return path.into();
     }
     let exe = format!("lrelease{}", std::env::consts::EXE_SUFFIX);
-    let qmake = std::env::var("QMAKE").unwrap_or_else(|_| "qmake6".into());
-    for query in ["QT_HOST_BINS", "QT_INSTALL_BINS", "QT_HOST_LIBEXECS"] {
-        for program in [qmake.as_str(), "qmake"] {
-            let Ok(output) = Command::new(program).args(["-query", query]).output() else {
-                continue;
-            };
-            let dir = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-            let candidate = Path::new(&dir).join(&exe);
-            if output.status.success() && candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    exe.into()
+    ["QT_HOST_BINS", "QT_INSTALL_BINS", "QT_HOST_LIBEXECS"]
+        .into_iter()
+        .filter_map(qmake_query)
+        .map(|dir| Path::new(&dir).join(&exe))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| exe.into())
 }
 
-fn icons() -> Vec<String> {
-    println!("cargo::rerun-if-changed=qml/icons");
-    let mut icons: Vec<String> = std::fs::read_dir("qml/icons")
-        .expect("qml/icons exists")
-        .filter_map(|entry| {
-            let name = entry.ok()?.file_name().into_string().ok()?;
-            name.ends_with(".svg").then(|| format!("qml/icons/{name}"))
-        })
+/// The files of one kind in a folder, sorted.
+fn files(folder: &str, extension: &str) -> Vec<String> {
+    println!("cargo::rerun-if-changed={folder}");
+    let mut files: Vec<String> = std::fs::read_dir(folder)
+        .unwrap_or_else(|e| panic!("{folder}: {e}"))
+        .filter_map(|entry| entry.ok()?.path().into_os_string().into_string().ok())
+        .filter(|path| Path::new(path).extension().is_some_and(|e| e == extension))
+        .map(|path| path.replace('\\', "/"))
         .collect();
-    icons.sort();
-    icons
+    files.sort();
+    files
 }
 
+fn qml_files() -> impl Iterator<Item = QmlFile> {
+    files("qml", "qml").into_iter().map(|path| {
+        let source = std::fs::read_to_string(&path).unwrap();
+        QmlFile::from(&path).singleton(source.contains("pragma Singleton"))
+    })
+}
+
+fn out_dir(folder: &str) -> PathBuf {
+    let dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Asks the qmake that cxx-qt uses.
 fn qmake_query(var: &str) -> Option<String> {
     let qmake = std::env::var("QMAKE").ok();
     let candidates = qmake.iter().map(String::as_str).chain(["qmake6", "qmake"]);
-    for qmake in candidates {
-        let Ok(out) = std::process::Command::new(qmake)
-            .args(["-query", var])
-            .output()
-        else {
-            continue;
-        };
-        if out.status.success() {
-            return Some(String::from_utf8_lossy(&out.stdout).trim().to_owned());
-        }
-    }
-    None
+    candidates
+        .filter_map(|qmake| Command::new(qmake).args(["-query", var]).output().ok())
+        .find(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-fn qt_private_includes(target_os: &str) -> Vec<std::path::PathBuf> {
+fn qt_private_includes(target_os: &str) -> Vec<PathBuf> {
     let (Some(headers), Some(libs), Some(version)) = (
         qmake_query("QT_INSTALL_HEADERS"),
         qmake_query("QT_INSTALL_LIBS"),
@@ -258,8 +198,8 @@ fn qt_private_includes(target_os: &str) -> Vec<std::path::PathBuf> {
     }
     for module in modules {
         for base in [
-            std::path::Path::new(&headers).join(module).join(&version),
-            std::path::Path::new(&libs)
+            Path::new(&headers).join(module).join(&version),
+            Path::new(&libs)
                 .join(format!("{module}.framework"))
                 .join("Headers")
                 .join(&version),
@@ -283,8 +223,7 @@ fn link_android_qt_libraries() {
         other => panic!("unsupported Android architecture {other:?}"),
     };
     let libs = qmake_query("QT_INSTALL_LIBS").expect("qmake not found; set QMAKE");
-    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("qt-libs");
-    std::fs::create_dir_all(&out).unwrap();
+    let out = out_dir("qt-libs");
     let suffix = format!("_{abi}.so");
     for entry in std::fs::read_dir(&libs)
         .expect("Qt's lib folder exists")

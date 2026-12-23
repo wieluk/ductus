@@ -4,12 +4,12 @@
 
 mod math;
 
-use crate::{Entry, Import, ImportedPage, escape_inline, guard_line_start, picture};
+use crate::{Entry, Import, ImportedPage, Pictures, guard_line_start, pixel_size};
 use ductus_core::{
-    Document, Image, InkPoint, LinePattern, MathBox, PageBackground, PageKind, PageSettings,
-    PatternStyle, Rgba, Stroke, StrokeId, StrokeStyle, TextBox, Tool,
+    Document, Image, Item, LinePattern, MathBox, PageBackground, PageKind, PageSettings,
+    PatternStyle, Rgba, StrokeId, StrokeStyle, TextBox, Tool,
 };
-use ductus_format::Error;
+use ductus_format::{Error, escape_markdown};
 use onenote_parser::contents::{
     Content, EmbeddedFile, EmbeddedObject, Image as OneImage, Ink, InkStroke, MathInlineObject,
     Outline, OutlineElement, OutlineItem, ParagraphStyling, RichText, Table,
@@ -154,13 +154,8 @@ fn section_entry(section: &Section, warnings: &mut Warnings) -> Entry {
         builder.page(page);
         warnings.skipped += builder.skipped;
         warnings.pictures += builder.bad_pictures;
-        let files = std::mem::take(&mut builder.files);
-        entries.push(Entry::Page(Box::new(builder.finish(page))));
-        entries.extend(
-            files
-                .into_iter()
-                .map(|(name, bytes)| Entry::File { name, bytes }),
-        );
+        entries.push(Entry::Page(Box::new(builder.document(page))));
+        entries.append(&mut builder.files);
     }
     Entry::Folder {
         name: name.to_owned(),
@@ -180,12 +175,10 @@ fn color(c: onenote_parser::property::common::Color) -> Rgba {
 
 #[derive(Default)]
 struct Builder {
-    strokes: Vec<Stroke>,
-    images: Vec<Image>,
-    texts: Vec<TextBox>,
-    maths: Vec<MathBox>,
-    pictures: Vec<(String, Vec<u8>)>,
-    files: Vec<(String, Vec<u8>)>,
+    items: Vec<Item>,
+    pictures: Pictures,
+    /// Attached to the page.
+    files: Vec<Entry>,
     skipped: usize,
     bad_pictures: usize,
 }
@@ -221,7 +214,7 @@ impl Flow {
     }
 
     /// The collected text as a box; the flow continues below it.
-    fn flush(&mut self, texts: &mut Vec<TextBox>) {
+    fn flush(&mut self, items: &mut Vec<Item>) {
         if self.blocks.is_empty() {
             return;
         }
@@ -243,23 +236,17 @@ impl Flow {
             .sum::<f64>()
             + (self.blocks.len() - 1) as f64 * BODY_PT * POINT * 0.6
             + GAP;
-        let markdown = self
-            .blocks
-            .iter()
-            .map(|(md, _)| md.as_str())
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        texts.push(TextBox {
+        let blocks = self.blocks.drain(..).map(|(md, _)| md);
+        items.push(Item::Text(TextBox {
             id: StrokeId(0),
-            markdown,
+            markdown: blocks.collect::<Vec<_>>().join("\n\n"),
             x: self.x,
             y: self.y,
             width,
             height,
             scale: BODY_PT * POINT / TextBox::FONT_SIZE,
-        });
+        }));
         self.y += height + GAP;
-        self.blocks.clear();
     }
 }
 
@@ -277,8 +264,8 @@ impl Builder {
             let x = f64::from(title.offset_horizontal()) * HALF_INCH + HALF_INCH;
             let y = f64::from(title.offset_vertical()) * HALF_INCH + HALF_INCH / 2.0;
             let mut flow = Flow::new(x, y, None);
-            flow.push(format!("# {}", escape_inline(text.trim())), BODY_PT * 2.0);
-            flow.flush(&mut self.texts);
+            flow.push(format!("# {}", escape_markdown(text.trim())), BODY_PT * 2.0);
+            flow.flush(&mut self.items);
         }
         for content in page.contents() {
             match content {
@@ -296,39 +283,20 @@ impl Builder {
         }
     }
 
-    fn finish(self, page: &Page) -> ImportedPage {
-        let Builder {
-            mut strokes,
-            mut images,
-            mut texts,
-            mut maths,
-            pictures,
-            ..
-        } = self;
-        // Nothing may lie above or left of the page's corner.
-        let corners = strokes
-            .iter()
-            .flat_map(|s| s.points.iter().map(|p| (p.x, p.y)))
-            .chain(images.iter().map(|i| (i.x, i.y)))
-            .chain(texts.iter().map(|t| (t.x, t.y)))
-            .chain(maths.iter().map(|m| (m.x, m.y)));
-        let (left, top) = corners.fold((0.0, 0.0), |(l, t): (f64, f64), (x, y)| {
-            (l.min(x), t.min(y))
+    fn document(&mut self, page: &Page) -> ImportedPage {
+        let mut items = std::mem::take(&mut self.items);
+        // Pictures lie under text, and ink over everything.
+        items.sort_by_key(|item| match item {
+            Item::Image(_) => 0,
+            Item::Text(_) | Item::Math(_) => 1,
+            Item::Stroke(_) => 2,
         });
-        if left < 0.0 || top < 0.0 {
-            for p in strokes.iter_mut().flat_map(|s| s.points.iter_mut()) {
-                (p.x, p.y) = (p.x - left, p.y - top);
-            }
-            for i in &mut images {
-                (i.x, i.y) = (i.x - left, i.y - top);
-            }
-            for t in &mut texts {
-                (t.x, t.y) = (t.x - left, t.y - top);
-            }
-            for m in &mut maths {
-                (m.x, m.y) = (m.x - left, m.y - top);
-            }
-        }
+        // Nothing may lie above or left of the page's corner.
+        let (left, top) = items.iter().fold((0.0, 0.0), |(l, t): (f64, f64), item| {
+            let r = ductus_ink::item_rect(item.as_ref());
+            (l.min(r.x0), t.min(r.y0))
+        });
+        let items = items.into_iter().map(|i| i.moved(-left, -top));
         let settings = PageSettings {
             kind: PageKind::Endless,
             background: PageBackground {
@@ -344,12 +312,9 @@ impl Builder {
             .unwrap_or_else(|| "Untitled page".into());
         ImportedPage {
             name,
-            document: Document::with_contents(settings, strokes)
-                .with_images(images)
-                .with_texts(texts)
-                .with_maths(maths),
+            document: Document::with_items(settings, items),
             pdf: None,
-            pictures,
+            pictures: std::mem::take(&mut self.pictures).0,
         }
     }
 
@@ -358,7 +323,7 @@ impl Builder {
         let width = outline.layout_max_width().map(|w| f64::from(w) * HALF_INCH);
         let mut flow = Flow::new(x, y, width);
         self.items(outline.items(), 0, &mut flow);
-        flow.flush(&mut self.texts);
+        flow.flush(&mut self.items);
     }
 
     fn items(&mut self, items: &[OutlineItem], lists: usize, flow: &mut Flow) {
@@ -392,11 +357,11 @@ impl Builder {
                             Piece::Text(t) => line.push_str(&t),
                             Piece::Math(latex) => {
                                 flow.push(std::mem::replace(&mut line, indent.clone()), size);
-                                flow.flush(&mut self.texts);
+                                flow.flush(&mut self.items);
                                 match math_box(&latex, (flow.x, flow.y), size) {
                                     Some(math) => {
                                         flow.y += math.height + GAP;
-                                        self.maths.push(math);
+                                        self.items.push(math.into());
                                     }
                                     None => line.push_str(&format!("`{latex}`")),
                                 }
@@ -406,7 +371,7 @@ impl Builder {
                     flow.push(line, size);
                     for object in text.embedded_objects() {
                         if let EmbeddedObject::Ink(container) = object {
-                            flow.flush(&mut self.texts);
+                            flow.flush(&mut self.items);
                             let height = self.ink(container.ink(), Some((flow.x, flow.y)));
                             flow.y += height + GAP;
                         }
@@ -414,7 +379,7 @@ impl Builder {
                 }
                 Content::Table(table) => flow.push(table_markdown(table), BODY_PT),
                 Content::Image(image) => {
-                    flow.flush(&mut self.texts);
+                    flow.flush(&mut self.items);
                     if let Some(height) = self.image(image, (flow.x, flow.y)) {
                         flow.y += height + GAP;
                     }
@@ -422,12 +387,12 @@ impl Builder {
                 Content::EmbeddedFile(file) => {
                     self.file(file);
                     flow.push(
-                        format!("{indent}\u{1f4ce} {}", escape_inline(file.filename())),
+                        format!("{indent}\u{1f4ce} {}", escape_markdown(file.filename())),
                         BODY_PT,
                     );
                 }
                 Content::Ink(ink) => {
-                    flow.flush(&mut self.texts);
+                    flow.flush(&mut self.items);
                     let height = self.ink(ink, Some((flow.x, flow.y)));
                     flow.y += height + GAP;
                 }
@@ -441,20 +406,18 @@ impl Builder {
 
     /// Returns the picture's height.
     fn image(&mut self, image: &OneImage, (x, y): (f64, f64)) -> Option<f64> {
-        let read = |reader: Option<Box<dyn std::io::Read>>| {
+        let mut add = |mut reader: Box<dyn std::io::Read>| {
             let mut bytes = Vec::new();
-            reader?.read_to_end(&mut bytes).ok()?;
-            Some(bytes)
+            reader.read_to_end(&mut bytes).ok()?;
+            Some((self.pictures.add(&bytes)?, pixel_size(&bytes)))
         };
         // Some formats (such as EMF) come with a picture browsers can show.
-        let Some((name, png)) = read(image.read())
-            .and_then(|b| picture(&b))
-            .or_else(|| read(image.web_picture().map(|p| p.read())).and_then(|b| picture(&b)))
-        else {
+        let added = image.read().and_then(&mut add);
+        let Some((source, size)) = added.or_else(|| add(image.web_picture()?.read())) else {
             self.bad_pictures += 1;
             return None;
         };
-        let (pw, ph) = pixel_size(&png).unwrap_or((100.0, 100.0));
+        let (pw, ph) = size.unwrap_or((100.0, 100.0));
         let half_inches = |v: Option<f32>| v.map(|v| f64::from(v) * HALF_INCH).filter(|v| *v > 0.0);
         let (width, height) = match (
             half_inches(image.picture_width()).or(half_inches(image.layout_max_width())),
@@ -465,17 +428,14 @@ impl Builder {
             (None, Some(h)) => (h * pw / ph, h),
             (None, None) => (pw, ph),
         };
-        if !self.pictures.iter().any(|(n, _)| *n == name) {
-            self.pictures.push((name.clone(), png));
-        }
-        self.images.push(Image {
+        self.items.push(Item::Image(Image {
             id: StrokeId(0),
-            source: name,
+            source,
             x,
             y,
             width,
             height,
-        });
+        }));
         Some(height)
     }
 
@@ -483,7 +443,8 @@ impl Builder {
         let mut bytes = Vec::new();
         let read = file.read().read_to_end(&mut bytes).is_ok();
         if read && !bytes.is_empty() && !file.filename().is_empty() {
-            self.files.push((file.filename().to_owned(), bytes));
+            let name = file.filename().to_owned();
+            self.files.push(Entry::File { name, bytes });
         } else {
             self.skipped += 1;
         }
@@ -520,9 +481,9 @@ impl Builder {
             }
         };
         for (stroke, path) in strokes.iter().zip(&paths) {
-            if let Some(s) = ink_stroke(stroke, path, (dx, dy)) {
-                self.strokes.push(s);
-            }
+            let points = path.iter().map(|&(x, y)| (x + dx, y + dy, 1.0));
+            self.items
+                .push(crate::stroke(ink_style(stroke), points).into());
         }
         height.max(max_y - min_y)
     }
@@ -535,47 +496,23 @@ fn offset(x: Option<f32>, y: Option<f32>) -> (f64, f64) {
     )
 }
 
-fn ink_stroke(stroke: &InkStroke, path: &[(f64, f64)], (dx, dy): (f64, f64)) -> Option<Stroke> {
-    if path.is_empty() {
-        return None;
-    }
-    // See-through ink is OneNote's highlighter.
-    let highlighter = stroke.transparency().unwrap_or(0) > 0;
+fn ink_style(stroke: &InkStroke) -> StrokeStyle {
     let color = stroke.color().map_or(Rgba::BLACK, |v| {
         let channel = |shift: u32| ((v >> shift) & 0xff) as f32 / 255.0;
         Rgba::rgb(channel(0), channel(8), channel(16))
     });
-    let tip = if highlighter {
-        stroke.width().max(stroke.height())
+    // See-through ink is OneNote's highlighter.
+    let (tool, tip) = if stroke.transparency().unwrap_or(0) > 0 {
+        (Tool::Highlighter, stroke.width().max(stroke.height()))
     } else {
-        stroke.width()
+        (Tool::Pen, stroke.width())
     };
-    let width = (f64::from(tip) * INK_UNIT).max(0.5);
-    Some(Stroke {
-        id: StrokeId(0),
-        style: StrokeStyle {
-            tool: if highlighter {
-                Tool::Highlighter
-            } else {
-                Tool::Pen
-            },
-            color,
-            width,
-            pattern: LinePattern::Solid,
-        },
-        points: crate::resample(
-            path.iter()
-                .map(|&(x, y)| InkPoint {
-                    x: x + dx,
-                    y: y + dy,
-                    pressure: 1.0,
-                    tilt_x: 0.0,
-                    tilt_y: 0.0,
-                    t: 0,
-                })
-                .collect(),
-        ),
-    })
+    StrokeStyle {
+        tool,
+        color,
+        width: (f64::from(tip) * INK_UNIT).max(0.5),
+        pattern: LinePattern::Solid,
+    }
 }
 
 /// An equation as a Ductus formula, sized like the text around it.
@@ -718,7 +655,7 @@ fn styled(run: &str, style: &ParagraphStyling) -> String {
     }
     let lead = &run[..run.len() - run.trim_start().len()];
     let trail = &run[run.trim_end().len()..];
-    let mut text = escape_inline(body).replace(['\u{b}', '\n', '\r'], "\\\n");
+    let mut text = escape_markdown(body).replace(['\u{b}', '\n', '\r'], "\\\n");
     if style.strikethrough() {
         text = format!("~~{text}~~");
     }
@@ -729,13 +666,4 @@ fn styled(run: &str, style: &ParagraphStyling) -> String {
         text = format!("**{text}**");
     }
     format!("{lead}{text}{trail}")
-}
-
-fn pixel_size(png: &[u8]) -> Option<(f64, f64)> {
-    let (w, h) = image::ImageReader::new(std::io::Cursor::new(png))
-        .with_guessed_format()
-        .ok()?
-        .into_dimensions()
-        .ok()?;
-    Some((f64::from(w.max(1)), f64::from(h.max(1))))
 }

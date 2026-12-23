@@ -27,6 +27,8 @@ public:
     void setSheet(int sheet);
     qreal aspect() const { return m_aspect; }
     void paint(QPainter *painter) override;
+    /// Draws the first queued picture.
+    static void drawNext();
 
 Q_SIGNALS:
     void canvasChanged();

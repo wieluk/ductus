@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QQuickTextDocument>
 #include <QStringList>
+#include <QTextCharFormat>
 #include <QtQml/qqmlregistration.h>
 
 class QSyntaxHighlighter;
@@ -50,8 +51,11 @@ private:
     QStringList m_missingLinks;
 };
 
-/// How links are written.
-QColor linkColor(bool darkPage);
+/// How links and colours look on the page, beyond the text's own format; empty for plain text.
+QTextCharFormat shownFormat(const QTextCharFormat &format, bool darkPage);
+
+/// Leaves a link's text without the link.
+void clearLink(QTextCharFormat &format);
 
 /// A colour as dark pages show it.
 QColor darkPageColor(const QColor &color);

@@ -60,7 +60,7 @@ AppDialog {
             objectName: "newPageWhere"
             Layout.fillWidth: true
             model: dialog.targets
-            textRole: "label"
+            textRole: "name"
             valueRole: "path"
             currentIndex: dialog.targets.findIndex(t => t.path === dialog.folder)
             onActivated: dialog.folder = currentValue

@@ -54,19 +54,6 @@ class TextBoxModel : public QAbstractListModel
     QML_ANONYMOUS
 
 public:
-    enum Role {
-        IdRole = Qt::UserRole + 1,
-        MarkdownRole,
-        BoxXRole,
-        BoxYRole,
-        BoxWidthRole,
-        BoxHeightRole,
-        ZoomScaleRole,
-        DocScaleRole,
-        SelectedRole,
-        StackRole,
-    };
-
     struct Row {
         qint64 id = 0;
         QString markdown;
@@ -117,7 +104,6 @@ class InkCanvas : public QQuickItem
     Q_PROPERTY(int fit READ fit WRITE setFit NOTIFY fitChanged)
     /// 0 on an endless page.
     Q_PROPERTY(int sheetCount READ sheetCount NOTIFY sheetsChanged)
-    /// The sheet in the middle of the view, from 0; -1 without sheets.
     /// Selected text of the PDF, and its first and last line in this item's coordinates.
     Q_PROPERTY(bool textSelected READ textSelected NOTIFY textSelectionChanged)
     Q_PROPERTY(QRectF textSelectionStart READ textSelectionStart NOTIFY textSelectionChanged)
@@ -126,6 +112,7 @@ class InkCanvas : public QQuickItem
     Q_PROPERTY(bool selectingText READ selectingText NOTIFY textSelectionChanged)
     /// { title, sheet } each, in page order; `sheet` is -1 on an endless page.
     Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY bookmarksChanged)
+    /// The sheet in the middle of the view, from 0; -1 without sheets.
     Q_PROPERTY(int currentSheet READ currentSheet NOTIFY sheetsChanged)
     /// The straightedge (see setRuler) is out.
     Q_PROPERTY(bool rulerVisible READ rulerVisible WRITE setRulerVisible NOTIFY rulerVisibleChanged)
@@ -430,14 +417,22 @@ private:
     /// A press of the hand that ends where it began.
     void beginTap(QPointF position, bool hand);
     void endTap(QPointF position);
+    /// The pen, mouse or finger drawing moved on.
+    void continueStroke(const PointerSample &sample);
+    void finishStroke();
+    /// Scrolls as far as the pointer moved from `last`, which follows it.
+    void panTo(QPointF position, QPointF &last);
+    void zoomAround(QPointF position, qreal factor);
+    /// The text and formula tools ask for a box; false for other tools.
+    bool requestBox(Tool tool, QPointF position);
     void trackHold(QPointF position);
-    void stopHold();
     void onHold();
     void updateSelection();
     void pollPrintout();
     void refreshTexts();
     bool insertFromMime(const QMimeData *mime, QPointF at);
     void viewMoved();
+    void updateShown();
     void updateSheets();
     void updateBookmarks();
     void updateTextSelection();
@@ -523,9 +518,8 @@ private:
     QTimer m_holdTimer;
     QTimer m_markTimer;
     QPointF m_holdAnchor;
-    bool m_textTool = false;
-    bool m_mathTool = false;
-    bool m_selectTextTool = false;
+    /// Text, Math or SelectText, which the engine doesn't know, or -1.
+    int m_itemTool = -1;
     QRectF m_mathDraftRect;
     TextBoxModel m_texts;
     /// The system clipboard changed after our last ink copy.
@@ -540,11 +534,13 @@ private:
     LayerNodes m_pageNodes;
     int m_bands = 1;
     void repaint();
-    /// A stroke that started on the canvas keeps the pen until release.
     /// Every canvas: the pen events of a window reach all of them.
     static inline QList<InkCanvas *> s_canvases;
+    /// Both halves of a split view, this one among them.
+    QList<InkCanvas *> windowCanvases() const;
     /// Another canvas of this window takes the pen there, or forwards it as a mouse.
     bool otherTakesPen(QPointF scenePosition) const;
+    /// A stroke that started on the canvas keeps the pen until release.
     bool m_tabletGrab = false;
     /// A pen press elsewhere is forwarded as mouse input until release.
     bool m_tabletForward = false;

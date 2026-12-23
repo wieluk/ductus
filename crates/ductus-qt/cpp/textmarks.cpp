@@ -7,6 +7,8 @@
 #include <QTextCursor>
 #include <QTextDocument>
 
+using namespace Qt::StringLiterals;
+
 QColor darkPageColor(const QColor &color)
 {
     QColor out = QColor::fromRgb(dark_page_color(color.rgb()));
@@ -14,10 +16,24 @@ QColor darkPageColor(const QColor &color)
     return out;
 }
 
-QColor linkColor(bool darkPage)
+QTextCharFormat shownFormat(const QTextCharFormat &format, bool darkPage)
 {
-    const QColor blue(0x1f, 0x4f, 0xd1);
-    return darkPage ? darkPageColor(blue) : blue;
+    QTextCharFormat shown;
+    if (format.isAnchor() && !format.anchorHref().isEmpty()) {
+        const QColor blue(0x1f, 0x4f, 0xd1);
+        shown.setForeground(darkPage ? darkPageColor(blue) : blue);
+        shown.setFontUnderline(true);
+    } else if (darkPage && format.hasProperty(QTextFormat::ForegroundBrush)
+               && format.foreground().style() != Qt::NoBrush) {
+        shown.setForeground(darkPageColor(format.foreground().color()));
+    }
+    return shown;
+}
+
+void clearLink(QTextCharFormat &format)
+{
+    for (const int property : {QTextFormat::IsAnchor, QTextFormat::AnchorHref, QTextFormat::ForegroundBrush})
+        format.clearProperty(property);
 }
 
 namespace {
@@ -26,7 +42,7 @@ const QColor TagColor(0x7b, 0x2f, 0xd1);
 /// As the search index reads them.
 const QRegularExpression &tagPattern()
 {
-    static const QRegularExpression pattern(QStringLiteral("(?<![\\w#&/])#\\p{L}(?:[\\w-]*[\\p{L}\\p{N}])?"),
+    static const QRegularExpression pattern(u"(?<![\\w#&/])#\\p{L}(?:[\\w-]*[\\p{L}\\p{N}])?"_s,
                                             QRegularExpression::UseUnicodePropertiesOption);
     return pattern;
 }
@@ -52,19 +68,11 @@ protected:
         const QTextBlock block = currentBlock();
         for (auto it = block.begin(); !it.atEnd(); ++it) {
             const QTextFragment part = it.fragment();
-            const QTextCharFormat format = part.charFormat();
-            QTextCharFormat shown;
-            if (format.isAnchor() && !format.anchorHref().isEmpty()) {
-                shown.setForeground(linkColor(darkPage));
-                shown.setFontUnderline(true);
-                shown.setFontStrikeOut(missingLinks.contains(format.anchorHref()));
-            } else if (darkPage && format.hasProperty(QTextFormat::ForegroundBrush)
-                       && format.foreground().style() != Qt::NoBrush) {
-                shown.setForeground(darkPageColor(format.foreground().color()));
-            } else {
-                continue;
-            }
-            setFormat(part.position() - block.position(), part.length(), shown);
+            QTextCharFormat shown = shownFormat(part.charFormat(), darkPage);
+            if (part.charFormat().isAnchor() && missingLinks.contains(part.charFormat().anchorHref()))
+                shown.setFontStrikeOut(true);
+            if (!shown.isEmpty())
+                setFormat(part.position() - block.position(), part.length(), shown);
         }
     }
 };
@@ -143,8 +151,7 @@ void TextMarks::leaveLink(int position, int removed, int added)
         cursor.setPosition(qMin(position + added, m_document->textDocument()->characterCount() - 1),
                            QTextCursor::KeepAnchor);
         QTextCharFormat format = cursor.charFormat();
-        for (const int property : {QTextFormat::IsAnchor, QTextFormat::AnchorHref, QTextFormat::ForegroundBrush})
-            format.clearProperty(property);
+        clearLink(format);
         cursor.joinPreviousEditBlock();
         cursor.setCharFormat(format);
         cursor.endEditBlock();

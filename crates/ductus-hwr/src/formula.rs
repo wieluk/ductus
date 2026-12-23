@@ -144,7 +144,7 @@ impl FormulaModel {
                     .ok_or_else(|| format!("{present} missing"))?;
             }
         }
-        Ok(latex(&self.text(&ids)))
+        Ok(self.text(&ids))
     }
 
     // As TexTeller: the ink scaled so the longer side fills the square, top-left, the rest 0.
@@ -167,32 +167,12 @@ impl FormulaModel {
     fn text(&self, ids: &[i64]) -> String {
         let bytes = byte_decoder();
         let mut out = Vec::new();
-        for &id in ids {
-            let Some(token) = self.vocab.get(id as usize) else {
-                continue;
-            };
-            if token.starts_with('<') && token.ends_with('>') {
-                continue;
-            }
-            out.extend(
-                token
-                    .chars()
-                    .map(|c| bytes.get(&c).copied().unwrap_or(b'?')),
-            );
+        let tokens = ids.iter().filter_map(|&id| self.vocab.get(id as usize));
+        for token in tokens.filter(|t| !(t.starts_with('<') && t.ends_with('>'))) {
+            out.extend(token.chars().map(|c| *bytes.get(&c).unwrap_or(&b'?')));
         }
         String::from_utf8_lossy(&out).trim().to_owned()
     }
-}
-
-/// TexTeller 3 wraps its formulas as display math; Ductus wants the LaTeX alone.
-fn latex(text: &str) -> String {
-    let t = text.trim();
-    let t = t
-        .strip_prefix("\\[")
-        .and_then(|t| t.strip_suffix("\\]"))
-        .or_else(|| t.strip_prefix("$$").and_then(|t| t.strip_suffix("$$")))
-        .unwrap_or(t);
-    t.trim().to_owned()
 }
 
 // vocab.json (and added_tokens.json) as id → token.
@@ -209,38 +189,23 @@ fn vocabulary(dir: &Path) -> Result<Vec<String>, String> {
     Ok(vocab)
 }
 
-// GPT-2's byte-level BPE maps every byte to a printable character.
+// GPT-2's byte-level BPE maps every byte to a printable character: itself or one from 256 on.
 fn byte_decoder() -> HashMap<char, u8> {
-    let mut printable: Vec<u32> = (b'!' as u32..=b'~' as u32)
-        .chain(0xA1..=0xAC)
-        .chain(0xAE..=0xFF)
-        .collect();
-    let mut chars = printable.clone();
-    let mut extra = 0;
-    for b in 0..=255u32 {
-        if !printable.contains(&b) {
-            printable.push(b);
-            chars.push(256 + extra);
-            extra += 1;
-        }
-    }
-    printable
-        .into_iter()
-        .zip(chars)
-        .map(|(b, c)| (char::from_u32(c).unwrap(), b as u8))
+    let mut others = 256..;
+    (0..=255u8)
+        .map(|b| {
+            let c = match b {
+                b'!'..=b'~' | 0xA1..=0xAC | 0xAE.. => char::from(b),
+                _ => others.next().and_then(char::from_u32).unwrap_or_default(),
+            };
+            (c, b)
+        })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn display_math_is_unwrapped() {
-        assert_eq!(latex("\\[\\frac{a}{b}\\]"), "\\frac{a}{b}");
-        assert_eq!(latex(" $$x^2$$ "), "x^2");
-        assert_eq!(latex("x+1"), "x+1");
-    }
 
     #[test]
     fn bytes_round_trip() {

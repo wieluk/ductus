@@ -1,12 +1,11 @@
 //! The app lays text boxes out into a matching PDF drawn over the pages, so text stays vector text.
 
 use crate::Error;
-use crate::annot::PageGeometry;
-use crate::pictures::{draw_on_page, draw_ops, fresh_xobject_name, own_resources};
+use crate::content::draw;
+use crate::tree::{PageGeometry, PageParts, compressed, page_ids, rect_object, resources, saved};
 use ductus_core::UNITS_PER_POINT;
-use kurbo::Point;
-use lopdf::content::Operation;
-use lopdf::{Object, ObjectId, Stream, dictionary};
+use kurbo::{Affine, Rect};
+use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
 
 /// A page of the overlay as a form XObject, and its height in points.
 #[derive(Clone, Copy)]
@@ -16,53 +15,41 @@ pub(crate) struct PageForm {
 }
 
 impl PageForm {
-    /// Draws it over the whole page.
-    pub(crate) fn ops(&self, name: &str, geometry: &PageGeometry) -> Vec<Operation> {
-        // Form space: points, y up. Display: document units, y down.
-        let shown = |x: f64, y: f64| {
-            geometry.to_user(Point::new(
-                x * UNITS_PER_POINT,
-                (self.height - y) * UNITS_PER_POINT,
-            ))
-        };
-        let origin = shown(0.0, 0.0);
-        let x_axis = (shown(1.0, 0.0) - origin).to_point();
-        let y_axis = (shown(0.0, 1.0) - origin).to_point();
-        draw_ops(name, origin, x_axis, y_axis)
+    /// Over the whole page.
+    pub(crate) fn at(&self, geometry: &PageGeometry) -> Affine {
+        // From points with y up to document units with y down.
+        let shown = Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, self.height]);
+        geometry.to_user() * shown.then_scale(UNITS_PER_POINT)
     }
 }
 
 /// Adds the overlay's pages that `wanted` picks to `pdf`, with only the objects they need.
 pub(crate) fn add_page_forms(
-    pdf: &mut lopdf::Document,
+    pdf: &mut Document,
     overlay: &[u8],
     wanted: impl Fn(usize) -> bool,
 ) -> Result<Vec<Option<PageForm>>, Error> {
-    let mut over = lopdf::Document::load_mem(overlay)?;
+    let mut over = Document::load_mem(overlay)?;
     over.renumber_objects_with(pdf.max_id + 1);
-
     let mut forms = Vec::new();
-    for (index, page) in over.get_pages().into_values().enumerate() {
+    for (index, page) in page_ids(&over).into_iter().enumerate() {
         if !wanted(index) {
             forms.push(None);
             continue;
         }
-        let (w, h) = PageGeometry::of(&over, page).size();
-        let content = over.get_page_content(page);
-        let resources = own_resources(&over, page);
-        let mut form = Stream::new(
-            dictionary! {
-                "Type" => "XObject",
-                "Subtype" => "Form",
-                "BBox" => vec![0.into(), 0.into(), Object::Real(w as f32), Object::Real(h as f32)],
-                "Resources" => resources,
-            },
-            content,
-        );
-        // Uncompressed is still valid, just larger.
-        let _ = form.compress();
+        let size = PageGeometry::of(&over, page).area.size();
+        let form = dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => rect_object(Rect::from_origin_size((0.0, 0.0), size)),
+            "Resources" => resources(&over, page).cloned().unwrap_or_default(),
+        };
+        let form = compressed(form, over.get_page_content(page));
         let id = over.add_object(form);
-        forms.push(Some(PageForm { id, height: h }));
+        forms.push(Some(PageForm {
+            id,
+            height: size.height,
+        }));
     }
     // The overlay's own page tree goes: only what the forms use stays.
     let used: Vec<Object> = forms.iter().flatten().map(|f| f.id.into()).collect();
@@ -74,17 +61,15 @@ pub(crate) fn add_page_forms(
 }
 
 pub fn overlay_pages(base: &[u8], overlay: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut pdf = lopdf::Document::load_mem(base)?;
+    let mut pdf = Document::load_mem(base)?;
     let forms = add_page_forms(&mut pdf, overlay, |_| true)?;
-
-    let pages: Vec<ObjectId> = pdf.get_pages().into_values().collect();
-    for (&page, form) in pages.iter().zip(forms.iter().flatten()) {
-        let geometry = PageGeometry::of(&pdf, page);
-        let name = fresh_xobject_name(&pdf, page, "DxText", &mut Vec::new());
-        let ops = form.ops(&name, &geometry);
-        draw_on_page(&mut pdf, page, vec![(name, form.id)], ops)?;
+    for (page, form) in page_ids(&pdf).into_iter().zip(forms.into_iter().flatten()) {
+        let mut parts = PageParts::of(&pdf, page);
+        let mut content = String::new();
+        let at = form.at(&PageGeometry::of(&pdf, page));
+        draw(&mut content, &parts.add("DxText", form.id), at);
+        parts.draw(&mut pdf, Dictionary::new(), &content);
+        parts.write(pdf.get_dictionary_mut(page)?);
     }
-    let mut out = Vec::with_capacity(base.len() + overlay.len());
-    pdf.save_to(&mut out)?;
-    Ok(out)
+    saved(&mut pdf)
 }

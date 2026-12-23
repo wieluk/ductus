@@ -1,8 +1,9 @@
 //! Several PDFs as one, such as the pages of a notebook exported together.
 
 use crate::Error;
-use crate::annot::inherited;
-use lopdf::{Dictionary, Object, ObjectId, Stream, dictionary};
+use crate::tree::{blank_page, keep_inherited, page_ids, with_pages};
+use kurbo::Rect;
+use lopdf::{Document, ObjectId};
 use std::collections::HashSet;
 
 /// Where a page of a composed PDF comes from; blank sizes are in PDF points.
@@ -14,106 +15,74 @@ pub enum SheetSource {
 
 /// The pages of `files`, one after another.
 pub fn merge(files: &[Vec<u8>]) -> Result<Vec<u8>, Error> {
-    assemble(files, None)
+    let (doc, pages) = join(files)?;
+    let pages = pages.concat();
+    if pages.is_empty() {
+        return Err(no_pages());
+    }
+    with_pages(doc, &pages)
 }
 
 /// Pages picked from `files` and blank pages, in the given order; a page may be picked twice.
 pub fn compose(files: &[Vec<u8>], sheets: &[SheetSource]) -> Result<Vec<u8>, Error> {
-    assemble(files, Some(sheets))
-}
-
-fn assemble(files: &[Vec<u8>], sheets: Option<&[SheetSource]>) -> Result<Vec<u8>, Error> {
-    let mut out = lopdf::Document::with_version("1.7");
-    let pages_id = out.new_object_id();
-    let mut file_pages = Vec::with_capacity(files.len());
-    for bytes in files {
-        let mut doc = lopdf::Document::load_mem(bytes)?;
-        doc.renumber_objects_with(out.max_id + 1);
-        out.max_id = out.max_id.max(doc.max_id);
-        let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
-        for &page in &pages {
-            // What a page inherits from its old page tree goes onto the page itself.
-            let own: Vec<(&[u8], Object)> = [&b"MediaBox"[..], b"CropBox", b"Resources", b"Rotate"]
-                .into_iter()
-                .filter_map(|key| inherited(&doc, page, key).map(|v| (key, v.clone())))
-                .collect();
-            let dict = doc.get_dictionary_mut(page)?;
-            for (key, value) in own {
-                if !dict.has(key) {
-                    dict.set(key, value);
-                }
-            }
-            dict.set("Parent", pages_id);
-        }
-        file_pages.push(pages);
-        out.objects.extend(doc.objects);
-    }
-    let every: Vec<SheetSource>;
-    let sheets = match sheets {
-        Some(sheets) => sheets,
-        None => {
-            every = file_pages
-                .iter()
-                .enumerate()
-                .flat_map(|(file, pages)| {
-                    (0..pages.len()).map(move |index| SheetSource::Page { file, index })
-                })
-                .collect();
-            &every
-        }
-    };
+    let (mut doc, pages) = join(files)?;
     let mut used = HashSet::new();
-    let mut kids = Vec::with_capacity(sheets.len());
+    let mut picked = Vec::with_capacity(sheets.len());
     for sheet in sheets {
-        let id = match *sheet {
+        picked.push(match *sheet {
             SheetSource::Page { file, index } => {
-                let page = *file_pages
+                let page = *pages
                     .get(file)
                     .and_then(|pages| pages.get(index))
                     .ok_or_else(|| Error::Invalid(format!("The PDF has no page {}.", index + 1)))?;
                 if used.insert(page) {
                     page
                 } else {
-                    // Picked again: a page object can only appear once in the tree.
-                    let mut copy = out.get_dictionary(page)?.clone();
+                    // A page object can only appear once in the tree.
+                    let mut copy = doc.get_dictionary(page)?.clone();
                     copy.remove(b"Annots");
-                    out.add_object(copy)
+                    doc.add_object(copy)
                 }
             }
             SheetSource::Blank { width, height } => {
-                let contents = out.add_object(Stream::new(Dictionary::new(), Vec::new()));
-                out.add_object(dictionary! {
-                    "Type" => "Page",
-                    "Parent" => pages_id,
-                    "MediaBox" => vec![0.into(), 0.into(), (width as f32).into(), (height as f32).into()],
-                    "Resources" => Dictionary::new(),
-                    "Contents" => contents,
-                })
+                let blank = blank_page(&mut doc, Rect::new(0.0, 0.0, width, height));
+                doc.add_object(blank)
             }
-        };
-        kids.push(Object::Reference(id));
+        });
     }
-    if kids.is_empty() {
-        return Err(Error::Invalid("There are no pages to export.".into()));
+    if picked.is_empty() {
+        return Err(no_pages());
     }
-    let count = kids.len() as i64;
-    out.objects.insert(
-        pages_id,
-        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }),
-    );
-    let catalog = out.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
-    out.trailer.set("Root", catalog);
-    // The old catalogs and page trees are left over.
-    out.prune_objects();
-    let mut bytes = Vec::new();
-    out.save_to(&mut bytes)?;
-    Ok(bytes)
+    with_pages(doc, &picked)
+}
+
+fn no_pages() -> Error {
+    Error::Invalid("There are no pages to export.".into())
+}
+
+/// Everything of `files` in one document, and the pages of each.
+fn join(files: &[Vec<u8>]) -> Result<(Document, Vec<Vec<ObjectId>>), Error> {
+    let mut out = Document::with_version("1.7");
+    let mut file_pages = Vec::with_capacity(files.len());
+    for bytes in files {
+        let mut doc = Document::load_mem(bytes)?;
+        doc.renumber_objects_with(out.max_id + 1);
+        out.max_id = out.max_id.max(doc.max_id);
+        let pages = page_ids(&doc);
+        for &page in &pages {
+            keep_inherited(&mut doc, page)?;
+        }
+        file_pages.push(pages);
+        out.objects.extend(doc.objects);
+    }
+    Ok((out, file_pages))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testpdf::make_pdf;
+    use crate::tree::PageGeometry;
 
     #[test]
     fn merged_pages_keep_their_order_and_size() {
@@ -121,12 +90,12 @@ mod tests {
         let b = make_pdf(&[(842.0, 595.0, 90), (300.0, 300.0, 0)]);
         let merged = merge(&[a, b]).unwrap();
         let doc = lopdf::Document::load_mem(&merged).unwrap();
-        let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
+        let pages = page_ids(&doc);
         assert_eq!(pages.len(), 3);
-        let size = |i: usize| crate::annot::PageGeometry::of(&doc, pages[i]).size();
+        let size = |i: usize| <(f64, f64)>::from(PageGeometry::of(&doc, pages[i]).area.size());
         assert_eq!(size(0), (595.0, 842.0));
         assert_eq!(size(1), (842.0, 595.0));
-        assert_eq!(crate::annot::PageGeometry::of(&doc, pages[1]).rotate, 90);
+        assert_eq!(PageGeometry::of(&doc, pages[1]).rotate, 90);
         assert_eq!(size(2), (300.0, 300.0));
         assert!(merge(&[]).is_err());
     }
@@ -144,8 +113,8 @@ mod tests {
         ];
         let composed = compose(std::slice::from_ref(&a), &sheets).unwrap();
         let doc = lopdf::Document::load_mem(&composed).unwrap();
-        let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
-        let size = |i: usize| crate::annot::PageGeometry::of(&doc, pages[i]).size();
+        let pages = page_ids(&doc);
+        let size = |i: usize| <(f64, f64)>::from(PageGeometry::of(&doc, pages[i]).area.size());
         assert_eq!(
             (size(0), size(1), size(2)),
             ((300.0, 300.0), (200.0, 100.0), (300.0, 300.0))

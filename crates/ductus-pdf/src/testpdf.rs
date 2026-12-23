@@ -4,7 +4,6 @@ use lopdf::{Dictionary, Document, Object, Stream, dictionary};
 /// Each page has a red 20 pt square 50 pt from its top-left corner (unrotated) and a line of text.
 pub fn make_pdf(pages: &[(f64, f64, i64)]) -> Vec<u8> {
     let mut doc = Document::with_version("1.5");
-    let pages_id = doc.new_object_id();
     let font = doc.add_object(dictionary! {
         "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
     });
@@ -32,7 +31,6 @@ pub fn make_pdf(pages: &[(f64, f64, i64)]) -> Vec<u8> {
         let content_id = doc.add_object(Stream::new(Dictionary::new(), content.encode().unwrap()));
         let mut page = dictionary! {
             "Type" => "Page",
-            "Parent" => pages_id,
             "MediaBox" => vec![0.into(), 0.into(), w.into(), h.into()],
             "Contents" => content_id,
             "Resources" => resources,
@@ -40,16 +38,7 @@ pub fn make_pdf(pages: &[(f64, f64, i64)]) -> Vec<u8> {
         if rotate != 0 {
             page.set("Rotate", rotate);
         }
-        kids.push(doc.add_object(page).into());
+        kids.push(doc.add_object(page));
     }
-    let count = kids.len() as i64;
-    doc.objects.insert(
-        pages_id,
-        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }),
-    );
-    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
-    doc.trailer.set("Root", catalog);
-    let mut out = Vec::new();
-    doc.save_to(&mut out).unwrap();
-    out
+    crate::tree::with_pages(doc, &kids).unwrap()
 }

@@ -5,7 +5,7 @@ pub use dark::{dark_color, darken, darken_area, kept_color};
 use ductus_core::{
     Document, InkPoint, PageKind, PageSettings, PatternStyle, Rgba, Stroke, StrokeStyle, Tool,
 };
-use kurbo::{PathEl, Rect};
+use kurbo::{PathEl, Point, Rect};
 use tiny_skia::{
     Color, FillRule, FilterQuality, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Shader,
     Transform,
@@ -23,7 +23,7 @@ pub struct StrokePath {
     pub bounds: Rect,
     pub layer: Layer,
     path: Path,
-    color: Color,
+    color: Rgba,
 }
 
 impl StrokePath {
@@ -41,22 +41,14 @@ impl StrokePath {
                 Tool::Highlighter => Layer::Highlight,
             },
             path,
-            color: skia_color(style.color),
+            color: style.color,
         })
     }
 
     /// For a page that is darkened afterwards: highlights keep their colour, or they would hardly show.
     pub fn for_dark_page(mut self) -> Self {
         if self.layer == Layer::Highlight {
-            self.color = {
-                let c = self.color;
-                skia_color(kept_color(Rgba {
-                    r: c.red(),
-                    g: c.green(),
-                    b: c.blue(),
-                    a: c.alpha(),
-                }))
-            };
+            self.color = kept_color(self.color);
         }
         self
     }
@@ -66,7 +58,7 @@ impl StrokePath {
             bounds: kurbo::Shape::bounding_box(path),
             layer: Layer::Ink,
             path: to_skia_path(path)?,
-            color: skia_color(color),
+            color,
         })
     }
 }
@@ -94,7 +86,7 @@ pub fn skia_color(c: Rgba) -> Color {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Viewport {
-    pub origin: kurbo::Point,
+    pub origin: Point,
     /// Device pixels per document unit (zoom × device pixel ratio).
     pub scale: f64,
 }
@@ -107,6 +99,19 @@ impl Viewport {
             self.origin.x + f64::from(width) / self.scale,
             self.origin.y + f64::from(height) / self.scale,
         )
+    }
+
+    pub fn to_px(&self, p: Point) -> Point {
+        ((p - self.origin) * self.scale).to_point()
+    }
+
+    pub fn to_px_rect(&self, r: Rect) -> Rect {
+        Rect::from_points(self.to_px(r.origin()), self.to_px(Point::new(r.x1, r.y1)))
+    }
+
+    /// Rules get a little thicker as the page is zoomed in.
+    fn line_width(&self) -> f64 {
+        self.scale.sqrt().clamp(1.0, 2.0).round()
     }
 
     fn transform(&self) -> Transform {
@@ -179,9 +184,16 @@ fn solid(color: Rgba) -> Paint<'static> {
     }
 }
 
-fn fill_px(pixmap: &mut Pixmap, x0: f64, y0: f64, x1: f64, y1: f64, paint: &Paint) {
-    let (x0, y0, x1, y1) = (x0.round(), y0.round(), x1.round(), y1.round());
-    if let Some(r) = tiny_skia::Rect::from_ltrb(x0 as f32, y0 as f32, x1 as f32, y1 as f32) {
+fn smooth(color: Rgba) -> Paint<'static> {
+    Paint {
+        anti_alias: true,
+        ..solid(color)
+    }
+}
+
+fn fill_px(pixmap: &mut Pixmap, px: Rect, paint: &Paint) {
+    let [x0, y0, x1, y1] = [px.x0, px.y0, px.x1, px.y1].map(|v| v.round() as f32);
+    if let Some(r) = tiny_skia::Rect::from_ltrb(x0, y0, x1, y1) {
         pixmap.fill_rect(r, paint, Transform::identity(), None);
     }
 }
@@ -197,17 +209,16 @@ fn render_ruling(pixmap: &mut Pixmap, vp: &Viewport, settings: &PageSettings, sh
         Rect::new(x0, y0, x1, y1),
         ruling.origin.into(),
     );
-    let line = (vp.scale.sqrt()).clamp(1.0, 2.0).round();
-    let px = |x: f64| (x - vp.origin.x) * vp.scale;
-    let py = |y: f64| (y - vp.origin.y) * vp.scale;
+    let line = vp.line_width();
     let paint = solid(ductus_core::MARGIN_LINE);
     for (x0, y0, x1, y1) in ruling.marks {
-        let (right, bottom) = if x0 == x1 {
-            (px(x0) + line, py(y1))
+        let mut mark = vp.to_px_rect(Rect::new(x0, y0, x1, y1));
+        if x0 == x1 {
+            mark.x1 += line;
         } else {
-            (px(x1), py(y0) + line)
-        };
-        fill_px(pixmap, px(x0), py(y0), right, bottom, &paint);
+            mark.y1 = mark.y0 + line;
+        }
+        fill_px(pixmap, mark, &paint);
     }
 }
 
@@ -216,7 +227,7 @@ fn render_pattern(
     vp: &Viewport,
     settings: &PageSettings,
     area: Rect,
-    origin: kurbo::Point,
+    origin: Point,
 ) {
     let bg = &settings.background;
     let step = bg.spacing * vp.scale;
@@ -233,14 +244,21 @@ fn render_pattern(
         return;
     }
     let paint = solid(bg.ink);
-    let px = |x: f64| (x - vp.origin.x) * vp.scale;
-    let py = |y: f64| (y - vp.origin.y) * vp.scale;
+    let shown = vp.to_px_rect(visible);
+    let px = |k: i64| {
+        vp.to_px(Point::new(origin.x + k as f64 * bg.spacing, 0.0))
+            .x
+    };
+    let py = |k: i64| {
+        vp.to_px(Point::new(0.0, origin.y + k as f64 * bg.spacing))
+            .y
+    };
     let first = |lo: f64, o: f64| ((lo - o) / bg.spacing).floor() as i64 + 1;
     let last = |hi: f64, o: f64| ((hi - o) / bg.spacing).ceil() as i64 - 1;
-    let line = (vp.scale.sqrt()).clamp(1.0, 2.0).round();
+    let line = vp.line_width();
 
-    let rows = first(visible.y0.max(area.y0), origin.y)..=last(visible.y1.min(area.y1), origin.y);
-    let cols = first(visible.x0.max(area.x0), origin.x)..=last(visible.x1.min(area.x1), origin.x);
+    let rows = first(visible.y0, origin.y)..=last(visible.y1, origin.y);
+    let cols = first(visible.x0, origin.x)..=last(visible.x1, origin.x);
     match bg.pattern {
         PatternStyle::Blank => {}
         PatternStyle::Isometric => {
@@ -251,30 +269,27 @@ fn render_pattern(
                 (visible.x0, visible.y0, visible.x1, visible.y1),
             );
             for (x0, y0, x1, y1) in lines {
-                b.move_to(px(x0) as f32, py(y0) as f32);
-                b.line_to(px(x1) as f32, py(y1) as f32);
+                let [from, to] = [(x0, y0), (x1, y1)].map(|p| vp.to_px(p.into()));
+                b.move_to(from.x as f32, from.y as f32);
+                b.line_to(to.x as f32, to.y as f32);
             }
             if let Some(path) = b.finish() {
-                let paint = Paint {
-                    anti_alias: true,
-                    ..paint
-                };
                 let stroke = tiny_skia::Stroke {
                     width: line as f32,
                     ..tiny_skia::Stroke::default()
                 };
-                pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                pixmap.stroke_path(&path, &smooth(bg.ink), &stroke, Transform::identity(), None);
             }
         }
         PatternStyle::Lined | PatternStyle::Cornell | PatternStyle::Music | PatternStyle::Grid => {
             for k in rows.clone().filter(|&k| bg.pattern.has_row(k)) {
-                let y = py(origin.y + k as f64 * bg.spacing);
-                fill_px(pixmap, px(visible.x0), y, px(visible.x1), y + line, &paint);
+                let y = py(k);
+                fill_px(pixmap, Rect::new(shown.x0, y, shown.x1, y + line), &paint);
             }
             if bg.pattern == PatternStyle::Grid {
                 for k in cols {
-                    let x = px(origin.x + k as f64 * bg.spacing);
-                    fill_px(pixmap, x, py(visible.y0), x + line, py(visible.y1), &paint);
+                    let x = px(k);
+                    fill_px(pixmap, Rect::new(x, shown.y0, x + line, shown.y1), &paint);
                 }
             }
         }
@@ -282,9 +297,8 @@ fn render_pattern(
             let dot = (1.5 * vp.scale.sqrt()).clamp(2.0, 4.0).round();
             for j in rows {
                 for k in cols.clone() {
-                    let x = px(origin.x + k as f64 * bg.spacing) - dot / 2.0;
-                    let y = py(origin.y + j as f64 * bg.spacing) - dot / 2.0;
-                    fill_px(pixmap, x, y, x + dot, y + dot, &paint);
+                    let dot = Rect::from_center_size((px(k), py(j)), (dot, dot));
+                    fill_px(pixmap, dot, &paint);
                 }
             }
         }
@@ -299,14 +313,13 @@ pub fn render_page_background(
     painter: Option<&dyn SheetPainter>,
 ) {
     let settings = &layout.settings;
+    let view = vp.doc_rect(pixmap.width(), pixmap.height());
     if !layout.is_paper() {
         pixmap.fill(skia_color(settings.background.paper));
-        let area = vp.doc_rect(pixmap.width(), pixmap.height());
-        render_ruling(pixmap, vp, settings, area.inflate(1.0, 1.0));
+        render_ruling(pixmap, vp, settings, view.inflate(1.0, 1.0));
         return;
     }
     pixmap.fill(skia_color(desk));
-    let view = vp.doc_rect(pixmap.width(), pixmap.height());
     let edge = solid(Rgba::rgb(
         (desk.r * 0.85).min(1.0),
         (desk.g * 0.85).min(1.0),
@@ -317,17 +330,10 @@ pub fn render_page_background(
         if !sheet.overlaps(view) {
             continue;
         }
-        let (x0, y0) = (
-            (sheet.x0 - vp.origin.x) * vp.scale,
-            (sheet.y0 - vp.origin.y) * vp.scale,
-        );
-        let (x1, y1) = (
-            (sheet.x1 - vp.origin.x) * vp.scale,
-            (sheet.y1 - vp.origin.y) * vp.scale,
-        );
+        let px = vp.to_px_rect(sheet);
         // A one pixel edge around each sheet separates it from the desk.
-        fill_px(pixmap, x0 - 1.0, y0 - 1.0, x1 + 1.0, y1 + 1.0, &edge);
-        fill_px(pixmap, x0, y0, x1, y1, &paper);
+        fill_px(pixmap, px.inflate(1.0, 1.0), &edge);
+        fill_px(pixmap, px, &paper);
         match painter {
             Some(painter) => painter.paint(index, sheet, pixmap, vp),
             None => render_ruling(pixmap, vp, settings, sheet),
@@ -367,8 +373,22 @@ pub fn render_strokes<'a>(
     render_strokes_moved(pixmap, vp, strokes, kurbo::Affine::IDENTITY, clip);
 }
 
+/// Highlights beneath the ink, moved by `t`.
+pub fn render_layered(
+    pixmap: &mut Pixmap,
+    vp: &Viewport,
+    strokes: &[&StrokePath],
+    t: kurbo::Affine,
+    clip: Option<&Mask>,
+) {
+    for layer in [Layer::Highlight, Layer::Ink] {
+        let strokes = strokes.iter().copied().filter(|p| p.layer == layer);
+        render_strokes_moved(pixmap, vp, strokes, t, clip);
+    }
+}
+
 /// Draws outlines moved by `t` (a selection being dragged) without building new ones.
-pub fn render_strokes_moved<'a>(
+fn render_strokes_moved<'a>(
     pixmap: &mut Pixmap,
     vp: &Viewport,
     strokes: impl IntoIterator<Item = &'a StrokePath>,
@@ -380,15 +400,12 @@ pub fn render_strokes_moved<'a>(
     let transform = vp
         .transform()
         .pre_concat(Transform::from_row(a, b, c, d, e, f));
-    let mut paint = Paint {
-        anti_alias: true,
-        ..Paint::default()
-    };
+    let mut paint = smooth(Rgba::BLACK);
     for stroke in strokes {
         if !t.transform_rect_bbox(stroke.bounds).overlaps(area) {
             continue;
         }
-        paint.shader = Shader::SolidColor(stroke.color);
+        paint.shader = Shader::SolidColor(skia_color(stroke.color));
         pixmap.fill_path(&stroke.path, &paint, FillRule::Winding, transform, clip);
     }
 }
@@ -396,7 +413,7 @@ pub fn render_strokes_moved<'a>(
 pub fn render_guide(
     pixmap: &mut Pixmap,
     vp: &Viewport,
-    points: &[kurbo::Point],
+    points: &[Point],
     closed: bool,
     color: Rgba,
 ) {
@@ -404,17 +421,13 @@ pub fn render_guide(
         return;
     }
     let mut b = PathBuilder::new();
-    let to_px = |p: &kurbo::Point| {
-        (
-            ((p.x - vp.origin.x) * vp.scale) as f32,
-            ((p.y - vp.origin.y) * vp.scale) as f32,
-        )
-    };
-    let (x, y) = to_px(&points[0]);
-    b.move_to(x, y);
-    for p in &points[1..] {
-        let (x, y) = to_px(p);
-        b.line_to(x, y);
+    for (i, p) in points.iter().enumerate() {
+        let p = vp.to_px(*p);
+        if i == 0 {
+            b.move_to(p.x as f32, p.y as f32);
+        } else {
+            b.line_to(p.x as f32, p.y as f32);
+        }
     }
     if closed {
         b.close();
@@ -425,12 +438,7 @@ pub fn render_guide(
         dash: tiny_skia::StrokeDash::new(vec![6.0, 4.0], 0.0),
         ..tiny_skia::Stroke::default()
     };
-    let paint = Paint {
-        shader: Shader::SolidColor(skia_color(color)),
-        anti_alias: true,
-        ..Paint::default()
-    };
-    pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+    pixmap.stroke_path(&path, &smooth(color), &stroke, Transform::identity(), None);
 }
 
 /// Smaller copies are averaged so pictures drawn small don't shimmer.
@@ -521,17 +529,11 @@ pub fn render_picture(
     );
 }
 
-pub fn render_handle(pixmap: &mut Pixmap, vp: &Viewport, at: kurbo::Point, color: Rgba) {
-    let (x, y) = (
-        ((at.x - vp.origin.x) * vp.scale) as f32,
-        ((at.y - vp.origin.y) * vp.scale) as f32,
-    );
-    let mut paint = Paint {
-        anti_alias: true,
-        ..Paint::default()
-    };
+pub fn render_handle(pixmap: &mut Pixmap, vp: &Viewport, at: Point, color: Rgba) {
+    let at = vp.to_px(at);
+    let mut paint = smooth(color);
     for (radius, fill) in [(7.0, skia_color(color)), (5.0, Color::WHITE)] {
-        let Some(circle) = PathBuilder::from_circle(x, y, radius) else {
+        let Some(circle) = PathBuilder::from_circle(at.x as f32, at.y as f32, radius) else {
             return;
         };
         paint.shader = Shader::SolidColor(fill);

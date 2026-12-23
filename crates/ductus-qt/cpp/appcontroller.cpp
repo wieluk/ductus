@@ -38,6 +38,8 @@
 
 #include <algorithm>
 
+using namespace Qt::StringLiterals;
+
 namespace {
 QString defaultLibraryPath()
 {
@@ -45,7 +47,7 @@ QString defaultLibraryPath()
     const QString env = qEnvironmentVariable("DUCTUS_LIBRARY");
     if (!env.isEmpty())
         return env;
-    const QString saved = QSettings().value(QStringLiteral("library/path")).toString();
+    const QString saved = QSettings().value(u"library/path"_s).toString();
     if (!saved.isEmpty())
         return saved;
     // On Android, notes stay inside the app until it may use shared storage.
@@ -53,161 +55,46 @@ QString defaultLibraryPath()
                                             : PlatformFiles::privateLibraryPath();
 }
 
+AppController::View viewOf(const CanvasEngine &engine)
+{
+    return {engine.zoom(), engine.offset_x(), engine.offset_y()};
 }
 
-int NotebookModel::rowCount(const QModelIndex &parent) const
+/// Handwriting is read with about this share of the processor.
+void applyProcessorShare()
 {
-    return parent.isValid() ? 0 : static_cast<int>(m_rows.size());
+    set_processor_share(QSettings().value(u"hwr/processor"_s, 50).toUInt());
 }
 
-QVariant NotebookModel::data(const QModelIndex &index, int role) const
+QVariantList placeRows(const rust::Vec<PlaceRow> &places)
 {
-    if (!index.isValid() || index.row() >= m_rows.size())
-        return {};
-    const Row &row = m_rows.at(index.row());
-    switch (role) {
-    case NameRole:
-        return row.name;
-    case PathRole:
-        return row.path;
-    case DepthRole:
-        return row.depth;
-    case IsFolderRole:
-        return row.isFolder;
-    case IsPdfRole:
-        return row.isPdf;
-    case ColorRole:
-        return row.color;
-    case HasChildrenRole:
-        return row.hasChildren;
-    case ExpandedRole:
-        return row.expanded;
-    case ConflictRole:
-        return row.conflict;
-    case CurrentRole:
-        return !row.isFolder && !row.quick && row.path == m_current;
-    case IsFileRole:
-        return row.isFile;
-    case SubtitleRole:
-        return row.subtitle;
-    case PinnedRole:
-        return row.pinned;
-    case QuickRole:
-        return row.quick;
-    case IsNotebookRole:
-        return row.isNotebook;
-    case SectionRole:
-        return row.section;
-    case NotebookNameRole:
-        return row.notebookName;
-    case KindRole:
-        return row.kind;
-    case PlaceholderRole:
-        return row.placeholder;
-    default:
-        return {};
-    }
+    QVariantList out;
+    for (const PlaceRow &place : places)
+        out.append(QVariantMap{{u"path"_s, toQ(place.path)},
+                               {u"name"_s, toQ(place.name)},
+                               {u"notebook"_s, toQ(place.notebook)}});
+    return out;
 }
 
-QHash<int, QByteArray> NotebookModel::roleNames() const
-{
-    return {
-        {NameRole, "name"},
-        {PathRole, "path"},
-        {DepthRole, "depth"},
-        {IsFolderRole, "isFolder"},
-        {IsPdfRole, "isPdf"},
-        {ColorRole, "color"},
-        {HasChildrenRole, "hasChildren"},
-        {ExpandedRole, "expanded"},
-        {ConflictRole, "conflict"},
-        {CurrentRole, "isCurrent"},
-        {IsFileRole, "isFile"},
-        {SubtitleRole, "subtitle"},
-        {PinnedRole, "pinned"},
-        {QuickRole, "quick"},
-        {IsNotebookRole, "isNotebook"},
-        {SectionRole, "section"},
-        {NotebookNameRole, "notebookName"},
-        {KindRole, "kind"},
-        {PlaceholderRole, "placeholder"},
-    };
-}
-
-bool NotebookModel::anyExpanded() const
-{
-    return std::any_of(m_rows.cbegin(), m_rows.cend(), [](const Row &row) { return !row.quick && row.expanded; });
-}
-
-void NotebookModel::setRows(QList<Row> rows)
-{
-    // Only the rows that differ are removed and inserted, so views keep their scroll position
-    // when a folder opens or closes.
-    // Another view, with or without section headers: ListView crashes if they change under its rows.
-    if ((!rows.isEmpty() && !rows.first().section.isEmpty()) != hasSections()) {
-        beginResetModel();
-        m_rows = std::move(rows);
-        endResetModel();
-        Q_EMIT rowsChanged();
-        return;
-    }
-    const auto same = [](const Row &a, const Row &b) { return a.path == b.path && a.section == b.section; };
-    const qsizetype shorter = std::min(rows.size(), m_rows.size());
-    qsizetype head = 0;
-    while (head < shorter && same(rows[head], m_rows[head]))
-        ++head;
-    qsizetype tail = 0;
-    while (tail < shorter - head && same(rows[rows.size() - 1 - tail], m_rows[m_rows.size() - 1 - tail]))
-        ++tail;
-    if (m_rows.size() - tail > head) {
-        beginRemoveRows({}, static_cast<int>(head), static_cast<int>(m_rows.size() - tail - 1));
-        m_rows.remove(head, m_rows.size() - tail - head);
-        endRemoveRows();
-    }
-    if (rows.size() - tail > head) {
-        beginInsertRows({}, static_cast<int>(head), static_cast<int>(rows.size() - tail - 1));
-        m_rows.insert(head, rows.size() - tail - head, Row());
-        for (qsizetype i = head; i < rows.size() - tail; ++i)
-            m_rows[i] = rows[i];
-        endInsertRows();
-    }
-    m_rows = std::move(rows);
-    if (!m_rows.isEmpty())
-        Q_EMIT dataChanged(index(0), index(static_cast<int>(m_rows.size()) - 1));
-    Q_EMIT rowsChanged();
-}
-
-int NotebookModel::treeIndexOf(const QString &path) const
-{
-    for (qsizetype i = 0; i < m_rows.size(); ++i)
-        if (!m_rows[i].quick && m_rows[i].path == path)
-            return static_cast<int>(i);
-    return -1;
-}
-
-void NotebookModel::setCurrent(const QString &path)
-{
-    if (path == m_current)
-        return;
-    m_current = path;
-    if (!m_rows.isEmpty())
-        Q_EMIT dataChanged(index(0), index(static_cast<int>(m_rows.size()) - 1), {CurrentRole});
 }
 
 AppController::AppController(QObject *parent)
     : QObject(parent)
+    , m_recognizer(open_recognizer())
+    , m_importer(open_importer())
+    , m_converter(open_converter())
 {
-    const QStringList expanded =
-        QSettings().value(QStringLiteral("tree/expanded")).toStringList();
+    const QSettings settings;
+    const QStringList expanded = settings.value(u"tree/expanded"_s).toStringList();
     m_expanded = QSet<QString>(expanded.begin(), expanded.end());
-    m_treeFilter = QSettings().value(QStringLiteral("tree/filter"), 3).toInt();
-    m_notebookFilter = QSettings().value(QStringLiteral("tree/notebookFilter"), 3).toInt();
-    m_notebookView = QSettings().value(QStringLiteral("tree/notebooks"), true).toBool();
-    m_folderFocus = QSettings().value(QStringLiteral("tree/focus")).toString();
-    m_notebookFocus = QSettings().value(QStringLiteral("tree/notebookFocus")).toString();
+    m_treeFilter = settings.value(u"tree/filter"_s, DefaultTreeFilter).toInt();
+    m_notebookFilter = settings.value(u"tree/notebookFilter"_s, DefaultTreeFilter).toInt();
+    m_notebookView = settings.value(u"tree/notebooks"_s, true).toBool();
+    m_folderFocus = settings.value(u"tree/focus"_s).toString();
+    m_notebookFocus = settings.value(u"tree/notebookFocus"_s).toString();
 
     m_saveTimer.setSingleShot(true);
-    m_saveTimer.setInterval(QSettings().value(QStringLiteral("saving/delay"), 1500).toInt());
+    m_saveTimer.setInterval(settings.value(u"saving/delay"_s, 1500).toInt());
     connect(&m_saveTimer, &QTimer::timeout, this, &AppController::queueSave);
     m_checkpointTimer.setSingleShot(true);
     connect(&m_checkpointTimer, &QTimer::timeout, this, &AppController::queueSave);
@@ -228,12 +115,9 @@ AppController::AppController(QObject *parent)
         m_refreshTimer.start();
         refreshIndex();
     });
-    m_recognizer.emplace(open_recognizer());
     qApp->installEventFilter(this);
-    m_converter.emplace(open_converter());
     m_convertPoll.setInterval(200);
     connect(&m_convertPoll, &QTimer::timeout, this, &AppController::pollConversion);
-    m_importer.emplace(open_importer());
     m_importPoll.setInterval(100);
     connect(&m_importPoll, &QTimer::timeout, this, &AppController::pollImport);
     m_recognizeTimer.setSingleShot(true);
@@ -245,8 +129,8 @@ AppController::AppController(QObject *parent)
     connect(&m_indexTimer, &QTimer::timeout, this, &AppController::pollIndex);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &AppController::onFileChanged);
     connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
-        if (m_canvas)
-            m_canvas->finishTextEditing();
+        if (m_active.canvas)
+            m_active.canvas->finishTextEditing();
         saveNow();
         finishSaves();
     });
@@ -258,7 +142,7 @@ AppController::AppController(QObject *parent)
             return;
         m_awaitingSnip = false;
         // Hand the snip over as a file, like the portal does; it is inserted by the time this returns.
-        QTemporaryFile file(QDir::tempPath() + QStringLiteral("/ductus-snip-XXXXXX.png"));
+        QTemporaryFile file(QDir::tempPath() + u"/ductus-snip-XXXXXX.png"_s);
         if (file.open() && image.save(&file, "PNG") && file.flush()) {
             file.close();
             Q_EMIT screenshotTaken(file.fileName());
@@ -270,8 +154,8 @@ AppController::AppController(QObject *parent)
         // Android ends apps in the background without notice: what's typed must be on disk by then.
         if (state != Qt::ApplicationActive) {
 #if defined(Q_OS_ANDROID)
-            if (m_canvas)
-                m_canvas->finishTextEditing();
+            if (m_active.canvas)
+                m_active.canvas->finishTextEditing();
 #endif
             // Elsewhere a box stays open for typing when the user comes back.
             queueSave();
@@ -317,9 +201,9 @@ bool AppController::eventFilter(QObject *watched, QEvent *event)
     case QEvent::Wheel:
     case QEvent::KeyPress:
         // Every event would be thousands of calls a second while drawing.
-        if (m_recognizer && (!m_lastInput.isValid() || m_lastInput.elapsed() > 100)) {
+        if (!m_lastInput.isValid() || m_lastInput.elapsed() > 100) {
             m_lastInput.start();
-            (*m_recognizer)->user_active();
+            m_recognizer->user_active();
             if (m_search)
                 (*m_search)->user_active();
         }
@@ -341,9 +225,17 @@ bool AppController::attempt(const std::function<void()> &action)
     }
 }
 
+template <typename Call>
+auto AppController::resultOf(Call call)
+{
+    std::invoke_result_t<Call> result{};
+    attempt([&] { result = call(); });
+    return result;
+}
+
 QString AppController::libraryPath() const
 {
-    return m_library ? toQ((*m_library)->root()) : QString();
+    return m_library ? toQ(library().root()) : QString();
 }
 
 QString AppController::libraryDisplayPath() const
@@ -356,13 +248,13 @@ QString AppController::nameProblem(const QString &name) const
     const QString n = name.trimmed();
     if (n.isEmpty())
         return {};
-    if (n.startsWith(QLatin1Char('.')))
+    if (n.startsWith(u'.'))
         return tr("A name can't start with a dot.");
     for (const QChar c : n) {
-        if (QStringLiteral("/\\:*?\"<>|").contains(c) || c.category() == QChar::Other_Control)
+        if (u"/\\:*?\"<>|"_s.contains(c) || c.category() == QChar::Other_Control)
             return tr("A name can't contain “%1”: Windows and sync apps don't allow it in file names.").arg(c);
     }
-    if (n.endsWith(QLatin1Char('.')))
+    if (n.endsWith(u'.'))
         return tr("A name can't end with a dot.");
     return {};
 }
@@ -374,7 +266,7 @@ void AppController::moveToBack()
 
 QString AppController::currentPage() const
 {
-    return m_library ? toQ((*m_library)->open_page()) : QString();
+    return m_library ? toQ(library().open_page()) : QString();
 }
 
 QString AppController::currentTitle() const
@@ -382,28 +274,36 @@ QString AppController::currentTitle() const
     return displayName(currentPage());
 }
 
+bool AppController::isPdf(const QString &path)
+{
+    return path.endsWith(".pdf"_L1, Qt::CaseInsensitive);
+}
+
 QString AppController::parentOf(const QString &path) const
 {
-    const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+    const qsizetype slash = path.lastIndexOf(u'/');
     return slash < 0 ? QString() : path.left(slash);
 }
 
 bool AppController::inside(const QString &path, const QString &folder)
 {
-    return folder.isEmpty() || path == folder || path.startsWith(folder + QLatin1Char('/'));
+    return folder.isEmpty() || path == folder || path.startsWith(folder + u'/');
 }
 
-void AppController::clearFocusOutside(const QString &path)
+bool AppController::isFolder(const QString &path) const
 {
-    const bool folders = !inside(path, m_folderFocus);
-    const bool notebooks = !inside(path, m_notebookFocus);
+    return QFileInfo(libraryPath() + u'/' + path).isDir();
+}
+
+void AppController::clearFocus(bool folders, bool notebooks)
+{
     if (folders) {
         m_folderFocus.clear();
-        QSettings().remove(QStringLiteral("tree/focus"));
+        QSettings().remove(u"tree/focus"_s);
     }
     if (notebooks) {
         m_notebookFocus.clear();
-        QSettings().remove(QStringLiteral("tree/notebookFocus"));
+        QSettings().remove(u"tree/notebookFocus"_s);
     }
     if (folders || notebooks)
         Q_EMIT treeViewChanged();
@@ -411,11 +311,11 @@ void AppController::clearFocusOutside(const QString &path)
 
 void AppController::setCanvas(InkCanvas *canvas)
 {
-    if (canvas == m_canvas || !canvas)
+    if (canvas == m_active.canvas || !canvas)
         return;
-    if (m_canvas)
-        disconnect(m_canvas, nullptr, this, nullptr);
-    m_canvas = canvas;
+    if (m_active.canvas)
+        disconnect(m_active.canvas, nullptr, this, nullptr);
+    m_active.canvas = canvas;
     if (!m_first)
         m_first = canvas;
     hookCanvas(canvas);
@@ -425,7 +325,7 @@ void AppController::setCanvas(InkCanvas *canvas)
 
 void AppController::setOtherCanvas(InkCanvas *canvas)
 {
-    if (canvas == m_other.canvas || !canvas || canvas == m_canvas)
+    if (canvas == m_other.canvas || !canvas || canvas == m_active.canvas)
         return;
     m_other.canvas = canvas;
     hookCanvas(canvas);
@@ -438,7 +338,7 @@ void AppController::hookCanvas(InkCanvas *canvas)
     connect(canvas, &InkCanvas::pressed, this, [this, canvas] { activate(canvas); });
     connect(canvas, &InkCanvas::edited, this, [this, canvas] {
         activate(canvas);
-        if (canvas == m_canvas)
+        if (canvas == m_active.canvas)
             onCanvasEdited();
     });
     // Not from within the canvas's own undo, as this loads another document into it.
@@ -448,26 +348,21 @@ void AppController::hookCanvas(InkCanvas *canvas)
 
 QString AppController::otherPage() const
 {
-    return m_library ? toQ((*m_library)->parked_page()) : QString();
+    return m_library ? toQ(library().parked_page()) : QString();
 }
 
 void AppController::activate(InkCanvas *canvas)
 {
-    if (!canvas || canvas == m_canvas || canvas != m_other.canvas)
+    if (!canvas || canvas == m_active.canvas || canvas != m_other.canvas)
         return;
     saveNow();
     finishSaves();
-    // Not saved, it stays in its half and is tried again there.
-    const bool dirty = m_dirty;
-    std::swap(m_canvas, m_other.canvas);
-    std::swap(m_openPages, m_other.tabs);
-    std::swap(m_previewPage, m_other.preview);
-    std::swap(m_views, m_other.views);
-    std::swap(m_savedRevision, m_other.savedRevision);
+    // Unsaved changes stay with their half and are tried again there.
+    std::swap(m_active, m_other);
     if (m_library)
-        (*m_library)->swap_open();
-    setDirty(m_other.dirty);
-    m_other.dirty = dirty;
+        library().swap_open();
+    if (m_active.dirty != m_other.dirty)
+        Q_EMIT unsavedChanged();
     m_recognitionUnsaved = false;
     storePanes();
     refreshTree();
@@ -478,19 +373,17 @@ void AppController::activate(InkCanvas *canvas)
 
 void AppController::moveTab(const QString &path, InkCanvas *to)
 {
-    if (!m_library || !to || (to != m_canvas && to != m_other.canvas))
+    if (!m_library || !to || (to != m_active.canvas && to != m_other.canvas))
         return;
-    InkCanvas *from = m_openPages.contains(path)    ? m_canvas.data()
-                      : m_other.tabs.contains(path) ? m_other.canvas.data()
-                                                    : nullptr;
-    if (from == to)
-        return;
+    const Pane *from = m_active.tabs.contains(path)  ? &m_active
+                       : m_other.tabs.contains(path) ? &m_other
+                                                     : nullptr;
     if (from) {
+        const Pane &target = to == m_active.canvas ? m_active : m_other;
         // A half's only tab moving into an empty half would show the same thing.
-        const QStringList &toTabs = to == m_canvas ? m_openPages : m_other.tabs;
-        if ((from == m_canvas ? m_openPages : m_other.tabs).size() == 1 && toTabs.isEmpty())
+        if (from == &target || (from->tabs.size() == 1 && target.tabs.isEmpty()))
             return;
-        activate(from);
+        activate(from->canvas);
         if (!flushPage())
             return;
         closeTab(path);
@@ -523,7 +416,7 @@ void AppController::openLibrary(const QString &pathOrUrl)
     if (!ok)
         return;
     if (!qEnvironmentVariableIsSet("DUCTUS_LIBRARY"))
-        QSettings().setValue(QStringLiteral("library/path"), path);
+        QSettings().setValue(u"library/path"_s, path);
     const QString starter = ensureStarterContent();
     refreshTree();
     // The search index lives in the cache: it can always be rebuilt.
@@ -537,55 +430,48 @@ void AppController::openLibrary(const QString &pathOrUrl)
     Q_EMIT libraryChanged();
 
     // Both halves start empty, the first canvas on the left as the active one.
-    if (m_other.canvas && m_canvas != m_first) {
-        std::swap(m_canvas, m_other.canvas);
+    if (m_other.canvas && m_active.canvas != m_first) {
+        std::swap(m_active.canvas, m_other.canvas);
         Q_EMIT canvasChanged();
     }
-    m_other.tabs.clear();
-    m_other.preview.clear();
-    m_other.views.clear();
-    if (m_other.canvas) {
-        blank(m_other.canvas, m_other.savedRevision);
-    }
+    empty(m_other);
 
     // A closed page stays closed; a new library starts on its starter page.
     const auto exists = [this](const QString &page) {
-        return QFileInfo::exists(toQ((*m_library)->page_file(toStd(page))));
+        return QFileInfo::exists(pageFile(page));
     };
     const auto stored = [&](const QVariantMap &pane, QString *page) {
         QStringList tabs;
-        for (const QString &tab : pane.value(QStringLiteral("tabs")).toStringList())
+        for (const QString &tab : pane.value(u"tabs"_s).toStringList())
             if (exists(tab))
                 tabs << tab;
-        *page = pane.value(QStringLiteral("page")).toString();
+        *page = pane.value(u"page"_s).toString();
         if (!tabs.contains(*page))
             *page = tabs.value(0);
         return tabs;
     };
     const QVariantMap record =
-        QSettings().value(QStringLiteral("library/panes")).toMap().value(libraryPath()).toMap();
+        QSettings().value(u"library/panes"_s).toMap().value(libraryPath()).toMap();
     QString last;
-    QStringList tabs = stored(record.value(QStringLiteral("first")).toMap(), &last);
+    QStringList tabs = stored(record.value(u"first"_s).toMap(), &last);
     if (!starter.isEmpty()) {
         last = starter;
         tabs = {starter};
     }
-    m_views.clear();
-    m_previewPage.clear();
+    m_active.views.clear();
+    m_active.preview.clear();
     setOpenPages(tabs);
     if (!last.isEmpty()) {
         openInNewTab(last);
     } else {
-        if (m_canvas) {
-            blank(m_canvas, m_savedRevision);
-        }
+        empty(m_active);
         setDirty(false);
         Q_EMIT openPagesChanged();
         Q_EMIT currentPageChanged();
     }
     // The other half of a split comes back too.
     QString beside;
-    const QStringList besideTabs = stored(record.value(QStringLiteral("second")).toMap(), &beside);
+    const QStringList besideTabs = stored(record.value(u"second"_s).toMap(), &beside);
     if (!last.isEmpty() && starter.isEmpty() && m_other.canvas && !beside.isEmpty()
         && !tabs.contains(beside)) {
         activate(m_other.canvas);
@@ -595,7 +481,7 @@ void AppController::openLibrary(const QString &pathOrUrl)
                 own << tab;
         setOpenPages(own);
         openInNewTab(beside);
-        if (record.value(QStringLiteral("active")).toInt() == 0)
+        if (record.value(u"active"_s).toInt() == 0)
             activate(m_other.canvas);
     }
 }
@@ -609,7 +495,7 @@ void AppController::setSoftwareRendering(bool on)
 {
     if (on == softwareRendering())
         return;
-    QSettings().setValue(QStringLiteral("display/software"), on);
+    QSettings().setValue(u"display/software"_s, on);
     Q_EMIT softwareRenderingChanged();
 }
 
@@ -621,12 +507,12 @@ bool AppController::notesInsideApp() const
 bool AppController::storageQuestionPending() const
 {
     return notesInsideApp() && !qEnvironmentVariableIsSet("DUCTUS_LIBRARY")
-           && !QSettings().value(QStringLiteral("library/storageAsked"), false).toBool();
+           && !QSettings().value(u"library/storageAsked"_s, false).toBool();
 }
 
 void AppController::storageQuestionAnswered()
 {
-    QSettings().setValue(QStringLiteral("library/storageAsked"), true);
+    QSettings().setValue(u"library/storageAsked"_s, true);
 }
 
 void AppController::useSharedStorage()
@@ -645,8 +531,8 @@ void AppController::moveToSharedStorage()
     const QString to = PlatformFiles::sharedLibraryPath();
     if (!m_library || from == to || !notesInsideApp())
         return;
-    if (m_canvas)
-        m_canvas->finishTextEditing();
+    if (m_active.canvas)
+        m_active.canvas->finishTextEditing();
     if (!prepareClose())
         return;
     const QString page = currentPage();
@@ -664,46 +550,42 @@ void AppController::moveToSharedStorage()
 
 QString AppController::ensureStarterContent()
 {
-    QString page;
-    attempt([&] {
-        if (!(*m_library)->is_empty() || !m_canvas)
-            return;
-        const rust::String subject = (*m_library)->create_folder("", toStd(tr("My Notebook")));
-        (*m_library)->set_color(toStd(toQ(subject)), "#5a43c0");
-        (*m_library)->set_notebook(toStd(toQ(subject)), subject);
-        page = toQ((*m_library)->create_page(toStd(toQ(subject)), toStd(tr("First page")),
-                                             m_canvas->engine()));
-        m_expanded.insert(toQ(subject));
-        storeExpanded();
+    return resultOf([&] {
+        if (!library().is_empty() || !m_active.canvas)
+            return QString();
+        const rust::String notebook = library().create_folder("", toStd(tr("My Notebook")));
+        library().set_color(notebook, "#5a43c0");
+        library().set_notebook(notebook, notebook);
+        expand(toQ(notebook));
+        return toQ(library().create_page(notebook, toStd(tr("First page")), m_active.canvas->engine()));
     });
-    return page;
 }
 
 void AppController::storePanes()
 {
     if (!m_library)
         return;
-    const QVariantMap active{{QStringLiteral("tabs"), m_openPages}, {QStringLiteral("page"), currentPage()}};
-    const QVariantMap other{{QStringLiteral("tabs"), m_other.tabs}, {QStringLiteral("page"), otherPage()}};
-    const bool firstActive = m_canvas == m_first;
+    const QVariantMap active{{u"tabs"_s, m_active.tabs}, {u"page"_s, currentPage()}};
+    const QVariantMap other{{u"tabs"_s, m_other.tabs}, {u"page"_s, otherPage()}};
+    const bool firstActive = m_active.canvas == m_first;
     QSettings settings;
-    QVariantMap panes = settings.value(QStringLiteral("library/panes")).toMap();
-    if (m_openPages.isEmpty() && m_other.tabs.isEmpty())
+    QVariantMap panes = settings.value(u"library/panes"_s).toMap();
+    if (m_active.tabs.isEmpty() && m_other.tabs.isEmpty())
         panes.remove(libraryPath());
     else
-        panes.insert(libraryPath(), QVariantMap{{QStringLiteral("first"), firstActive ? active : other},
-                                                {QStringLiteral("second"), firstActive ? other : active},
-                                                {QStringLiteral("active"), firstActive ? 0 : 1}});
-    settings.setValue(QStringLiteral("library/panes"), panes);
+        panes.insert(libraryPath(), QVariantMap{{u"first"_s, firstActive ? active : other},
+                                                {u"second"_s, firstActive ? other : active},
+                                                {u"active"_s, firstActive ? 0 : 1}});
+    settings.setValue(u"library/panes"_s, panes);
 }
 
 void AppController::closePage()
 {
     const QString page = currentPage();
-    if (!m_library || !m_canvas || page.isEmpty())
+    if (!m_library || !m_active.canvas || page.isEmpty())
         return;
-    const qsizetype at = m_openPages.indexOf(page);
-    QStringList rest = m_openPages;
+    const qsizetype at = m_active.tabs.indexOf(page);
+    QStringList rest = m_active.tabs;
     rest.removeAll(page);
     if (!rest.isEmpty()) {
         showPage(rest.at(qBound(qsizetype(0), at, rest.size() - 1)), false);
@@ -711,10 +593,10 @@ void AppController::closePage()
             closeTab(page);
         return;
     }
-    m_canvas->finishTextEditing();
+    m_active.canvas->finishTextEditing();
     if (!flushPage())
         return;
-    (*m_library)->close_page();
+    library().close_page();
     unloadPage();
 }
 
@@ -727,7 +609,7 @@ void AppController::setHoldRecent(bool hold)
     if (hold || m_heldRecent.isEmpty() || !m_library)
         return;
     for (const QString &page : std::as_const(m_heldRecent))
-        attempt([&] { (*m_library)->add_recent(toStd(page)); });
+        attempt([&] { library().add_recent(toStd(page)); });
     m_heldRecent.clear();
     refreshTree();
 }
@@ -741,8 +623,8 @@ void AppController::keepTab(const QString &path)
 {
     if (path.isEmpty())
         return;
-    if (path == m_previewPage)
-        m_previewPage.clear();
+    if (path == m_active.preview)
+        m_active.preview.clear();
     else if (path == m_other.preview)
         m_other.preview.clear();
     else
@@ -770,27 +652,27 @@ void AppController::closeTab(const QString &path)
         closePage();
         return;
     }
-    m_views.remove(path);
-    QStringList tabs = m_openPages;
+    m_active.views.remove(path);
+    QStringList tabs = m_active.tabs;
     tabs.removeAll(path);
     setOpenPages(tabs);
 }
 
 void AppController::switchTab(int delta)
 {
-    const qsizetype count = m_openPages.size();
+    const qsizetype count = m_active.tabs.size();
     if (count < 2)
         return;
-    const qsizetype at = m_openPages.indexOf(currentPage());
-    showPage(m_openPages.at(((at + delta) % count + count) % count), false);
+    const qsizetype at = m_active.tabs.indexOf(currentPage());
+    showPage(m_active.tabs.at(((at + delta) % count + count) % count), false);
 }
 
 void AppController::setOpenPages(const QStringList &pages)
 {
-    const bool changed = pages != m_openPages;
-    m_openPages = pages;
-    if (!pages.contains(m_previewPage))
-        m_previewPage.clear();
+    const bool changed = pages != m_active.tabs;
+    m_active.tabs = pages;
+    if (!pages.contains(m_active.preview))
+        m_active.preview.clear();
     storePanes();
     if (changed)
         Q_EMIT openPagesChanged();
@@ -800,42 +682,41 @@ QString AppController::moved(const QString &path, const QString &from, const QSt
 {
     if (path == from)
         return to;
-    if (path.startsWith(from + QLatin1Char('/')))
+    if (path.startsWith(from + u'/'))
         return to + path.mid(from.size());
     return path;
 }
 
 void AppController::followMove(const QString &from, const QString &to)
 {
-    QStringList tabs;
-    for (const QString &page : std::as_const(m_openPages))
-        tabs << moved(page, from, to);
-    m_previewPage = moved(m_previewPage, from, to);
-    QHash<QString, View> views;
-    for (auto it = m_views.cbegin(); it != m_views.cend(); ++it)
-        views.insert(moved(it.key(), from, to), it.value());
-    m_views = views;
-    for (QString &page : m_other.tabs)
-        page = moved(page, from, to);
-    m_other.preview = moved(m_other.preview, from, to);
-    QHash<QString, View> otherViews;
-    for (auto it = m_other.views.cbegin(); it != m_other.views.cend(); ++it)
-        otherViews.insert(moved(it.key(), from, to), it.value());
-    m_other.views = otherViews;
-    setOpenPages(tabs);
+    QSet<QString> expanded;
+    for (const QString &folder : std::as_const(m_expanded))
+        expanded.insert(moved(folder, from, to));
+    m_expanded = expanded;
+    storeExpanded();
+    for (Pane *pane : {&m_active, &m_other}) {
+        for (QString &page : pane->tabs)
+            page = moved(page, from, to);
+        pane->preview = moved(pane->preview, from, to);
+        QHash<QString, View> views;
+        for (auto it = pane->views.cbegin(); it != pane->views.cend(); ++it)
+            views.insert(moved(it.key(), from, to), it.value());
+        pane->views = views;
+    }
+    storePanes();
     Q_EMIT openPagesChanged();
 }
 
 void AppController::insertBlankPage()
 {
-    if (!m_canvas)
+    if (!m_active.canvas)
         return;
     QVariantList pages;
-    const int current = qMax(0, m_canvas->currentSheet());
-    for (int i = 0; i < m_canvas->sheetCount(); ++i) {
-        pages.append(QVariantMap{{QStringLiteral("from"), i}});
+    const int current = qMax(0, m_active.canvas->currentSheet());
+    for (int i = 0; i < m_active.canvas->sheetCount(); ++i) {
+        pages.append(QVariantMap{{u"from"_s, i}});
         if (i == current)
-            pages.append(QVariantMap{{QStringLiteral("from"), i}, {QStringLiteral("blank"), true}});
+            pages.append(QVariantMap{{u"from"_s, i}, {u"blank"_s, true}});
     }
     if (arrangePages(pages))
         Q_EMIT notice(tr("Blank page added."));
@@ -846,32 +727,32 @@ bool AppController::arrangePages(const QVariantList &pages)
     rust::Vec<SheetMove> sheets;
     for (const QVariant &page : pages) {
         const QVariantMap p = page.toMap();
-        sheets.push_back({static_cast<std::uint32_t>(p.value(QStringLiteral("from")).toInt()),
-                          static_cast<std::uint8_t>(p.value(QStringLiteral("turns")).toInt() & 3),
-                          p.value(QStringLiteral("blank")).toBool()});
+        sheets.push_back({static_cast<std::uint32_t>(p.value(u"from"_s).toInt()),
+                          static_cast<std::uint8_t>(p.value(u"turns"_s).toInt() & 3),
+                          p.value(u"blank"_s).toBool()});
     }
-    return changePages([&] { (*m_library)->arrange_sheets(m_canvas->engine(), std::move(sheets)); });
+    return changePages([&] { library().arrange_sheets(m_active.canvas->engine(), std::move(sheets)); });
 }
 
 void AppController::stepPages(InkCanvas *canvas, bool redo)
 {
     activate(canvas);
-    if (canvas == m_canvas)
-        changePages([&] { (*m_library)->undo_sheets(redo); });
+    if (canvas == m_active.canvas)
+        changePages([&] { library().undo_sheets(redo); });
 }
 
 /// Around a change to the open page's file: saved before, loaded again after.
 bool AppController::changePages(const std::function<void()> &change)
 {
     const QString page = currentPage();
-    if (!m_library || !m_canvas || page.isEmpty())
+    if (!m_library || !m_active.canvas || page.isEmpty())
         return false;
-    m_canvas->finishTextEditing();
+    m_active.canvas->finishTextEditing();
     if (!flushPage() || !attempt(change))
         return false;
     openPage(page);
     // Text boxes of a PDF are laid out by the canvas, for other readers.
-    if (page.endsWith(QLatin1String(".pdf"), Qt::CaseInsensitive) && !textOverlay().isEmpty()) {
+    if (isPdf(page) && !textOverlay().isEmpty()) {
         setDirty(true);
         queueSave();
     }
@@ -882,8 +763,8 @@ bool AppController::changePages(const std::function<void()> &change)
 
 void AppController::updatePageSteps()
 {
-    if (m_canvas && m_library)
-        m_canvas->setPageSteps((*m_library)->can_undo_sheets(), (*m_library)->can_redo_sheets());
+    if (m_active.canvas && m_library)
+        m_active.canvas->setPageSteps(library().can_undo_sheets(), library().can_redo_sheets());
 }
 
 void AppController::refreshTree()
@@ -892,22 +773,14 @@ void AppController::refreshTree()
         return;
     // The focus is gone, no notebook any more, or belongs to another library.
     const auto gone = [this](const QString &folder) {
-        return !folder.isEmpty() && !QFileInfo(libraryPath() + QLatin1Char('/') + folder).isDir();
+        return !folder.isEmpty() && !isFolder(folder);
     };
-    if (gone(m_folderFocus)) {
-        m_folderFocus.clear();
-        QSettings().remove(QStringLiteral("tree/focus"));
-        Q_EMIT treeViewChanged();
-    }
-    if (gone(m_notebookFocus) || (!m_notebookFocus.isEmpty() && notebookName(m_notebookFocus).isEmpty())) {
-        m_notebookFocus.clear();
-        QSettings().remove(QStringLiteral("tree/notebookFocus"));
-        Q_EMIT treeViewChanged();
-    }
+    clearFocus(gone(m_folderFocus),
+               gone(m_notebookFocus) || (!m_notebookFocus.isEmpty() && notebookName(m_notebookFocus).isEmpty()));
     QStringList expanded(m_expanded.begin(), m_expanded.end());
     attempt([&] {
         const rust::Vec<TreeRow> rows =
-            (*m_library)->rows(toStd(expanded.join(QLatin1Char('\n'))),
+            library().rows(toStd(expanded.join(u'\n')),
                                static_cast<std::uint8_t>(treeFilter()), m_notebookView,
                                toStd(treeFocus()), toStd(m_keepVisible));
         QList<NotebookModel::Row> out;
@@ -921,7 +794,7 @@ void AppController::refreshTree()
         m_tree.setRows(std::move(out));
     });
     m_tree.setCurrent(currentPage());
-    rewatch();
+    QTimer::singleShot(0, this, &AppController::renewWatch);
 }
 
 void AppController::rewatch()
@@ -932,13 +805,13 @@ void AppController::rewatch()
     const QString root = libraryPath();
     QSet<QString> wanted{root};
     for (const QString &folder : std::as_const(m_expanded)) {
-        const QString dir = root + QLatin1Char('/') + folder;
+        const QString dir = root + u'/' + folder;
         if (QFileInfo(dir).isDir())
             wanted.insert(dir);
     }
     for (const QString &page : {currentPage(), otherPage()})
         if (!page.isEmpty())
-            wanted.insert(toQ((*m_library)->page_file(toStd(page))));
+            wanted.insert(pageFile(page));
     // The page file is always re-added: an atomic save replaces it.
     const QStringList files = m_watcher.files();
     if (!files.isEmpty())
@@ -953,6 +826,18 @@ void AppController::rewatch()
         m_watcher.addPaths(QStringList(wanted.begin(), wanted.end()));
 }
 
+void AppController::renewWatch()
+{
+    rewatch();
+    // A save still being written renews the watch once it is done.
+    if (!m_library || library().saving())
+        return;
+    // A change made while the files were not watched is never reported.
+    for (const QString &page : {currentPage(), otherPage()})
+        if (!page.isEmpty() && library().changed_on_disk(toStd(page)))
+            onFileChanged(pageFile(page));
+}
+
 void AppController::openPage(const QString &path)
 {
     showPage(path, false);
@@ -960,40 +845,40 @@ void AppController::openPage(const QString &path)
 
 void AppController::showPage(const QString &path, bool newTab)
 {
-    if (!m_library || !m_canvas)
+    if (!m_library || !m_active.canvas)
         return;
     // A page shows in one half only: its own.
     if (m_other.tabs.contains(path))
         activate(m_other.canvas);
-    m_canvas->finishTextEditing();
+    m_active.canvas->finishTextEditing();
     if (!flushPage())
         return;
     const QString before = currentPage();
-    CanvasEngine &engine = m_canvas->engine();
-    if (m_openPages.contains(before))
-        m_views.insert(before, {engine.zoom(), engine.offset_x(), engine.offset_y()});
-    const bool ok = attempt([&] { (*m_library)->load_into(toStd(path), engine); });
+    CanvasEngine &engine = m_active.canvas->engine();
+    if (m_active.tabs.contains(before))
+        m_active.views.insert(before, viewOf(engine));
+    const bool ok = attempt([&] { library().load_into(toStd(path), engine); });
     if (!ok)
         return;
     // A tab comes back scrolled where it was left.
-    if (const auto view = m_views.constFind(path); view != m_views.cend())
+    if (const auto view = m_active.views.constFind(path); view != m_active.views.cend())
         engine.set_view(view->zoom, view->x, view->y);
-    m_canvas->documentReplaced();
-    m_savedRevision = m_canvas->revision();
+    m_active.canvas->documentReplaced();
+    m_active.savedRevision = m_active.canvas->revision();
     setDirty(false);
     storePanes();
-    if (!m_openPages.contains(path)) {
-        QStringList tabs = m_openPages;
-        const qsizetype preview = tabs.indexOf(m_previewPage);
+    if (!m_active.tabs.contains(path)) {
+        QStringList tabs = m_active.tabs;
+        const qsizetype preview = tabs.indexOf(m_active.preview);
         if (!newTab && preview >= 0) {
-            m_views.remove(m_previewPage);
+            m_active.views.remove(m_active.preview);
             tabs[preview] = path;
         } else {
             const qsizetype at = tabs.indexOf(before);
             tabs.insert(at < 0 ? tabs.size() : at + 1, path);
         }
         if (!newTab)
-            m_previewPage = path;
+            m_active.preview = path;
         setOpenPages(tabs);
     } else if (newTab) {
         keepTab(path);
@@ -1001,41 +886,39 @@ void AppController::showPage(const QString &path, bool newTab)
     if (m_holdRecent)
         m_heldRecent << path;
     else
-        attempt([&] { (*m_library)->add_recent(toStd(path)); });
+        attempt([&] { library().add_recent(toStd(path)); });
     expandTo(path);
     // The open page is always in the sidebar.
-    clearFocusOutside(path);
+    clearFocus(!inside(path, m_folderFocus), !inside(path, m_notebookFocus));
     refreshTree();
     Q_EMIT currentPageChanged();
 }
 
+void AppController::expand(const QString &folder)
+{
+    if (m_expanded.contains(folder))
+        return;
+    m_expanded.insert(folder);
+    storeExpanded();
+}
+
 void AppController::expandTo(const QString &path)
 {
-    QString folder = parentOf(path);
-    bool changed = false;
-    while (!folder.isEmpty()) {
-        if (!m_expanded.contains(folder)) {
-            m_expanded.insert(folder);
-            changed = true;
-        }
-        folder = parentOf(folder);
-    }
-    if (changed)
-        storeExpanded();
+    for (QString folder = parentOf(path); !folder.isEmpty(); folder = parentOf(folder))
+        expand(folder);
 }
 
 void AppController::storeExpanded()
 {
     QStringList list(m_expanded.begin(), m_expanded.end());
     list.sort();
-    QSettings().setValue(QStringLiteral("tree/expanded"), list);
+    QSettings().setValue(u"tree/expanded"_s, list);
 }
 
 void AppController::toggleExpanded(const QString &path)
 {
     if (!m_expanded.remove(path))
-        m_expanded.insert(path);
-    storeExpanded();
+        expand(path);
     refreshTree();
 }
 
@@ -1043,18 +926,15 @@ QString AppController::newFolder(const QString &parent, bool section)
 {
     if (!m_library)
         return {};
-    QString path;
-    attempt([&] {
+    const QString path = resultOf([&] {
         const QString base = section ? tr("New section") : tr("New folder");
-        const rust::String name = (*m_library)->unique_name(toStd(parent), toStd(base));
-        path = toQ((*m_library)->create_folder(toStd(parent), name));
+        return toQ(library().create_folder(toStd(parent), library().unique_name(toStd(parent), toStd(base))));
     });
     if (path.isEmpty())
         return {};
     // Like a new notebook, so it is never an empty, hidden folder.
     if (section && !createPage(path).isEmpty()) {
-        m_expanded.insert(path);
-        storeExpanded();
+        expand(path);
     }
     // Shown even while empty folders are hidden, to be named right away.
     m_keepVisible = path;
@@ -1073,17 +953,16 @@ QString AppController::addNotebook(const QString &location, const QString &name,
     QString page;
     const bool ok = attempt([&] {
         if (ownFolder) {
-            const rust::String unique = (*m_library)->unique_name(toStd(location), toStd(name.trimmed()));
-            folder = toQ((*m_library)->create_folder(toStd(location), unique));
+            const rust::String unique = library().unique_name(toStd(location), toStd(name.trimmed()));
+            folder = toQ(library().create_folder(toStd(location), unique));
         }
-        (*m_library)->set_notebook(toStd(folder), toStd(name));
+        library().set_notebook(toStd(folder), toStd(name));
     });
     if (!ok || folder.isEmpty())
         return {};
     if (ownFolder)
         page = createPage(folder);
-    m_expanded.insert(folder);
-    storeExpanded();
+    expand(folder);
     if (!page.isEmpty())
         openInNewTab(page);
     else
@@ -1094,25 +973,25 @@ QString AppController::addNotebook(const QString &location, const QString &name,
 
 QVariantMap AppController::newPagePaper() const
 {
-    QString kind = QStringLiteral("endless");
-    QString pattern = QStringLiteral("dotted");
+    QString kind = u"endless"_s;
+    QString pattern = u"dotted"_s;
     bool landscape = false;
     const QSettings settings;
-    if (settings.value(QStringLiteral("pages/useDefault"), false).toBool()) {
-        kind = settings.value(QStringLiteral("pages/kind"), kind).toString();
-        landscape = settings.value(QStringLiteral("pages/landscape"), false).toBool();
-        pattern = settings.value(QStringLiteral("pages/pattern"), pattern).toString();
-    } else if (m_canvas && m_canvas->pageKind() != QLatin1String("pdf")) {
-        kind = m_canvas->pageKind();
-        landscape = m_canvas->pageLandscape();
-        pattern = m_canvas->pagePattern();
+    if (settings.value(u"pages/useDefault"_s, false).toBool()) {
+        kind = settings.value(u"pages/kind"_s, kind).toString();
+        landscape = settings.value(u"pages/landscape"_s, false).toBool();
+        pattern = settings.value(u"pages/pattern"_s, pattern).toString();
+    } else if (m_active.canvas && m_active.canvas->pageKind() != "pdf"_L1) {
+        kind = m_active.canvas->pageKind();
+        landscape = m_active.canvas->pageLandscape();
+        pattern = m_active.canvas->pagePattern();
     }
-    return {{QStringLiteral("kind"), kind}, {QStringLiteral("landscape"), landscape}, {QStringLiteral("pattern"), pattern}};
+    return {{u"kind"_s, kind}, {u"landscape"_s, landscape}, {u"pattern"_s, pattern}};
 }
 
 QString AppController::addPage(const QString &folder, const QString &name, const QVariantMap &paper)
 {
-    if (!m_library || !m_canvas || !ensureFolder(folder))
+    if (!m_library || !m_active.canvas || !ensureFolder(folder))
         return {};
     const QString path = createPage(folder, name, paper);
     if (!path.isEmpty()) {
@@ -1124,11 +1003,11 @@ QString AppController::addPage(const QString &folder, const QString &name, const
 
 bool AppController::ensureFolder(const QString &folder)
 {
-    if (folder != inboxFolder() || QFileInfo(libraryPath() + QLatin1Char('/') + folder).isDir())
+    if (folder != inboxFolder() || isFolder(folder))
         return true;
     return attempt([&] {
-        (*m_library)->create_folder("", toStd(folder));
-        (*m_library)->set_notebook(toStd(folder), toStd(folder));
+        library().create_folder("", toStd(folder));
+        library().set_notebook(toStd(folder), toStd(folder));
     });
 }
 
@@ -1156,79 +1035,55 @@ QString AppController::defaultNotebookLocation() const
 QString AppController::placeLabel(const QString &folder) const
 {
     QStringList parts{displayName(QString())};
-    const QStringList names = folder.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const QStringList names = folder.split(u'/', Qt::SkipEmptyParts);
     for (qsizetype i = 0; i < names.size(); ++i) {
-        const QString notebook = notebookName(names.mid(0, i + 1).join(QLatin1Char('/')));
+        const QString notebook = notebookName(names.mid(0, i + 1).join(u'/'));
         parts << (notebook.isEmpty() ? names[i] : notebook);
     }
-    return parts.join(QStringLiteral(" \u203a "));
+    return parts.join(u" \u203a "_s);
 }
 
 QVariantList AppController::notebookList() const
 {
-    QVariantList out;
-    if (!m_library)
-        return out;
-    const QStringList lines = toQ((*m_library)->notebook_list()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (const QString &line : lines)
-        out.append(QVariantMap{{QStringLiteral("path"), line.section(QLatin1Char('\t'), 0, 0)},
-                               {QStringLiteral("name"), line.section(QLatin1Char('\t'), 1)}});
-    return out;
+    return m_library ? placeRows(library().notebook_list()) : QVariantList();
 }
 
 QString AppController::uniqueName(const QString &folder, const QString &name) const
 {
-    return m_library ? toQ((*m_library)->unique_name(toStd(folder), toStd(name.trimmed()))) : name;
+    return m_library ? toQ(library().unique_name(toStd(folder), toStd(name.trimmed()))) : name;
 }
 
 QVariantList AppController::pageTargets() const
 {
-    QVariantList out;
     if (!m_library)
-        return out;
+        return {};
+    QVariantList out = placeRows(library().page_targets());
     const QString inbox = inboxFolder();
-    bool hasInbox = false;
-    const QStringList lines = toQ((*m_library)->page_targets()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (const QString &line : lines) {
-        const QString path = line.section(QLatin1Char('\t'), 0, 0);
-        hasInbox = hasInbox || path == inbox;
-        out.append(QVariantMap{{QStringLiteral("path"), path},
-                               {QStringLiteral("label"), line.section(QLatin1Char('\t'), 1)}});
-    }
-    if (!hasInbox)
-        out.prepend(QVariantMap{{QStringLiteral("path"), inbox}, {QStringLiteral("label"), inbox}});
+    const auto isInbox = [&](const QVariant &target) { return target.toMap().value(u"path"_s) == inbox; };
+    if (std::none_of(out.cbegin(), out.cend(), isInbox))
+        out.prepend(QVariantMap{{u"path"_s, inbox}, {u"name"_s, inbox}});
     return out;
 }
 
 QVariantList AppController::subfolders(const QString &folder) const
 {
-    QVariantList out;
-    if (!m_library)
-        return out;
-    const QStringList lines = toQ((*m_library)->subfolders(toStd(folder))).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (const QString &line : lines) {
-        const QString name = line.section(QLatin1Char('\t'), 0, 0);
-        out.append(QVariantMap{{QStringLiteral("name"), name},
-                               {QStringLiteral("path"), folder.isEmpty() ? name : folder + QLatin1Char('/') + name},
-                               {QStringLiteral("notebook"), line.section(QLatin1Char('\t'), 1)}});
-    }
-    return out;
+    return m_library ? placeRows(library().subfolders(toStd(folder))) : QVariantList();
 }
 
 void AppController::setNotebook(const QString &folder, const QString &name)
 {
-    if (m_library && attempt([&] { (*m_library)->set_notebook(toStd(folder), toStd(name)); }))
+    if (m_library && attempt([&] { library().set_notebook(toStd(folder), toStd(name)); }))
         refreshTree();
 }
 
 QString AppController::notebookName(const QString &folder) const
 {
-    return m_library ? toQ((*m_library)->notebook_name(toStd(folder))) : QString();
+    return m_library ? toQ(library().notebook_name(toStd(folder))) : QString();
 }
 
 QString AppController::notebookOf(const QString &path) const
 {
-    return m_library ? toQ((*m_library)->notebook_of(toStd(path))) : QString();
+    return m_library ? toQ(library().notebook_of(toStd(path))) : QString();
 }
 
 QString AppController::dataDir()
@@ -1243,14 +1098,14 @@ QString AppController::dataDir()
 void AppController::showLibraryData()
 {
     if (m_library)
-        QDesktopServices::openUrl(QUrl::fromLocalFile(toQ((*m_library)->data_dir())));
+        QDesktopServices::openUrl(QUrl::fromLocalFile(toQ(library().data_dir())));
 }
 
 QString AppController::displayName(const QString &path) const
 {
-    const QString name = (path.isEmpty() ? libraryPath() : path).section(QLatin1Char('/'), -1);
+    const QString name = (path.isEmpty() ? libraryPath() : path).section(u'/', -1);
     // PDFs show without their extension, as in the sidebar.
-    if (!path.isEmpty() && name.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive))
+    if (!path.isEmpty() && isPdf(name))
         return name.chopped(4);
     return name;
 }
@@ -1260,157 +1115,127 @@ void AppController::showInNotebooks(const QString &path)
     setNotebookView(true);
     if (!inside(path, m_notebookFocus))
         setTreeFocus(QString());
-    m_expanded.insert(path);
-    storeExpanded();
+    expand(path);
     refreshTree();
     Q_EMIT revealRequested(path);
 }
 
 QString AppController::createPage(const QString &parent, const QString &baseName, const QVariantMap &paper)
 {
-    if (!m_library || !m_canvas)
+    if (!m_library || !m_active.canvas)
         return {};
-    QString path;
-    attempt([&] {
+    return resultOf([&] {
         const QString base = baseName.trimmed().isEmpty() ? tr("Untitled page") : baseName.trimmed();
-        const rust::String name = (*m_library)->unique_name(toStd(parent), toStd(base));
         const QVariantMap style = paper.isEmpty() ? newPagePaper() : paper;
-        path = toQ((*m_library)->create_page_styled(
-            toStd(parent), name, m_canvas->engine(), toStd(style.value(QStringLiteral("kind")).toString()),
-            style.value(QStringLiteral("landscape")).toBool(),
-            toStd(style.value(QStringLiteral("pattern")).toString())));
+        return toQ(library().create_page_styled(
+            toStd(parent), library().unique_name(toStd(parent), toStd(base)), m_active.canvas->engine(),
+            toStd(style.value(u"kind"_s).toString()), style.value(u"landscape"_s).toBool(),
+            toStd(style.value(u"pattern"_s).toString())));
     });
-    return path;
+}
+
+QString AppController::relocate(const QString &path, const std::function<rust::String()> &move)
+{
+    if (!m_library || !prepareClose())
+        return {};
+    const rust::Vec<rust::String> linked = linkedPages(path);
+    const QString to = resultOf([&] { return toQ(move()); });
+    if (to.isEmpty())
+        return {};
+    followMove(path, to);
+    relinkPages(linked, path, to);
+    refreshTree();
+    refreshIndex();
+    Q_EMIT currentPageChanged();
+    return to;
 }
 
 QString AppController::rename(const QString &path, const QString &name)
 {
-    if (!m_library)
-        return {};
-    if (!prepareClose())
-        return {};
-    const rust::Vec<rust::String> linked = linkedPages(path);
-    QString renamed;
-    attempt([&] { renamed = toQ((*m_library)->rename(toStd(path), toStd(name))); });
-    if (renamed.isEmpty())
-        return {};
-    if (m_keepVisible == path)
-        m_keepVisible = renamed;
-    // Keep expansion state for a renamed folder and everything inside it.
-    QSet<QString> updated;
-    for (const QString &e : std::as_const(m_expanded))
-        updated.insert(moved(e, path, renamed));
-    m_expanded = updated;
-    storeExpanded();
-    followMove(path, renamed);
-    relinkPages(linked, path, renamed);
-    if (!currentPage().isEmpty())
-        storePanes();
-    refreshTree();
-    refreshIndex();
-    Q_EMIT currentPageChanged();
-    return renamed;
+    return relocate(path, [&] {
+        const rust::String renamed = library().rename(toStd(path), toStd(name));
+        if (m_keepVisible == path)
+            m_keepVisible = toQ(renamed);
+        return renamed;
+    });
 }
 
 QString AppController::moveTo(const QString &path, const QString &parent)
 {
-    if (!m_library || parentOf(path) == parent)
+    if (parentOf(path) == parent)
         return {};
-    if (!prepareClose())
+    const QString to = relocate(path, [&] {
+        const rust::String place = library().move_to(toStd(path), toStd(parent), -1);
+        m_keepVisible = toQ(place);
+        expandTo(m_keepVisible);
+        return place;
+    });
+    if (to.isEmpty())
         return {};
-    const rust::Vec<rust::String> linked = linkedPages(path);
-    QString moved;
-    if (!attempt([&] { moved = toQ((*m_library)->move_to(toStd(path), toStd(parent), -1)); }))
-        return {};
-    // Expansion follows the move; the new place opens.
-    QSet<QString> updated;
-    for (const QString &e : std::as_const(m_expanded))
-        updated.insert(AppController::moved(e, path, moved));
-    for (QString folder = parent; !folder.isEmpty(); folder = parentOf(folder))
-        updated.insert(folder);
-    m_expanded = updated;
-    storeExpanded();
-    followMove(path, moved);
-    relinkPages(linked, path, moved);
-    m_keepVisible = moved;
-    if (!currentPage().isEmpty())
-        storePanes();
-    refreshTree();
-    refreshIndex();
-    Q_EMIT currentPageChanged();
-    const QString notebook = notebookName(notebookOf(moved));
+    const QString notebook = notebookName(notebookOf(to));
     Q_EMIT notice(tr("Moved to %1.").arg(notebook.isEmpty() ? displayName(parent) : notebook));
-    return moved;
+    return to;
+}
+
+QString AppController::neighbourOf(const QString &path) const
+{
+    // The next tab that stays, else the last one.
+    const QStringList &tabs = m_active.tabs;
+    const qsizetype at = tabs.indexOf(currentPage());
+    for (qsizetype i = at + 1; i < tabs.size(); ++i)
+        if (!inside(tabs[i], path))
+            return tabs[i];
+    for (qsizetype i = tabs.size() - 1; i >= 0; --i)
+        if (!inside(tabs[i], path))
+            return tabs[i];
+    // Without tabs, the page after it in the sidebar, else the one before.
+    const QString parent = parentOf(path);
+    QStringList pages;
+    for (const NotebookModel::Row &row : m_tree.rows()) {
+        if (!row.quick && row.placeholder.isEmpty() && !row.isFolder && !row.isFile
+            && (row.path == path || parentOf(row.path) == parent) && !pages.contains(row.path))
+            pages << row.path;
+    }
+    const qsizetype own = pages.indexOf(path);
+    return own < 0 ? QString() : pages.value(own + 1, pages.value(own - 1));
+}
+
+QString AppController::shownName(const QString &path) const
+{
+    for (const NotebookModel::Row &row : m_tree.rows())
+        if (row.path == path)
+            return row.isNotebook && !row.notebookName.isEmpty() ? row.notebookName : row.name;
+    return path.section(u'/', -1);
 }
 
 void AppController::remove(const QString &path)
 {
     if (!m_library)
         return;
-    const QString open = currentPage();
-    const bool openInside = inside(open, path) && !open.isEmpty();
-    const QString besideOpen = otherPage();
-    const bool besideInside = !besideOpen.isEmpty() && inside(besideOpen, path);
-    if ((openInside || besideInside) && !prepareClose())
+    const auto goes = [&](const QString &page) { return !page.isEmpty() && inside(page, path); };
+    const bool openGoes = goes(currentPage());
+    const bool besideGoes = goes(otherPage());
+    if ((openGoes || besideGoes) && !prepareClose())
         return;
-    // Where to go instead: the next tab, else the next page beside it, else the one before.
-    QStringList tabs;
-    for (const QString &page : std::as_const(m_openPages))
-        if (!inside(page, path))
-            tabs << page;
-    QString neighbour;
-    if (openInside && !tabs.isEmpty()) {
-        const qsizetype at = m_openPages.indexOf(open);
-        for (qsizetype i = 1; i < m_openPages.size() && neighbour.isEmpty(); ++i)
-            if (tabs.contains(m_openPages.value(at + i)))
-                neighbour = m_openPages.at(at + i);
-        if (neighbour.isEmpty())
-            neighbour = tabs.last();
-    } else if (openInside) {
-        const QString parent = parentOf(path);
-        QStringList pages;
-        for (const NotebookModel::Row &row : m_tree.rows()) {
-            if (!row.quick && row.placeholder.isEmpty() && !row.isFolder && !row.isFile
-                && (row.path == path || parentOf(row.path) == parent) && !pages.contains(row.path))
-                pages << row.path;
-        }
-        const qsizetype at = pages.indexOf(path);
-        if (at >= 0 && at + 1 < pages.size())
-            neighbour = pages.at(at + 1);
-        else if (at > 0)
-            neighbour = pages.at(at - 1);
-    }
-    QString name;
-    for (const NotebookModel::Row &row : m_tree.rows())
-        if (row.path == path)
-            name = row.isNotebook && !row.notebookName.isEmpty() ? row.notebookName : row.name;
-    if (name.isEmpty())
-        name = path.section(QLatin1Char('/'), -1);
-    QString id;
-    if (!attempt([&] { id = toQ((*m_library)->remove(toStd(path))); }))
+    const QString neighbour = openGoes ? neighbourOf(path) : QString();
+    const QString name = shownName(path);
+    const QString id = resultOf([&] { return toQ(library().remove(toStd(path))); });
+    if (id.isEmpty())
         return;
-    for (const QString &page : std::as_const(m_openPages))
-        if (!tabs.contains(page))
-            m_views.remove(page);
-    setOpenPages(tabs);
-    // The other half of a split loses it too, and shows another of its tabs.
-    QStringList besideTabs;
-    for (const QString &page : std::as_const(m_other.tabs)) {
-        if (inside(page, path))
-            m_other.views.remove(page);
-        else
-            besideTabs << page;
+    for (Pane *pane : {&m_active, &m_other}) {
+        pane->tabs.removeIf(goes);
+        pane->views.removeIf([&](const auto &view) { return goes(view.key()); });
+        if (goes(pane->preview))
+            pane->preview.clear();
     }
-    m_other.tabs = besideTabs;
-    if (!besideTabs.contains(m_other.preview))
-        m_other.preview.clear();
-    if (besideInside && m_other.canvas) {
-        if (besideTabs.isEmpty()) {
-            blank(m_other.canvas, m_other.savedRevision);
+    // The other half of a split shows another of its tabs.
+    if (besideGoes && m_other.canvas) {
+        if (m_other.tabs.isEmpty()) {
+            empty(m_other);
         } else {
-            InkCanvas *back = m_canvas;
+            InkCanvas *back = m_active.canvas;
             activate(m_other.canvas);
-            openPage(besideTabs.first());
+            openPage(m_active.tabs.first());
             activate(back);
         }
     }
@@ -1418,13 +1243,10 @@ void AppController::remove(const QString &path)
     Q_EMIT openPagesChanged();
     refreshTree();
     refreshIndex();
-    if (openInside) {
-        if (!neighbour.isEmpty()) {
-            openPage(neighbour);
-        } else {
-            unloadPage();
-        }
-    }
+    if (!neighbour.isEmpty())
+        openPage(neighbour);
+    else if (openGoes)
+        unloadPage();
     Q_EMIT trashed(name, id);
 }
 
@@ -1436,22 +1258,25 @@ QString AppController::readableOrError(const QString &fileOrUrl)
     return file;
 }
 
-void AppController::blank(InkCanvas *canvas, quint64 &savedRevision)
+void AppController::empty(Pane &pane)
 {
-    canvas->engine().unload();
-    canvas->documentReplaced();
-    savedRevision = canvas->revision();
+    pane.tabs.clear();
+    pane.preview.clear();
+    pane.views.clear();
+    if (!pane.canvas)
+        return;
+    pane.canvas->engine().unload();
+    pane.canvas->documentReplaced();
+    pane.savedRevision = pane.canvas->revision();
 }
 
 void AppController::unloadPage()
 {
-    setOpenPages({});
-    m_views.clear();
-    blank(m_canvas, m_savedRevision);
+    empty(m_active);
     setDirty(false);
     storePanes();
     refreshTree();
-    rewatch();
+    Q_EMIT openPagesChanged();
     Q_EMIT currentPageChanged();
     // The emptied half of a split gives way to the other.
     if (!m_other.tabs.isEmpty())
@@ -1463,16 +1288,13 @@ QVariantList AppController::trashRows()
     QVariantList out;
     if (!m_library)
         return out;
-    rust::Vec<TrashRow> rows;
-    if (!attempt([&] { rows = (*m_library)->trash_rows(); }))
-        return out;
-    for (const TrashRow &row : rows) {
+    for (const TrashRow &row : resultOf([&] { return library().trash_rows(); })) {
         out << QVariantMap{
-            {QStringLiteral("id"), toQ(row.id)},
-            {QStringLiteral("name"), toQ(row.name)},
-            {QStringLiteral("location"), toQ(row.location)},
-            {QStringLiteral("kind"), toQ(row.kind)},
-            {QStringLiteral("deleted"), QDateTime::fromMSecsSinceEpoch(qint64(row.deleted))},
+            {u"id"_s, toQ(row.id)},
+            {u"name"_s, toQ(row.name)},
+            {u"location"_s, toQ(row.location)},
+            {u"kind"_s, toQ(row.kind)},
+            {u"deleted"_s, QDateTime::fromMSecsSinceEpoch(qint64(row.deleted))},
         };
     }
     return out;
@@ -1482,30 +1304,30 @@ QString AppController::restoreFromTrash(const QString &id)
 {
     if (!m_library)
         return {};
-    QString rel;
-    if (!attempt([&] { rel = toQ((*m_library)->restore(toStd(id))); }))
+    const QString rel = resultOf([&] { return toQ(library().restore(toStd(id))); });
+    if (rel.isEmpty())
         return {};
     m_keepVisible = rel;
     refreshTree();
     refreshIndex();
     // A page opens; a folder is revealed.
-    if (QFileInfo(libraryPath() + QLatin1Char('/') + rel).isDir())
+    if (isFolder(rel))
         reveal(rel);
     else
         openInNewTab(rel);
-    Q_EMIT notice(tr("“%1” is back.").arg(rel.section(QLatin1Char('/'), -1)));
+    Q_EMIT notice(tr("“%1” is back.").arg(rel.section(u'/', -1)));
     return rel;
 }
 
 void AppController::purgeFromTrash(const QString &id)
 {
     if (m_library)
-        attempt([&] { (*m_library)->purge(toStd(id)); });
+        attempt([&] { library().purge(toStd(id)); });
 }
 
 void AppController::emptyTrash()
 {
-    if (m_library && attempt([&] { (*m_library)->empty_trash(); }))
+    if (m_library && attempt([&] { library().empty_trash(); }))
         Q_EMIT notice(tr("The trash is empty."));
 }
 
@@ -1514,13 +1336,10 @@ QVariantList AppController::pageVersions(const QString &path)
     QVariantList out;
     if (!m_library || path.isEmpty())
         return out;
-    rust::Vec<std::uint64_t> saved;
-    if (!attempt([&] { saved = (*m_library)->versions(toStd(path)); }))
-        return out;
-    for (const std::uint64_t ms : saved) {
+    for (const std::uint64_t ms : resultOf([&] { return library().versions(toStd(path)); })) {
         out << QVariantMap{
-            {QStringLiteral("saved"), double(ms)},
-            {QStringLiteral("date"), QDateTime::fromMSecsSinceEpoch(qint64(ms))},
+            {u"saved"_s, double(ms)},
+            {u"date"_s, QDateTime::fromMSecsSinceEpoch(qint64(ms))},
         };
     }
     return out;
@@ -1533,7 +1352,7 @@ bool AppController::restoreVersion(const QString &path, double saved)
     const bool isOpen = path == currentPage();
     if ((isOpen || path == otherPage()) && !prepareClose())
         return false;
-    if (!attempt([&] { (*m_library)->restore_version(toStd(path), std::uint64_t(saved)); }))
+    if (!attempt([&] { library().restore_version(toStd(path), std::uint64_t(saved)); }))
         return false;
     if (isOpen)
         openPage(path);
@@ -1547,12 +1366,11 @@ QString AppController::copyVersion(const QString &path, double saved)
     if (!m_library)
         return {};
     const QDateTime when = QDateTime::fromMSecsSinceEpoch(qint64(saved));
-    QString stem = path.section(QLatin1Char('/'), -1);
-    if (stem.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive))
-        stem.chop(4);
-    const QString name = tr("%1 (%2)").arg(stem, when.toString(QStringLiteral("yyyy-MM-dd HH.mm")));
-    QString rel;
-    if (!attempt([&] { rel = toQ((*m_library)->copy_version(toStd(path), std::uint64_t(saved), toStd(name))); }))
+    const QString name = tr("%1 (%2)").arg(displayName(path), when.toString(u"yyyy-MM-dd HH.mm"_s));
+    const QString rel = resultOf([&] {
+        return toQ(library().copy_version(toStd(path), std::uint64_t(saved), toStd(name)));
+    });
+    if (rel.isEmpty())
         return {};
     m_keepVisible = rel;
     refreshTree();
@@ -1563,34 +1381,34 @@ QString AppController::copyVersion(const QString &path, double saved)
 
 void AppController::setColor(const QString &path, const QString &color)
 {
-    if (m_library && attempt([&] { (*m_library)->set_color(toStd(path), toStd(color)); }))
+    if (m_library && attempt([&] { library().set_color(toStd(path), toStd(color)); }))
         refreshTree();
 }
 
-QStringList AppController::moveSiblings(const QString &path, bool *notebookList) const
+bool AppController::inNotebookList(const QString &path) const
 {
-    const auto notebook = std::find_if(m_tree.rows().cbegin(), m_tree.rows().cend(), [&](const auto &row) {
+    return m_notebookView && std::any_of(m_tree.rows().cbegin(), m_tree.rows().cend(), [&](const auto &row) {
         return !row.quick && row.path == path && row.isNotebook && row.depth == 0;
     });
-    *notebookList = m_notebookView && notebook != m_tree.rows().cend();
-    QStringList siblings;
-    if (*notebookList) {
-        for (const NotebookModel::Row &row : m_tree.rows())
-            if (!row.quick && row.isNotebook && row.depth == 0 && !siblings.contains(row.path))
-                siblings << row.path;
-        return siblings;
-    }
+}
+
+QStringList AppController::moveSiblings(const QString &path) const
+{
+    const bool notebooks = inNotebookList(path);
     const QString parent = parentOf(path);
-    for (const NotebookModel::Row &row : m_tree.rows())
-        if (!row.quick && row.placeholder.isEmpty() && parentOf(row.path) == parent && !siblings.contains(row.path))
+    QStringList siblings;
+    for (const NotebookModel::Row &row : m_tree.rows()) {
+        const bool sibling = notebooks ? row.isNotebook && row.depth == 0
+                                       : row.placeholder.isEmpty() && parentOf(row.path) == parent;
+        if (sibling && !row.quick && !siblings.contains(row.path))
             siblings << row.path;
+    }
     return siblings;
 }
 
 int AppController::moveOptions(const QString &path) const
 {
-    bool notebookList = false;
-    const QStringList siblings = moveSiblings(path, &notebookList);
+    const QStringList siblings = moveSiblings(path);
     const qsizetype index = siblings.indexOf(path);
     if (index < 0)
         return 0;
@@ -1599,8 +1417,7 @@ int AppController::moveOptions(const QString &path) const
 
 void AppController::moveBeside(const QString &path, const QString &target)
 {
-    bool notebookList = false;
-    const QStringList siblings = moveSiblings(path, &notebookList);
+    const QStringList siblings = moveSiblings(path);
     const qsizetype from = siblings.indexOf(path);
     const qsizetype to = siblings.indexOf(target);
     if (from >= 0 && to >= 0 && from != to)
@@ -1611,31 +1428,28 @@ void AppController::moveBy(const QString &path, int delta)
 {
     if (!m_library)
         return;
-    bool notebookList = false;
-    const QStringList siblings = moveSiblings(path, &notebookList);
-    if (notebookList) {
-        if (attempt([&] {
-                (*m_library)->move_notebook(toStd(path), delta, toStd(treeFocus()));
-            }))
-            refreshTree();
-        return;
-    }
-    const qsizetype index = siblings.indexOf(path);
-    const qsizetype target = index + delta;
-    if (index < 0 || target < 0 || target >= siblings.size())
-        return;
-    const QString parent = parentOf(path);
-    if (attempt([&] { (*m_library)->move_to(toStd(path), toStd(parent), int(target)); }))
+    const bool ok = attempt([&] {
+        if (inNotebookList(path)) {
+            library().move_notebook(toStd(path), delta, toStd(treeFocus()));
+            return;
+        }
+        const QStringList siblings = moveSiblings(path);
+        const qsizetype index = siblings.indexOf(path);
+        const qsizetype target = index + delta;
+        if (index >= 0 && target >= 0 && target < siblings.size())
+            library().move_to(toStd(path), toStd(parentOf(path)), int(target));
+    });
+    if (ok)
         refreshTree();
 }
 
 void AppController::onCanvasEdited()
 {
-    if (!m_canvas || m_canvas->revision() == m_savedRevision)
+    if (!m_active.canvas || m_active.canvas->revision() == m_active.savedRevision)
         return;
     setDirty(true);
-    if (m_library && (*m_library)->can_redo_sheets()) {
-        (*m_library)->drop_sheet_redo();
+    if (m_library && library().can_redo_sheets()) {
+        library().drop_sheet_redo();
         updatePageSteps();
     }
     // Writing on a preview keeps its tab.
@@ -1649,9 +1463,9 @@ void AppController::onCanvasEdited()
 
 void AppController::setDirty(bool dirty)
 {
-    if (dirty == m_dirty)
+    if (dirty == m_active.dirty)
         return;
-    m_dirty = dirty;
+    m_active.dirty = dirty;
     Q_EMIT unsavedChanged();
 }
 
@@ -1660,23 +1474,23 @@ void AppController::setAutosaveDelay(int ms)
     if (ms == autosaveDelay())
         return;
     m_saveTimer.setInterval(ms);
-    QSettings().setValue(QStringLiteral("saving/delay"), ms);
-    if (ms > 0 && m_dirty)
+    QSettings().setValue(u"saving/delay"_s, ms);
+    if (ms > 0 && m_active.dirty)
         m_saveTimer.start();
     Q_EMIT autosaveDelayChanged();
 }
 
 void AppController::save()
 {
-    if (m_canvas)
-        m_canvas->commitTextDraft();
+    if (m_active.canvas)
+        m_active.canvas->commitTextDraft();
     queueSave();
 }
 
 void AppController::saveNow()
 {
-    if (m_canvas)
-        m_canvas->finishTextEditing();
+    if (m_active.canvas)
+        m_active.canvas->finishTextEditing();
     queueSave();
 }
 
@@ -1684,29 +1498,39 @@ bool AppController::flushPage()
 {
     saveNow();
     finishSaves();
-    if (m_dirty)
+    if (m_active.dirty)
         Q_EMIT saveBlocked(currentTitle(), m_saveError);
-    return !m_dirty;
+    return !m_active.dirty;
 }
 
 void AppController::discardChanges()
 {
-    if (!m_library || !m_canvas)
+    if (!m_library || !m_active.canvas)
         return;
     m_recognitionUnsaved = false;
     setDirty(false);
     const QString page = currentPage();
-    CanvasEngine &engine = m_canvas->engine();
-    const View view{engine.zoom(), engine.offset_x(), engine.offset_y()};
-    if (!QFileInfo::exists(toQ((*m_library)->page_file(toStd(page))))
-        || !attempt([&] { (*m_library)->load_into(toStd(page), engine); })) {
-        (*m_library)->close_page();
+    if (!QFileInfo::exists(pageFile(page)) || !reload(m_active, page)) {
+        library().close_page();
         unloadPage();
-        return;
     }
+}
+
+bool AppController::reload(Pane &pane, const QString &page)
+{
+    CanvasEngine &engine = pane.canvas->engine();
+    const View view = viewOf(engine);
+    if (!attempt([&] { library().load_into(toStd(page), engine); }))
+        return false;
     engine.set_view(view.zoom, view.x, view.y);
-    m_canvas->documentReplaced();
-    m_savedRevision = m_canvas->revision();
+    pane.canvas->documentReplaced();
+    pane.savedRevision = pane.canvas->revision();
+    return true;
+}
+
+QString AppController::pageFile(const QString &page) const
+{
+    return page.isEmpty() ? QString() : toQ(library().page_file(toStd(page)));
 }
 
 bool AppController::prepareClose()
@@ -1714,7 +1538,7 @@ bool AppController::prepareClose()
     if (!flushPage())
         return false;
     if (m_other.dirty) {
-        InkCanvas *back = m_canvas;
+        InkCanvas *back = m_active.canvas;
         activate(m_other.canvas);
         if (!flushPage())
             return false;
@@ -1727,14 +1551,14 @@ void AppController::queueSave()
 {
     m_saveTimer.stop();
     m_checkpointTimer.stop();
-    if ((!m_dirty && !m_recognitionUnsaved) || !m_library || !m_canvas)
+    if ((!m_active.dirty && !m_recognitionUnsaved) || !m_library || !m_active.canvas)
         return;
     // A PDF written on directly shows its text boxes in every reader, laid out as here.
-    const QByteArray texts = currentPage().endsWith(QLatin1String(".pdf"), Qt::CaseInsensitive)
+    const QByteArray texts = isPdf(currentPage())
         ? textOverlay()
         : QByteArray();
-    if (attempt([&] { (*m_library)->save_from(m_canvas->engine(), bytes(texts), m_dirty); })) {
-        m_savedRevision = m_canvas->revision();
+    if (attempt([&] { library().save_from(m_active.canvas->engine(), bytes(texts), m_active.dirty); })) {
+        m_active.savedRevision = m_active.canvas->revision();
         setDirty(false);
         m_recognitionUnsaved = false;
         // Written on the saving thread; pollSaves follows up once it is on disk.
@@ -1749,8 +1573,8 @@ void AppController::pollSaves()
         return;
     }
     // Asked before taking, so a save finishing in between is not missed.
-    const bool busy = (*m_library)->saving();
-    const rust::Vec<SavedPage> saved = (*m_library)->take_saved();
+    const bool busy = library().saving();
+    const rust::Vec<SavedPage> saved = library().take_saved();
     for (const SavedPage &s : saved) {
         const QString page = toQ(s.path);
         if (!s.error.empty()) {
@@ -1767,23 +1591,23 @@ void AppController::pollSaves()
             continue;
         }
         // An earlier save of the same page may have failed; this one holds everything.
-        if (s.edited && page == currentPage() && m_canvas && m_canvas->revision() == m_savedRevision)
+        if (s.edited && page == currentPage() && m_active.canvas && m_active.canvas->revision() == m_active.savedRevision)
             setDirty(false);
         else if (s.edited && page == otherPage())
             m_other.dirty = false;
-        if ((*m_library)->take_conflict())
+        if (library().take_conflict())
             Q_EMIT notice(tr("Another device changed this page. Its version was kept as a conflict copy."));
         if (m_search) {
             (*m_search)->reindex(s.path);
             m_indexTimer.start();
         }
         // Lines still queued are not prepared again; the rest follow once they are read.
-        if (page == currentPage() && recognizerKind() != u"off" && (*m_recognizer)->pending() == 0)
+        if (page == currentPage() && recognizerKind() != u"off" && m_recognizer->pending() == 0)
             m_recognizeTimer.start();
     }
     // An atomic save replaces the file, which ends the watch on it.
     if (!saved.empty())
-        QTimer::singleShot(0, this, &AppController::rewatch);
+        QTimer::singleShot(0, this, &AppController::renewWatch);
     if (!busy)
         m_savePoll.stop();
 }
@@ -1792,53 +1616,48 @@ void AppController::finishSaves()
 {
     if (!m_library)
         return;
-    (*m_library)->wait_saved();
+    library().wait_saved();
     pollSaves();
 }
 
 void AppController::onFileChanged(const QString &file)
 {
-    if (!m_library || !m_canvas)
+    if (!m_library || !m_active.canvas)
         return;
-    const bool parked = !otherPage().isEmpty() && file == toQ((*m_library)->page_file(toStd(otherPage())));
+    const bool parked = file == pageFile(otherPage());
+    Pane &pane = parked ? m_other : m_active;
     const QString page = parked ? otherPage() : currentPage();
-    InkCanvas *canvas = parked ? m_other.canvas : m_canvas;
-    if (!canvas || page.isEmpty() || file != toQ((*m_library)->page_file(toStd(page))))
+    if (!pane.canvas || file != pageFile(page))
         return;
     finishSaves();
-    QTimer::singleShot(0, this, &AppController::rewatch);
-    if (!(*m_library)->changed_on_disk(toStd(page)))
+    if (!library().changed_on_disk(toStd(page))) {
+        QTimer::singleShot(0, this, &AppController::renewWatch);
         return;
-    if (canvas->engine().is_drawing()) {
+    }
+    // Not checked again: a change that can't be taken over now would come back forever.
+    QTimer::singleShot(0, this, &AppController::rewatch);
+    if (pane.canvas->engine().is_drawing()) {
         QTimer::singleShot(150, this, [this, file] { onFileChanged(file); });
         return;
     }
     if (!parked)
-        canvas->finishTextEditing();
-    if (parked ? m_other.dirty : m_dirty) {
+        pane.canvas->finishTextEditing();
+    if (pane.dirty) {
         // The writer preserves the incoming file before replacing it.
         if (!parked)
             queueSave();
         return;
     }
-    CanvasEngine &engine = canvas->engine();
-    const View view{engine.zoom(), engine.offset_x(), engine.offset_y()};
     if (parked)
-        (*m_library)->swap_open();
-    const bool ok = attempt([&] { (*m_library)->load_into(toStd(page), engine); });
+        library().swap_open();
+    const bool ok = reload(pane, page);
     if (parked)
-        (*m_library)->swap_open();
-    if (ok) {
-        engine.set_view(view.zoom, view.x, view.y);
-        canvas->documentReplaced();
-        if (parked)
-            m_other.savedRevision = canvas->revision();
-        else {
-            m_savedRevision = canvas->revision();
-            m_recognitionUnsaved = false;
-        }
-        Q_EMIT notice(tr("Page updated from another device."));
-    }
+        library().swap_open();
+    if (!ok)
+        return;
+    if (!parked)
+        m_recognitionUnsaved = false;
+    Q_EMIT notice(tr("Page updated from another device."));
 }
 
 QString AppController::pdfProblem() const
@@ -1851,11 +1670,10 @@ QString AppController::importPdf(const QString &fileOrUrl, bool annotate, const 
     if (!m_library || !ensureFolder(folder))
         return {};
     const QString file = readableOrError(fileOrUrl);
-    if (file.isEmpty()) {
+    if (file.isEmpty())
         return {};
-    }
-    QString path;
-    attempt([&] { path = toQ((*m_library)->import_pdf(toStd(folder), toStd(file), annotate)); });
+    const QString path =
+        resultOf([&] { return toQ(library().import_pdf(toStd(folder), toStd(file), annotate)); });
     if (path.isEmpty())
         return {};
     openInNewTab(path);
@@ -1871,26 +1689,25 @@ void AppController::importNotes(const QString &fileOrUrl)
     if (!m_library || m_importing)
         return;
     const QString file = readableOrError(fileOrUrl);
-    if (file.isEmpty()) {
+    if (file.isEmpty())
         return;
-    }
     m_importing = true;
     Q_EMIT importingChanged();
     Q_EMIT notice(tr("Importing %1…").arg(PlatformFiles::displayName(fileOrUrl)));
-    (*m_importer)->start(toStd(file));
+    m_importer->start(toStd(file));
     m_importPoll.start();
 }
 
 void AppController::pollImport()
 {
-    if ((*m_importer)->busy())
+    if (m_importer->busy())
         return;
     m_importPoll.stop();
     m_importing = false;
     Q_EMIT importingChanged();
-    const ImportSummary summary = (*m_importer)->summary();
+    const ImportSummary summary = m_importer->summary();
     if (!summary.ready) {
-        (*m_importer)->discard();
+        m_importer->discard();
         if (!summary.error.empty())
             Q_EMIT errorOccurred(toQ(summary.error));
         return;
@@ -1907,55 +1724,57 @@ void AppController::finishImport(const QString &folder, const QString &name)
     if (!m_library || !ensureFolder(folder))
         return cancelImport();
     ImportResult result;
-    if (!attempt([&] { result = (*m_library)->finish_import(**m_importer, toStd(folder), toStd(name)); }))
+    if (!attempt([&] { result = library().finish_import(*m_importer, toStd(folder), toStd(name)); }))
         return;
     const QString root = toQ(result.root);
     if (!notebookName(root).isEmpty())
-        m_expanded.insert(root);
-    storeExpanded();
+        expand(root);
     refreshTree();
     refreshIndex();
     if (!result.page.empty())
         openInNewTab(toQ(result.page));
     locate(root);
     const QString warnings = toQ(result.warnings);
-    const QString place = tr("Imported “%1” into %2.").arg(root.section(QLatin1Char('/'), -1), placeLabel(folder));
-    Q_EMIT notice(warnings.isEmpty() ? place : place + QLatin1Char(' ') + warnings);
+    const QString place = tr("Imported “%1” into %2.").arg(root.section(u'/', -1), placeLabel(folder));
+    Q_EMIT notice(warnings.isEmpty() ? place : place + u' ' + warnings);
 }
 
 void AppController::cancelImport()
 {
-    (*m_importer)->discard();
+    m_importer->discard();
 }
 
 bool AppController::exportPdf(const QString &fileOrUrl)
 {
-    if (!m_library || !m_canvas)
+    if (!m_library || !m_active.canvas)
         return false;
     const QString target = PlatformFiles::writable(fileOrUrl);
-    m_canvas->finishTextEditing();
+    m_active.canvas->finishTextEditing();
     const QByteArray overlay = textOverlay();
-    bool ok = attempt([&] {
-        (*m_library)->export_pdf(toStd(target), m_canvas->engine(), bytes(overlay));
-    });
-    if (ok && !PlatformFiles::deliver(target, fileOrUrl)) {
-        Q_EMIT errorOccurred(tr("The PDF couldn't be saved there."));
-        ok = false;
-    }
+    const bool ok = attempt([&] { library().export_pdf(toStd(target), m_active.canvas->engine(), bytes(overlay)); })
+        && deliverPdf(target, fileOrUrl);
     if (ok)
         Q_EMIT notice(tr("Exported to %1").arg(PlatformFiles::displayName(fileOrUrl)));
     return ok;
 }
 
+bool AppController::deliverPdf(const QString &written, const QString &fileOrUrl)
+{
+    if (PlatformFiles::deliver(written, fileOrUrl))
+        return true;
+    Q_EMIT errorOccurred(tr("The PDF couldn't be saved there."));
+    return false;
+}
+
 bool AppController::exportFolder(const QString &folder, const QString &fileOrUrl)
 {
-    if (!m_library || !m_canvas)
+    if (!m_library || !m_active.canvas)
         return false;
-    m_canvas->finishTextEditing();
+    m_active.canvas->finishTextEditing();
     if (!prepareClose())
         return false;
     rust::Vec<rust::String> pages;
-    if (!attempt([&] { pages = (*m_library)->pages_in(toStd(folder)); }))
+    if (!attempt([&] { pages = library().pages_in(toStd(folder)); }))
         return false;
     if (pages.empty()) {
         Q_EMIT errorOccurred(tr("There are no pages in “%1” to export.").arg(displayName(folder)));
@@ -1969,10 +1788,10 @@ bool AppController::exportFolder(const QString &folder, const QString &fileOrUrl
     rust::Vec<rust::String> parts;
     bool ok = true;
     for (const rust::String &page : pages) {
-        const QString part = dir.filePath(QStringLiteral("%1.pdf").arg(parts.size()));
+        const QString part = dir.filePath(u"%1.pdf"_s.arg(parts.size()));
         ok = attempt([&] {
-            (*m_library)->load_into(page, m_canvas->engine());
-            (*m_library)->export_pdf(toStd(part), m_canvas->engine(), bytes(textOverlay()));
+            library().load_into(page, m_active.canvas->engine());
+            library().export_pdf(toStd(part), m_active.canvas->engine(), bytes(textOverlay()));
         });
         if (!ok)
             break;
@@ -1981,12 +1800,12 @@ bool AppController::exportFolder(const QString &folder, const QString &fileOrUrl
     if (!back.isEmpty()) {
         openPage(back);
     } else {
-        (*m_library)->close_page();
+        library().close_page();
         unloadPage();
     }
     const QString target = PlatformFiles::writable(fileOrUrl);
     ok = ok && attempt([&] { merge_pdf_files(std::move(parts), toStd(target)); })
-         && PlatformFiles::deliver(target, fileOrUrl);
+         && deliverPdf(target, fileOrUrl);
     if (ok)
         Q_EMIT notice(tr("Exported %n page(s) to %1", "", int(pages.size())).arg(PlatformFiles::displayName(fileOrUrl)));
     return ok;
@@ -2001,7 +1820,7 @@ void AppController::setTreeFilter(int flags)
         return;
     (m_notebookView ? m_notebookFilter : m_treeFilter) = flags;
     m_keepVisible.clear();
-    QSettings().setValue(m_notebookView ? QStringLiteral("tree/notebookFilter") : QStringLiteral("tree/filter"),
+    QSettings().setValue(m_notebookView ? u"tree/notebookFilter"_s : u"tree/filter"_s,
                          flags);
     Q_EMIT treeViewChanged();
     refreshTree();
@@ -2012,7 +1831,7 @@ void AppController::setNotebookView(bool on)
     if (on == m_notebookView)
         return;
     m_notebookView = on;
-    QSettings().setValue(QStringLiteral("tree/notebooks"), on);
+    QSettings().setValue(u"tree/notebooks"_s, on);
     Q_EMIT treeViewChanged();
     refreshTree();
 }
@@ -2023,15 +1842,14 @@ void AppController::setTreeFocus(const QString &folder)
     if (folder == focus)
         return;
     focus = folder;
-    const QString key = m_notebookView ? QStringLiteral("tree/notebookFocus") : QStringLiteral("tree/focus");
+    const QString key = m_notebookView ? u"tree/notebookFocus"_s : u"tree/focus"_s;
     if (folder.isEmpty())
         QSettings().remove(key);
     else
         QSettings().setValue(key, folder);
     if (m_notebookView && !folder.isEmpty()) {
         // Its sections show open, as they do in the notebook list.
-        m_expanded.insert(folder);
-        storeExpanded();
+        expand(folder);
     }
     Q_EMIT treeViewChanged();
     refreshTree();
@@ -2046,7 +1864,7 @@ void AppController::collapseAll()
 
 void AppController::clearRecent()
 {
-    if (m_library && attempt([&] { (*m_library)->clear_recent(); }))
+    if (m_library && attempt([&] { library().clear_recent(); }))
         refreshTree();
 }
 
@@ -2085,7 +1903,7 @@ void AppController::locate(const QString &path)
 
 void AppController::setPinned(const QString &path, bool pinned)
 {
-    if (m_library && attempt([&] { (*m_library)->set_pinned(toStd(path), pinned); }))
+    if (m_library && attempt([&] { library().set_pinned(toStd(path), pinned); }))
         refreshTree();
 }
 
@@ -2105,7 +1923,6 @@ namespace {
 /// Files the system would run rather than show.
 bool isRunnable(const QString &file)
 {
-    using namespace Qt::StringLiterals;
     static const QStringList kinds{
         u"exe"_s, u"com"_s, u"bat"_s, u"cmd"_s, u"scr"_s, u"pif"_s, u"msi"_s, u"msp"_s, u"lnk"_s, u"url"_s,
         u"hta"_s, u"js"_s, u"jse"_s, u"vbs"_s, u"vbe"_s, u"wsf"_s, u"wsh"_s, u"ps1"_s, u"psm1"_s, u"reg"_s,
@@ -2120,7 +1937,7 @@ void AppController::openExternally(const QString &path, bool confirmed)
     if (!m_library)
         return;
     finishSaves();
-    const QString file = toQ((*m_library)->absolute_path(toStd(path)));
+    const QString file = toQ(library().absolute_path(toStd(path)));
     if (!confirmed && isRunnable(file)) {
         Q_EMIT openProgramRequested(path, QFileInfo(file).fileName());
         return;
@@ -2133,7 +1950,7 @@ void AppController::showInFolder(const QString &path)
 {
     if (!m_library)
         return;
-    const QFileInfo info(toQ((*m_library)->absolute_path(toStd(path))));
+    const QFileInfo info(toQ(library().absolute_path(toStd(path))));
     const QString folder = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
     QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }
@@ -2143,9 +1960,8 @@ QString AppController::openFile(const QString &fileOrUrl)
     if (!m_library)
         return {};
     const QString readable = readableOrError(fileOrUrl);
-    if (readable.isEmpty()) {
+    if (readable.isEmpty())
         return {};
-    }
     const QFileInfo info(readable);
     const QString suffix = info.suffix().toLower();
     if (can_import(toStd(readable))) {
@@ -2162,7 +1978,7 @@ QString AppController::openFile(const QString &fileOrUrl)
         Q_EMIT errorOccurred(tr("%1 isn't a Ductus page.").arg(PlatformFiles::displayName(fileOrUrl)));
         return {};
     }
-    const QString root = QFileInfo(libraryPath()).canonicalFilePath() + QLatin1Char('/');
+    const QString root = QFileInfo(libraryPath()).canonicalFilePath() + u'/';
     const QString file = info.canonicalFilePath();
     if (file.startsWith(root)) {
         QString rel = file.mid(root.size());
@@ -2172,11 +1988,11 @@ QString AppController::openFile(const QString &fileOrUrl)
         return {};
     }
     if (suffix == u"pdf")
-        return QStringLiteral("pdf");
+        return u"pdf"_s;
     const QString folder = defaultPageFolder();
     QString path;
     if (ensureFolder(folder))
-        attempt([&] { path = toQ((*m_library)->import_page(toStd(folder), toStd(info.absoluteFilePath()))); });
+        attempt([&] { path = toQ(library().import_page(toStd(folder), toStd(info.absoluteFilePath()))); });
     if (!path.isEmpty()) {
         openInNewTab(path);
         Q_EMIT revealRequested(path);
@@ -2233,7 +2049,7 @@ QVariantList AppController::search(const QString &query, const QString &scope, i
     if (onPage && currentPage().isEmpty())
         return out;
     // What was just written is found once this save is indexed.
-    if (onPage && (m_dirty || m_recognitionUnsaved)) {
+    if (onPage && (m_active.dirty || m_recognitionUnsaved)) {
         saveNow();
         finishSaves();
     }
@@ -2247,7 +2063,7 @@ QVariantList AppController::hitRows(const rust::Vec<SearchHit> &hits) const
     QVariantList out;
     for (const SearchHit &h : hits) {
         QString snippet = toQ(h.snippet).toHtmlEscaped();
-        snippet.replace(QChar(1), QStringLiteral("<b>")).replace(QChar(2), QStringLiteral("</b>"));
+        snippet.replace(QChar(1), u"<b>"_s).replace(QChar(2), u"</b>"_s);
         // A notebook's own name tells more than the folders it is kept in.
         const QString path = toQ(h.path);
         QString location = toQ(h.location);
@@ -2256,19 +2072,19 @@ QVariantList AppController::hitRows(const rust::Vec<SearchHit> &hits) const
             const QString section = parentOf(path).mid(notebook.size() + 1);
             location = notebookName(notebook);
             if (!section.isEmpty())
-                location += QStringLiteral(" › ") + QString(section).replace(QLatin1Char('/'), QStringLiteral(" › "));
+                location += u" › "_s + QString(section).replace(u'/', u" › "_s);
         }
         out.append(QVariantMap{
-            {QStringLiteral("path"), path},
-            {QStringLiteral("title"), toQ(h.title)},
-            {QStringLiteral("location"), location},
-            {QStringLiteral("kind"), toQ(h.kind)},
-            {QStringLiteral("page"), static_cast<qint64>(h.page)},
-            {QStringLiteral("x"), h.x},
-            {QStringLiteral("y"), h.y},
-            {QStringLiteral("w"), h.w},
-            {QStringLiteral("h"), h.h},
-            {QStringLiteral("snippet"), snippet},
+            {u"path"_s, path},
+            {u"title"_s, toQ(h.title)},
+            {u"location"_s, location},
+            {u"kind"_s, toQ(h.kind)},
+            {u"page"_s, static_cast<qint64>(h.page)},
+            {u"x"_s, h.x},
+            {u"y"_s, h.y},
+            {u"w"_s, h.w},
+            {u"h"_s, h.h},
+            {u"snippet"_s, snippet},
         });
     }
     return out;
@@ -2280,8 +2096,8 @@ QVariantList AppController::tags(const QString &start, bool onPage)
     if (!m_search || (onPage && currentPage().isEmpty()))
         return out;
     for (const TagRow &t : (*m_search)->tags(toStd(start), onPage ? toStd(currentPage()) : std::string()))
-        out.append(QVariantMap{{QStringLiteral("tag"), QLatin1Char('#') + toQ(t.name)},
-                               {QStringLiteral("pages"), static_cast<int>(t.pages)}});
+        out.append(QVariantMap{{u"tag"_s, u'#' + toQ(t.name)},
+                               {u"pages"_s, static_cast<int>(t.pages)}});
     return out;
 }
 
@@ -2292,14 +2108,14 @@ QVariantList AppController::pagesNamed(const QString &query)
 
 QString AppController::linkUrl(const QString &page, const QString &target, int sheet) const
 {
-    return m_library ? toQ((*m_library)->link_url(toStd(page), toStd(target), sheet)) : QString();
+    return m_library ? toQ(library().link_url(toStd(page), toStd(target), sheet)) : QString();
 }
 
 QStringList AppController::missingLinks(const QString &page, const QString &markdown) const
 {
     QStringList out;
     if (m_library) {
-        for (const rust::String &url : (*m_library)->missing_links(toStd(page), toStd(markdown)))
+        for (const rust::String &url : library().missing_links(toStd(page), toStd(markdown)))
             out << toQ(url);
     }
     return out;
@@ -2307,9 +2123,9 @@ QStringList AppController::missingLinks(const QString &page, const QString &mark
 
 void AppController::followLink(const QString &page, const QString &url)
 {
-    if (!m_library || !m_canvas)
+    if (!m_library || !m_active.canvas)
         return;
-    const LinkTarget target = (*m_library)->link_target(toStd(page), toStd(url));
+    const LinkTarget target = library().link_target(toStd(page), toStd(url));
     const QString path = toQ(target.path);
     if (target.kind == "web") {
         Q_EMIT webLinkRequested(path);
@@ -2322,21 +2138,21 @@ void AppController::followLink(const QString &page, const QString &url)
         if (path != currentPage())
             openPage(path);
         if (path == currentPage() && target.sheet >= 0)
-            m_canvas->focusSheet(target.sheet);
+            m_active.canvas->focusSheet(target.sheet);
     }
 }
 
 void AppController::openWebLink(const QString &url)
 {
     const QUrl address(url);
-    static const QStringList schemes{QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("mailto")};
+    static const QStringList schemes{u"http"_s, u"https"_s, u"mailto"_s};
     if (schemes.contains(address.scheme().toLower()) && !QDesktopServices::openUrl(address))
         Q_EMIT errorOccurred(tr("No program is set up to open %1.").arg(url));
 }
 
 rust::Vec<rust::String> AppController::linkedPages(const QString &path)
 {
-    return m_search ? (*m_search)->linked_pages(**m_library, toStd(path)) : rust::Vec<rust::String>();
+    return m_search ? (*m_search)->linked_pages(library(), toStd(path)) : rust::Vec<rust::String>();
 }
 
 void AppController::relinkPages(const rust::Vec<rust::String> &pages, const QString &from, const QString &to)
@@ -2344,9 +2160,9 @@ void AppController::relinkPages(const rust::Vec<rust::String> &pages, const QStr
     auto relink = [&](CanvasEngine &engine, const QString &before, const QString &page) {
         if (!engine.follow_move(toStd(before), toStd(page), toStd(from), toStd(to)))
             return;
-        const bool pdf = page.endsWith(QLatin1String(".pdf"), Qt::CaseInsensitive);
+        const bool pdf = isPdf(page);
         const QByteArray texts = pdf ? textOverlay(engine) : QByteArray();
-        (*m_library)->save_from(engine, bytes(texts), true);
+        library().save_from(engine, bytes(texts), true);
         m_savePoll.start();
     };
     for (const rust::String &linked : pages) {
@@ -2354,19 +2170,19 @@ void AppController::relinkPages(const rust::Vec<rust::String> &pages, const QStr
         const QString page = moved(before, from, to);
         attempt([&] {
             if (page == currentPage()) {
-                relink(m_canvas->engine(), before, page);
-                m_canvas->textsRewritten();
-                m_savedRevision = m_canvas->revision();
+                relink(m_active.canvas->engine(), before, page);
+                m_active.canvas->textsRewritten();
+                m_active.savedRevision = m_active.canvas->revision();
             } else if (page == otherPage()) {
-                (*m_library)->swap_open();
-                const auto back = qScopeGuard([this] { (*m_library)->swap_open(); });
+                library().swap_open();
+                const auto back = qScopeGuard([this] { library().swap_open(); });
                 relink(m_other.canvas->engine(), before, page);
                 m_other.canvas->textsRewritten();
                 m_other.savedRevision = m_other.canvas->revision();
             } else {
                 rust::Box<CanvasEngine> engine = new_canvas_engine();
-                (*m_library)->open_aside(toStd(page), *engine);
-                const auto back = qScopeGuard([this] { (*m_library)->close_aside(); });
+                library().open_aside(toStd(page), *engine);
+                const auto back = qScopeGuard([this] { library().close_aside(); });
                 relink(*engine, before, page);
             }
         });
@@ -2376,20 +2192,20 @@ void AppController::relinkPages(const rust::Vec<rust::String> &pages, const QStr
 
 void AppController::openSearchHit(const QVariantMap &hit)
 {
-    if (!m_canvas)
+    if (!m_active.canvas)
         return;
-    const QString path = hit.value(QStringLiteral("path")).toString();
+    const QString path = hit.value(u"path"_s).toString();
     if (path != currentPage())
         openPage(path);
     if (path != currentPage())
         return;
-    const double w = hit.value(QStringLiteral("w")).toDouble();
+    const double w = hit.value(u"w"_s).toDouble();
     if (w >= 0) {
-        m_canvas->focusDocRect(QRectF(hit.value(QStringLiteral("x")).toDouble(),
-                                      hit.value(QStringLiteral("y")).toDouble(), w,
-                                      hit.value(QStringLiteral("h")).toDouble()));
+        m_active.canvas->focusDocRect(QRectF(hit.value(u"x"_s).toDouble(),
+                                      hit.value(u"y"_s).toDouble(), w,
+                                      hit.value(u"h"_s).toDouble()));
     } else {
-        m_canvas->focusSheet(hit.value(QStringLiteral("page")).toInt());
+        m_active.canvas->focusSheet(hit.value(u"page"_s).toInt());
     }
 }
 
@@ -2400,7 +2216,7 @@ QString testRecognizer()
 #ifdef DUCTUS_TEST_HOOKS
     const QString fixed = qEnvironmentVariable("DUCTUS_TEST_RECOGNIZER");
     if (!fixed.isEmpty())
-        return QStringLiteral("fixed:") + fixed;
+        return u"fixed:"_s + fixed;
 #endif
     return {};
 }
@@ -2410,8 +2226,8 @@ QString AppController::recognizerKind() const
 {
     if (const QString fixed = testRecognizer(); !fixed.isEmpty())
         return fixed;
-    return QSettings().value(QStringLiteral("hwr/search"), false).toBool() ? QStringLiteral("builtin")
-                                                                            : QStringLiteral("off");
+    return QSettings().value(u"hwr/search"_s, false).toBool() ? u"builtin"_s
+                                                                            : u"off"_s;
 }
 
 void AppController::recognizeNow()
@@ -2430,15 +2246,15 @@ void AppController::readScans()
         return;
     QString kind = recognizerKind();
     if (kind == u"builtin" && !missingTextModel().isEmpty())
-        kind = QStringLiteral("off");
-    set_processor_share(QSettings().value(QStringLiteral("hwr/processor"), 50).toUInt());
+        kind = u"off"_s;
+    applyProcessorShare();
     (*m_search)->read_scans(toStd(kind), toStd(Models::dir()), toStd(Models::languages()));
     m_indexTimer.start();
 }
 
 void AppController::recognizeOpenPage()
 {
-    if (!m_library || !m_canvas || !m_recognizer)
+    if (!m_library || !m_active.canvas)
         return;
     const QString kind = recognizerKind();
     if (kind == u"off")
@@ -2447,11 +2263,11 @@ void AppController::recognizeOpenPage()
         setRecognitionStatus(tr("Download a handwriting model in Settings › Handwriting."));
         return;
     }
-    set_processor_share(QSettings().value(QStringLiteral("hwr/processor"), 50).toUInt());
+    applyProcessorShare();
     // "text" reads with the models of all chosen languages.
-    (*m_recognizer)->configure(toStd(kind), toStd(Models::dir()), "text");
+    m_recognizer->configure(toStd(kind), toStd(Models::dir()), "text");
     const QString lang = Models::languages();
-    if ((*m_library)->queue_recognition(m_canvas->engine(), **m_recognizer, toStd(lang)) > 0)
+    if (library().queue_recognition(m_active.canvas->engine(), *m_recognizer, toStd(lang)) > 0)
         m_recognitionPoll.start();
     pollRecognition();
 }
@@ -2467,44 +2283,44 @@ QString AppController::missingTextModel() const
 
 void AppController::convertSelection(const QString &kind)
 {
-    if (!m_canvas || m_converting)
+    if (!m_active.canvas || m_converting)
         return;
     const bool math = kind == u"math";
     if (kind == u"page")
-        m_canvas->selectAll();
+        m_active.canvas->selectAll();
     // "text" reads with the models of all chosen languages.
-    const QString model = math ? QStringLiteral("math") : QStringLiteral("text");
+    const QString model = math ? u"math"_s : u"text"_s;
     QString recognizer = testRecognizer();
     if (recognizer.isEmpty()) {
-        recognizer = QStringLiteral("builtin");
+        recognizer = u"builtin"_s;
         const QString missing = math ? (Models::installed(model) ? QString() : model) : missingTextModel();
         if (!missing.isEmpty()) {
             Q_EMIT modelsNeeded(missing);
             return;
         }
     }
-    set_processor_share(QSettings().value(QStringLiteral("hwr/processor"), 50).toUInt());
-    rust::Vec<LineJob> jobs = m_canvas->engine().selection_jobs(math);
+    applyProcessorShare();
+    rust::Vec<LineJob> jobs = m_active.canvas->engine().selection_jobs(math);
     if (jobs.empty()) {
         Q_EMIT notice(tr("Select some handwriting first."));
         return;
     }
-    m_conversionCanvas = m_canvas;
-    m_conversionGeneration = m_canvas->documentGeneration();
-    m_conversionRevision = m_canvas->revision();
-    m_conversionSelection = toQ(m_canvas->engine().selected_ink_ids());
+    m_conversionCanvas = m_active.canvas;
+    m_conversionGeneration = m_active.canvas->documentGeneration();
+    m_conversionRevision = m_active.canvas->revision();
+    m_conversionSelection = toQ(m_active.canvas->engine().selected_ink_ids());
     m_convertMath = math;
     m_converting = true;
     Q_EMIT convertingChanged();
     Q_EMIT notice(tr("Reading the handwriting…"));
-    (*m_converter)->start(toStd(recognizer), toStd(Models::dir()), toStd(model), toStd(Models::languages()),
+    m_converter->start(toStd(recognizer), toStd(Models::dir()), toStd(model), toStd(Models::languages()),
                           std::move(jobs));
     m_convertPoll.start();
 }
 
 void AppController::pollConversion()
 {
-    const ConvertState state = (*m_converter)->state();
+    const ConvertState state = m_converter->state();
     if (state.busy)
         return;
     m_convertPoll.stop();
@@ -2513,12 +2329,12 @@ void AppController::pollConversion()
     const QString error = toQ(state.error);
     if (!error.isEmpty())
         Q_EMIT errorOccurred(tr("The handwriting couldn't be read: %1").arg(error));
-    else if (!m_canvas || m_canvas != m_conversionCanvas
-             || m_canvas->documentGeneration() != m_conversionGeneration
-             || m_canvas->revision() != m_conversionRevision || m_canvas->engine().is_drawing()
-             || toQ(m_canvas->engine().selected_ink_ids()) != m_conversionSelection)
+    else if (!m_active.canvas || m_active.canvas != m_conversionCanvas
+             || m_active.canvas->documentGeneration() != m_conversionGeneration
+             || m_active.canvas->revision() != m_conversionRevision || m_active.canvas->engine().is_drawing()
+             || toQ(m_active.canvas->engine().selected_ink_ids()) != m_conversionSelection)
         Q_EMIT notice(tr("The page or selection changed. Your handwriting was left intact."));
-    else if (!m_canvas->replaceInk(toQ(state.result), m_convertMath, toQ(state.strokes)))
+    else if (!m_active.canvas->replaceInk(toQ(state.result), m_convertMath, toQ(state.strokes)))
         Q_EMIT notice(tr("No handwriting was recognized."));
 }
 
@@ -2532,16 +2348,16 @@ void AppController::setRecognitionStatus(const QString &status)
 
 void AppController::pollRecognition()
 {
-    if (!m_recognizer || !m_library)
+    if (!m_library)
         return;
     // Counted before taking results, so a line finishing in between is not lost.
-    const std::size_t left = (*m_recognizer)->pending();
-    const rust::Vec<RecognitionResult> results = (*m_recognizer)->take_results();
+    const std::size_t left = m_recognizer->pending();
+    const rust::Vec<RecognitionResult> results = m_recognizer->take_results();
     bool openPageChanged = false;
     for (const RecognitionResult &r : results) {
         bool open = false;
         attempt([&] {
-            open = (*m_library)->apply_recognition(r.page, r.key, r.text, r.x, r.y, r.w, r.h, r.lang);
+            open = library().apply_recognition(r.page, r.key, r.text, r.x, r.y, r.w, r.h, r.lang);
         });
         // Other pages are reindexed once written.
         if (open)
@@ -2553,9 +2369,9 @@ void AppController::pollRecognition()
     // saving a big page per line kept the interface busy. Unsaved ink waits for the user's save.
     if (openPageChanged)
         m_recognitionUnsaved = true;
-    if (left == 0 && m_recognitionUnsaved && (!m_dirty || autosaveDelay() > 0))
+    if (left == 0 && m_recognitionUnsaved && (!m_active.dirty || autosaveDelay() > 0))
         queueSave();
-    const QString error = toQ((*m_recognizer)->last_error());
+    const QString error = toQ(m_recognizer->last_error());
     if (left > 0)
         setRecognitionStatus(tr("Reading handwriting: %n line(s) left", nullptr, int(left)));
     else
@@ -2599,21 +2415,21 @@ void AppController::takeScreenshot()
         return;
     }
     // Listen on the predictable request path before asking, so a quick answer is not missed.
-    const QString token = QStringLiteral("ductus%1").arg(QRandomGenerator::global()->generate());
-    const QString sender = bus.baseService().mid(1).replace(QLatin1Char('.'), QLatin1Char('_'));
+    const QString token = u"ductus%1"_s.arg(QRandomGenerator::global()->generate());
+    const QString sender = bus.baseService().mid(1).replace(u'.', u'_');
     if (!m_screenshotRequest.isEmpty())
-        bus.disconnect(QString(), m_screenshotRequest, QStringLiteral("org.freedesktop.portal.Request"),
-                       QStringLiteral("Response"), this,
+        bus.disconnect(QString(), m_screenshotRequest, u"org.freedesktop.portal.Request"_s,
+                       u"Response"_s, this,
                        SLOT(onScreenshotResponse(uint, QVariantMap)));
-    m_screenshotRequest = QStringLiteral("/org/freedesktop/portal/desktop/request/%1/%2").arg(sender, token);
-    bus.connect(QStringLiteral("org.freedesktop.portal.Desktop"), m_screenshotRequest,
-                QStringLiteral("org.freedesktop.portal.Request"), QStringLiteral("Response"), this,
+    m_screenshotRequest = u"/org/freedesktop/portal/desktop/request/%1/%2"_s.arg(sender, token);
+    bus.connect(u"org.freedesktop.portal.Desktop"_s, m_screenshotRequest,
+                u"org.freedesktop.portal.Request"_s, u"Response"_s, this,
                 SLOT(onScreenshotResponse(uint, QVariantMap)));
     QDBusMessage call = QDBusMessage::createMethodCall(
-        QStringLiteral("org.freedesktop.portal.Desktop"), QStringLiteral("/org/freedesktop/portal/desktop"),
-        QStringLiteral("org.freedesktop.portal.Screenshot"), QStringLiteral("Screenshot"));
-    call << QString() << QVariantMap{{QStringLiteral("interactive"), true},
-                                     {QStringLiteral("handle_token"), token}};
+        u"org.freedesktop.portal.Desktop"_s, u"/org/freedesktop/portal/desktop"_s,
+        u"org.freedesktop.portal.Screenshot"_s, u"Screenshot"_s);
+    call << QString() << QVariantMap{{u"interactive"_s, true},
+                                     {u"handle_token"_s, token}};
     auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         w->deleteLater();
@@ -2625,7 +2441,7 @@ void AppController::takeScreenshot()
 #elif defined(Q_OS_WIN)
     // The snipping overlay puts its result on the clipboard.
     m_awaitingSnip = true;
-    if (!QDesktopServices::openUrl(QUrl(QStringLiteral("ms-screenclip:")))) {
+    if (!QDesktopServices::openUrl(QUrl(u"ms-screenclip:"_s))) {
         m_awaitingSnip = false;
         Q_EMIT screenshotFailed(tr("The snipping tool didn't start. Press Win+Shift+S, then Ctrl+V."));
     } else {
@@ -2643,24 +2459,23 @@ void AppController::takeScreenshot()
 
 void AppController::onScreenshotResponse(uint response, const QVariantMap &results)
 {
-    if (response == 0 && results.contains(QStringLiteral("uri")))
-        Q_EMIT screenshotTaken(results.value(QStringLiteral("uri")).toString());
+    if (response == 0 && results.contains(u"uri"_s))
+        Q_EMIT screenshotTaken(results.value(u"uri"_s).toString());
     else if (response == 1)
         Q_EMIT screenshotCancelled();
     else
         Q_EMIT screenshotFailed(tr("The screenshot didn't work."));
 }
 
-
 QByteArray AppController::textOverlay()
 {
-    return textOverlay(m_canvas->engine());
+    return textOverlay(m_active.canvas->engine());
 }
 
 QByteArray AppController::textOverlay(const CanvasEngine &engine)
 {
     const rust::Vec<TextRow> texts = engine.texts_of_page();
-    const rust::Vec<double> areas = (*m_library)->export_areas(engine);
+    const rust::Vec<double> areas = library().export_areas(engine);
     if (texts.empty() || areas.size() < 4)
         return {};
     // Text boxes only, one page per exported page; at 72 dpi a unit is a point.
@@ -2703,9 +2518,9 @@ QByteArray AppController::textOverlay(const CanvasEngine &engine)
 bool AppController::paintPages(QPrinter &printer)
 {
     std::optional<rust::Box<PrintJob>> job;
-    m_canvas->finishTextEditing();
+    m_active.canvas->finishTextEditing();
     const QByteArray overlay = textOverlay();
-    if (!attempt([&] { job.emplace((*m_library)->print_job(m_canvas->engine(), bytes(overlay))); }))
+    if (!attempt([&] { job.emplace(library().print_job(m_active.canvas->engine(), bytes(overlay))); }))
         return false;
     const int count = static_cast<int>((*job)->print_page_count());
     const int from = printer.fromPage() > 0 ? printer.fromPage() : 1;
@@ -2750,13 +2565,13 @@ bool AppController::paintPages(QPrinter &printer)
 
 void AppController::print()
 {
-    if (!m_library || !m_canvas || currentPage().isEmpty())
+    if (!m_library || !m_active.canvas || currentPage().isEmpty())
         return;
     saveNow();
     QPrinter printer(QPrinter::HighResolution);
     printer.setDocName(currentTitle());
     // Four values per page.
-    const int pages = qMax(1, static_cast<int>((*m_library)->export_areas(m_canvas->engine()).size() / 4));
+    const int pages = qMax(1, static_cast<int>(library().export_areas(m_active.canvas->engine()).size() / 4));
     QPrintDialog dialog(&printer);
     dialog.setOption(QAbstractPrintDialog::PrintPageRange);
     dialog.setMinMax(1, pages);
@@ -2767,7 +2582,7 @@ void AppController::print()
 
 bool AppController::printToFile(const QString &fileOrUrl)
 {
-    if (!m_library || !m_canvas || currentPage().isEmpty())
+    if (!m_library || !m_active.canvas || currentPage().isEmpty())
         return false;
     QPrinter printer(QPrinter::HighResolution);
     printer.setOutputFormat(QPrinter::PdfFormat);

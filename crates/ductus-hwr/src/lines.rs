@@ -194,13 +194,9 @@ mod tests {
             id: StrokeId(0),
             style: StrokeStyle::default(),
             points: (0..6)
-                .map(|i| InkPoint {
-                    x: x + f64::from(i) * h * 0.15,
-                    y: y + if i % 2 == 0 { 0.0 } else { h },
-                    pressure: 0.6,
-                    tilt_x: 0.0,
-                    tilt_y: 0.0,
-                    t: 0,
+                .map(|i| {
+                    let down = if i % 2 == 0 { 0.0 } else { h };
+                    InkPoint::at(x + f64::from(i) * h * 0.15, y + down)
                 })
                 .collect(),
         }

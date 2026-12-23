@@ -2,11 +2,16 @@ use crate::ffi::qobject::{
     BookmarkRow, ContentsRow, LineJob, PointerSample, PrintoutState, SheetPicture, TextRow,
     TileInfo,
 };
+use crate::worker::{guarded, thread};
 use ductus_canvas::{
-    Canvas, Device, EraserMode, Fit, Ruler, Sample, TILE_SIZE, TileKey, TileLayer, ToolMode,
+    Canvas, Device, EraserMode, Fit, Ruler, Sample, TILE_SIZE, TextView, TileKey, TileLayer,
+    ToolMode,
 };
-use ductus_core::{Orientation, PageKind, PageSettings, PaperSize, PatternStyle, Rgba, StrokeId};
-use kurbo::{Point, Vec2};
+use ductus_core::{
+    ItemRef, Orientation, PageKind, PageSettings, PaperSize, PatternStyle, Rgba, Stroke, StrokeId,
+    TextBox,
+};
+use kurbo::{Point, Rect, Vec2};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 /// PNG pages with their size in document units, and the PDF's page count.
@@ -15,7 +20,11 @@ type Printout = Result<(Vec<(Vec<u8>, Option<(f64, f64)>)>, usize), String>;
 /// A printout of more pages would make the page file huge: pictures live inside it.
 const PRINTOUT_PAGES: usize = 10;
 
-pub struct CanvasEngine(Canvas, Option<Receiver<Printout>>);
+pub struct CanvasEngine(
+    Canvas,
+    /// The printout being rendered.
+    Option<Receiver<Printout>>,
+);
 
 pub fn new_canvas_engine() -> Box<CanvasEngine> {
     Box::new(CanvasEngine(Canvas::new(), None))
@@ -119,7 +128,100 @@ pub(crate) fn styled(
     settings
 }
 
+fn text_row(id: StrokeId, markdown: &str, rect: Rect, scale: f64) -> TextRow {
+    TextRow {
+        id: id.0,
+        markdown: ductus_format::safe_markdown(markdown),
+        x: rect.x0,
+        y: rect.y0,
+        width: rect.width(),
+        height: rect.height(),
+        scale,
+        ..TextRow::default()
+    }
+}
+
+/// Ids as the interface passes them around.
+fn joined_ids<'a>(strokes: impl Iterator<Item = &'a Stroke>) -> String {
+    let ids: Vec<String> = strokes.map(|s| s.id.0.to_string()).collect();
+    ids.join(" ")
+}
+
+/// Methods the canvas has under the same name.
+macro_rules! forward {
+    ($($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {$(
+        pub fn $name(&self $(, $arg: $ty)*) $(-> $ret)? {
+            self.0.$name($($arg),*)
+        }
+    )*};
+    (mut $($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {$(
+        pub fn $name(&mut self $(, $arg: $ty)*) $(-> $ret)? {
+            self.0.$name($($arg),*)
+        }
+    )*};
+}
+
+fn sides(r: Rect) -> Vec<f64> {
+    vec![r.x0, r.y0, r.width(), r.height()]
+}
+
+fn or_none(index: Option<usize>) -> i32 {
+    index.map_or(-1, |i| i as i32)
+}
+
 impl CanvasEngine {
+    forward! {
+        is_drawing() -> bool;
+        sheet_state(index: usize) -> u64;
+        selection_count() -> usize;
+        selected_text() -> String;
+        selection_has_ink() -> bool;
+        selection_turns() -> bool;
+        can_paste() -> bool;
+        finger_draws() -> bool;
+        can_undo() -> bool;
+        can_redo() -> bool;
+        revision() -> u64;
+    }
+
+    forward! { mut
+        set_pressure_gamma(gamma: f64);
+        set_pressure_ignored(on: bool);
+        set_smoothing_level(level: u8);
+        set_dark_pages(on: bool);
+        set_viewport(width: f64, height: f64, dpr: f64);
+        pointer_up();
+        pointer_cancel();
+        pan_by(dx: f64, dy: f64);
+        reset_view();
+        settle();
+        set_math_draft(source: &str, syntax: &str) -> String;
+        commit_math() -> bool;
+        cancel_math();
+        focus_sheet(index: usize);
+        grab_text_selection(first: bool);
+        select_sheet_text();
+        clear_text_selection();
+        rename_bookmark(index: usize, title: &str);
+        remove_bookmark(index: usize);
+        focus_bookmark(index: usize);
+        clear_mark();
+        clear_selection();
+        select_all();
+        delete_selection();
+        copy_selection();
+        cut_selection();
+        paste();
+        flip_selection(horizontal: bool);
+        rotate_selection(quarter_turns: i32);
+        reorder_selection(mode: u8);
+        set_pen_width(width: f64);
+        set_finger_draws(on: bool);
+        undo();
+        redo();
+        clear();
+    }
+
     pub(crate) fn canvas(&self) -> &Canvas {
         &self.0
     }
@@ -172,28 +274,8 @@ impl CanvasEngine {
             .set_page_settings(styled(settings, kind, landscape, pattern));
     }
 
-    pub fn set_pressure_gamma(&mut self, gamma: f64) {
-        self.0.set_pressure_gamma(gamma);
-    }
-
-    pub fn set_pressure_ignored(&mut self, on: bool) {
-        self.0.set_pressure_ignored(on);
-    }
-
-    pub fn set_smoothing_level(&mut self, level: u8) {
-        self.0.set_smoothing_level(level);
-    }
-
     pub fn set_desk_color(&mut self, r: f32, g: f32, b: f32) {
         self.0.set_desk(Rgba::rgb(r, g, b));
-    }
-
-    pub fn set_dark_pages(&mut self, on: bool) {
-        self.0.set_dark_pages(on);
-    }
-
-    pub fn set_viewport(&mut self, width: f64, height: f64, dpr: f64) {
-        self.0.set_viewport(width, height, dpr);
     }
 
     pub fn bands(&self) -> u32 {
@@ -246,22 +328,6 @@ impl CanvasEngine {
         self.0.pointer_move(&samples);
     }
 
-    pub fn pointer_up(&mut self) {
-        self.0.pointer_up();
-    }
-
-    pub fn pointer_cancel(&mut self) {
-        self.0.pointer_cancel();
-    }
-
-    pub fn is_drawing(&self) -> bool {
-        self.0.is_drawing()
-    }
-
-    pub fn pan_by(&mut self, dx: f64, dy: f64) {
-        self.0.pan_by(dx, dy);
-    }
-
     pub fn zoom_around(&mut self, x: f64, y: f64, zoom: f64) {
         self.0.zoom_around(Point::new(x, y), zoom);
     }
@@ -280,10 +346,6 @@ impl CanvasEngine {
 
     pub fn offset_y(&self) -> f64 {
         self.0.view().offset.y
-    }
-
-    pub fn reset_view(&mut self) {
-        self.0.reset_view();
     }
 
     pub fn set_fit(&mut self, fit: u8) {
@@ -307,20 +369,12 @@ impl CanvasEngine {
     }
 
     pub fn sheet_in_view(&self) -> i32 {
-        self.0.sheet_in_view().map_or(-1, |i| i as i32)
+        or_none(self.0.sheet_in_view())
     }
 
     pub fn sheet_rect(&self, index: usize) -> Vec<f64> {
-        self.0
-            .layout()
-            .sheet_rects()
-            .get(index)
-            .map(|r| vec![r.x0, r.y0, r.width(), r.height()])
-            .unwrap_or_default()
-    }
-
-    pub fn sheet_state(&self, index: usize) -> u64 {
-        self.0.sheet_state(index)
+        let sheet = self.0.layout().sheet_rects().get(index);
+        sheet.copied().map(sides).unwrap_or_default()
     }
 
     pub fn sheet_picture(&self, index: usize, width: u32) -> SheetPicture {
@@ -358,10 +412,6 @@ impl CanvasEngine {
         }));
     }
 
-    pub fn settle(&mut self) {
-        self.0.settle();
-    }
-
     pub fn set_tool(&mut self, tool: u8) {
         self.0.set_tool(tool_mode(tool));
     }
@@ -392,45 +442,23 @@ impl CanvasEngine {
         self.0.hold().unwrap_or_default().into()
     }
 
-    pub fn selection_count(&self) -> usize {
-        self.0.selection_count()
-    }
-
     pub fn text_rows(&self) -> Vec<TextRow> {
-        self.0
-            .text_views()
-            .into_iter()
-            .map(|t| TextRow {
-                id: t.id.0,
-                markdown: ductus_format::safe_markdown(&t.markdown),
-                x: t.screen.x0,
-                y: t.screen.y0,
-                width: t.screen.width(),
-                height: t.screen.height(),
-                scale: t.scale,
-                selected: t.selected,
-                z: t.z,
-            })
-            .collect()
+        let views = self.0.text_views().into_iter();
+        let row = |t: TextView| TextRow {
+            selected: t.selected,
+            z: t.z,
+            ..text_row(t.id, &t.markdown, t.screen, t.scale)
+        };
+        views.map(row).collect()
     }
 
     pub fn texts_of_page(&self) -> Vec<TextRow> {
-        self.0
-            .document()
-            .texts()
-            .iter()
-            .map(|t| TextRow {
-                id: t.id.0,
-                markdown: ductus_format::safe_markdown(&t.markdown),
-                x: t.x,
-                y: t.y,
-                width: t.width,
-                height: t.height,
-                scale: t.scale,
-                selected: false,
-                z: 0.0,
-            })
-            .collect()
+        let texts = self.0.document().texts().iter();
+        let row = |t: &TextBox| {
+            let rect = ductus_ink::item_rect(ItemRef::Text(t));
+            text_row(t.id, &t.markdown, rect, t.scale)
+        };
+        texts.map(row).collect()
     }
 
     pub fn add_text(&mut self, x: f64, y: f64, width: f64, height: f64, markdown: &str) -> u64 {
@@ -454,17 +482,21 @@ impl CanvasEngine {
     }
 
     pub fn text_at(&self, x: f64, y: f64) -> u64 {
-        let at = self.0.view().to_doc(Point::new(x, y));
+        let at = self.doc_point(x, y);
         self.0.text_at(at).map_or(0, |id| id.0)
     }
 
+    fn doc_point(&self, x: f64, y: f64) -> Point {
+        self.0.view().to_doc(Point::new(x, y))
+    }
+
     pub fn to_doc(&self, x: f64, y: f64) -> Vec<f64> {
-        let p = self.0.view().to_doc(Point::new(x, y));
-        vec![p.x, p.y]
+        let at = self.doc_point(x, y);
+        vec![at.x, at.y]
     }
 
     pub fn begin_math(&mut self, x: f64, y: f64, syntax: &str, r: f32, g: f32, b: f32) {
-        let at = self.0.view().to_doc(Point::new(x, y));
+        let at = self.doc_point(x, y);
         self.0.begin_math(at, syntax, Rgba::rgb(r, g, b));
     }
 
@@ -475,36 +507,20 @@ impl CanvasEngine {
             .unwrap_or_default()
     }
 
-    pub fn set_math_draft(&mut self, source: &str, syntax: &str) -> String {
-        self.0.set_math_draft(source, syntax)
-    }
-
-    pub fn commit_math(&mut self) -> bool {
-        self.0.commit_math()
-    }
-
-    pub fn cancel_math(&mut self) {
-        self.0.cancel_math();
-    }
-
     pub fn math_at(&self, x: f64, y: f64) -> u64 {
-        let at = self.0.view().to_doc(Point::new(x, y));
+        let at = self.doc_point(x, y);
         self.0.math_at(at).map_or(0, |id| id.0)
     }
 
     pub fn math_draft_rect(&self) -> Vec<f64> {
         self.0
             .math_draft_screen_rect()
-            .map(|r| vec![r.x0, r.y0, r.width(), r.height()])
+            .map(sides)
             .unwrap_or_default()
     }
 
     pub fn focus_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
-        self.0.focus_rect(kurbo::Rect::new(x, y, x + w, y + h));
-    }
-
-    pub fn focus_sheet(&mut self, index: usize) {
-        self.0.focus_sheet(index);
+        self.0.focus_rect(Rect::new(x, y, x + w, y + h));
     }
 
     pub fn begin_text_selection(&mut self, x: f64, y: f64) -> bool {
@@ -515,34 +531,15 @@ impl CanvasEngine {
         self.0.extend_text_selection(Point::new(x, y));
     }
 
-    pub fn grab_text_selection(&mut self, first: bool) {
-        self.0.grab_text_selection(first);
-    }
-
     pub fn select_word(&mut self, x: f64, y: f64) -> bool {
         self.0.select_word(Point::new(x, y))
     }
 
-    pub fn select_sheet_text(&mut self) {
-        self.0.select_sheet_text();
-    }
-
-    pub fn clear_text_selection(&mut self) {
-        self.0.clear_text_selection();
-    }
-
-    pub fn selected_text(&self) -> String {
-        self.0.selected_text()
-    }
-
     pub fn text_selection_ends(&self) -> Vec<f64> {
-        let Some((first, last)) = self.0.text_selection_ends() else {
-            return Vec::new();
-        };
-        [first, last]
-            .iter()
-            .flat_map(|r| [r.x0, r.y0, r.width(), r.height()])
-            .collect()
+        let ends = self.0.text_selection_ends();
+        ends.map_or_else(Vec::new, |(first, last)| {
+            [sides(first), sides(last)].concat()
+        })
     }
 
     pub fn highlight_selected_text(&mut self, r: f32, g: f32, b: f32) {
@@ -555,83 +552,37 @@ impl CanvasEngine {
             .into_iter()
             .map(|(b, sheet)| BookmarkRow {
                 title: b.title.clone(),
-                sheet: sheet.map_or(-1, |s| s as i32),
+                sheet: or_none(sheet),
             })
             .collect()
     }
 
     pub fn toggle_bookmark(&mut self, sheet: i32) -> i32 {
-        let added = self.0.toggle_bookmark(usize::try_from(sheet).ok());
-        added.map_or(-1, |i| i as i32)
-    }
-
-    pub fn rename_bookmark(&mut self, index: usize, title: &str) {
-        self.0.rename_bookmark(index, title);
-    }
-
-    pub fn remove_bookmark(&mut self, index: usize) {
-        self.0.remove_bookmark(index);
-    }
-
-    pub fn focus_bookmark(&mut self, index: usize) {
-        self.0.focus_bookmark(index);
-    }
-
-    pub fn clear_mark(&mut self) {
-        self.0.clear_mark();
+        or_none(self.0.toggle_bookmark(usize::try_from(sheet).ok()))
     }
 
     pub fn has_selection_drag(&self) -> bool {
         self.0.transforming()
     }
 
-    pub fn selection_has_ink(&self) -> bool {
-        self.0.selection_has_ink()
-    }
-
-    pub fn selection_turns(&self) -> bool {
-        self.0.selection_turns()
-    }
-
     pub fn selection_rect(&self) -> Vec<f64> {
         self.0
             .selection_screen_rect()
-            .map(|r| vec![r.x0, r.y0, r.width(), r.height()])
+            .map(sides)
             .unwrap_or_default()
     }
 
-    pub fn clear_selection(&mut self) {
-        self.0.clear_selection();
-    }
-
-    pub fn select_all(&mut self) {
-        self.0.select_all();
-    }
-
-    pub fn delete_selection(&mut self) {
-        self.0.delete_selection();
+    pub fn selected_ink_ids(&self) -> String {
+        joined_ids(self.0.selected_ink().iter())
     }
 
     /// The selected ink as images to read: one per line of text, or one for a formula.
-    pub fn selected_ink_ids(&self) -> String {
-        self.0
-            .selected_ink()
-            .iter()
-            .map(|s| s.id.0.to_string())
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
     pub fn selection_jobs(&self, math: bool) -> Vec<LineJob> {
         let ink = self.0.selected_ink();
-        let job = |png, rect: kurbo::Rect, strokes: &[usize]| LineJob {
+        let job = |png, rect: Rect, strokes: &[usize]| LineJob {
             png,
             // The line's strokes, so only lines that were read get replaced.
-            key: strokes
-                .iter()
-                .map(|&i| ink[i].id.0.to_string())
-                .collect::<Vec<_>>()
-                .join(" "),
+            key: joined_ids(strokes.iter().map(|&i| &ink[i])),
             x: rect.x0,
             y: rect.y0,
             w: rect.width(),
@@ -666,22 +617,6 @@ impl CanvasEngine {
             .map_or_else(Vec::new, |(id, p)| vec![id.0 as f64, p.x, p.y])
     }
 
-    pub fn copy_selection(&mut self) {
-        self.0.copy_selection();
-    }
-
-    pub fn cut_selection(&mut self) {
-        self.0.cut_selection();
-    }
-
-    pub fn paste(&mut self) {
-        self.0.paste();
-    }
-
-    pub fn can_paste(&self) -> bool {
-        self.0.can_paste()
-    }
-
     pub fn insert_picture(&mut self, png: &[u8], x: f64, y: f64) -> bool {
         self.0.insert_picture(png.to_vec(), Some(Point::new(x, y)))
     }
@@ -689,12 +624,9 @@ impl CanvasEngine {
     pub fn start_printout(&mut self, pdf: &[u8]) {
         let (sender, receiver) = channel();
         let pdf = pdf.to_vec();
-        std::thread::Builder::new()
-            .name("printout".into())
-            .spawn(move || {
-                let _ = sender.send(crate::guarded(|| render_printout(pdf)));
-            })
-            .expect("a thread can be started");
+        thread("printout", move || {
+            let _ = sender.send(guarded(|| render_printout(pdf)));
+        });
         self.1 = Some(receiver);
     }
 
@@ -709,8 +641,7 @@ impl CanvasEngine {
     /// The pages of a PDF as pictures one below the other, once they are rendered.
     pub fn take_printout(&mut self, x: f64, y: f64) -> PrintoutState {
         let outcome = match self.1.as_ref().map(Receiver::try_recv) {
-            None => return PrintoutState::default(),
-            Some(Err(TryRecvError::Empty)) => return PrintoutState::default(),
+            None | Some(Err(TryRecvError::Empty)) => return PrintoutState::default(),
             Some(Ok(outcome)) => outcome,
             Some(Err(TryRecvError::Disconnected)) => Err(String::new()),
         };
@@ -736,22 +667,6 @@ impl CanvasEngine {
         self.0.recolor_selection(Rgba { r, g, b, a });
     }
 
-    /// Mirrors the selection across its center; `horizontal` mirrors left and right.
-    pub fn flip_selection(&mut self, horizontal: bool) {
-        self.0.flip_selection(horizontal);
-    }
-
-    /// Turns the selection by quarter turns; positive turns clockwise.
-    pub fn rotate_selection(&mut self, quarter_turns: i32) {
-        self.0.rotate_selection(quarter_turns);
-    }
-
-    /// Moves the selection up or down within its categories:
-    /// 0 bring to front, 1 bring forward, 2 send backward, 3 send to back.
-    pub fn reorder_selection(&mut self, mode: u8) {
-        self.0.reorder_selection(mode);
-    }
-
     pub fn tool(&self) -> u8 {
         match self.0.tool() {
             ToolMode::Pen => 0,
@@ -767,48 +682,12 @@ impl CanvasEngine {
         self.0.set_pen_color(Rgba { r, g, b, a });
     }
 
-    pub fn set_pen_width(&mut self, width: f64) {
-        self.0.set_pen_width(width);
-    }
-
     pub fn pen_width(&self) -> f64 {
         self.0.pen().width
-    }
-
-    pub fn set_finger_draws(&mut self, on: bool) {
-        self.0.set_finger_draws(on);
-    }
-
-    pub fn finger_draws(&self) -> bool {
-        self.0.finger_draws()
-    }
-
-    pub fn undo(&mut self) {
-        self.0.undo();
-    }
-
-    pub fn redo(&mut self) {
-        self.0.redo();
-    }
-
-    pub fn clear(&mut self) {
-        self.0.clear();
     }
 
     /// No page open: an empty sheet, without undo.
     pub fn unload(&mut self) {
         self.0.load_document(ductus_core::Document::default());
-    }
-
-    pub fn can_undo(&self) -> bool {
-        self.0.can_undo()
-    }
-
-    pub fn can_redo(&self) -> bool {
-        self.0.can_redo()
-    }
-
-    pub fn revision(&self) -> u64 {
-        self.0.revision()
     }
 }

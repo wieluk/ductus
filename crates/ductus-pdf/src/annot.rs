@@ -1,27 +1,31 @@
 //! Standard /Ink annotations with an appearance stream, so every reader shows the ink.
 //! Saves append one incremental update and keep the original bytes.
 
-use crate::Error;
-use ductus_core::{
-    InkPoint, LinePattern, Rgba, Stroke, StrokeId, StrokeStyle, Tool, UNITS_PER_POINT,
+use crate::content::{fill, numbers};
+use crate::tree::{
+    PageGeometry, PageParts, number, number_at, page_ids, rect_object, resolve, saved, text_at,
 };
-use kurbo::{BezPath, PathEl, Point, Shape};
-use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId, Stream, StringFormat};
-use std::fmt::Write as _;
+use crate::{Error, engine};
+use ductus_core::{
+    InkPoint, LinePattern, Rgba, Stroke, StrokeId, StrokeStyle, Tool, UNITS_PER_POINT, fnv1a,
+};
+use kurbo::{Point, Shape};
+use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId, Stream, dictionary};
 
-const KEY_INK: &str = "DuctusInk";
-const KEY_TILT: &str = "DuctusTilt";
-const KEY_TOOL: &str = "DuctusTool";
-const KEY_WIDTH: &str = "DuctusWidth";
-const KEY_LINE: &str = "DuctusLine";
-pub(crate) const KEY_BASE: &str = "DuctusBase";
+const KEY_INK: &[u8] = b"DuctusInk";
+const KEY_TILT: &[u8] = b"DuctusTilt";
+const KEY_TOOL: &[u8] = b"DuctusTool";
+const KEY_WIDTH: &[u8] = b"DuctusWidth";
+const KEY_LINE: &[u8] = b"DuctusLine";
+/// In the trailer: the length of the file before our update.
+pub(crate) const KEY_BASE: &[u8] = b"DuctusBase";
 
 mod bookmarks;
 mod lines;
 mod objects;
-pub use bookmarks::{PageBookmark, add_bookmarks, read_bookmarks};
-pub use lines::{ReadLine, read_lines};
-pub use objects::{PageObject, PlacedObject, read_objects};
+pub use bookmarks::{PageBookmark, add_bookmarks};
+pub use lines::ReadLine;
+pub use objects::PlacedObject;
 
 #[derive(Debug, Clone)]
 pub struct PageInk {
@@ -29,189 +33,61 @@ pub struct PageInk {
     pub stroke: Stroke,
 }
 
-pub(crate) struct PageGeometry {
-    pub(crate) llx: f64,
-    pub(crate) lly: f64,
-    pub(crate) urx: f64,
-    pub(crate) ury: f64,
-    pub(crate) rotate: i64,
-}
-
-fn number(o: &Object) -> Option<f64> {
-    match o {
-        Object::Integer(i) => Some(*i as f64),
-        Object::Real(r) => Some(f64::from(*r)),
-        _ => None,
-    }
-}
-
-/// An annotation's /C colour, opaque; black without one.
-pub(crate) fn color_of(dict: &Dictionary) -> Rgba {
-    let rgb: Vec<f64> = dict
+/// An annotation's /C color, opaque; black without one.
+fn color_of(dict: &Dictionary) -> Rgba {
+    let values: Vec<f64> = dict
         .get(b"C")
-        .ok()
-        .and_then(|c| c.as_array().ok())
+        .and_then(Object::as_array)
         .map(|a| a.iter().filter_map(number).collect())
         .unwrap_or_default();
-    match rgb[..] {
+    match values[..] {
         [r, g, b] => Rgba::rgb(r as f32, g as f32, b as f32),
         _ => Rgba::BLACK,
     }
 }
 
-pub(crate) fn inherited<'a>(doc: &'a Document, page: ObjectId, key: &[u8]) -> Option<&'a Object> {
-    let mut id = page;
-    for _ in 0..32 {
-        let dict = doc.get_dictionary(id).ok()?;
-        if let Ok(value) = dict.get(key) {
-            return Some(match value {
-                Object::Reference(r) => doc.get_object(*r).ok()?,
-                v => v,
-            });
-        }
-        id = dict.get(b"Parent").ok()?.as_reference().ok()?;
-    }
-    None
+fn color_object(c: Rgba) -> Vec<Object> {
+    vec![c.r.into(), c.g.into(), c.b.into()]
 }
 
-impl PageGeometry {
-    pub(crate) fn of(doc: &Document, page: ObjectId) -> Self {
-        let rect = inherited(doc, page, b"CropBox")
-            .or_else(|| inherited(doc, page, b"MediaBox"))
-            .and_then(|o| o.as_array().ok())
-            .map(|a| a.iter().filter_map(number).collect::<Vec<_>>())
-            .filter(|v| v.len() == 4)
-            .unwrap_or_else(|| vec![0.0, 0.0, 612.0, 792.0]);
-        let rotate = inherited(doc, page, b"Rotate")
-            .and_then(number)
-            .map_or(0, |r| (r as i64).rem_euclid(360));
-        Self {
-            llx: rect[0].min(rect[2]),
-            lly: rect[1].min(rect[3]),
-            urx: rect[0].max(rect[2]),
-            ury: rect[1].max(rect[3]),
-            rotate,
-        }
-    }
-
-    pub(crate) fn size(&self) -> (f64, f64) {
-        (self.urx - self.llx, self.ury - self.lly)
-    }
-
-    pub(crate) fn to_user(&self, p: Point) -> Point {
-        let (dx, dy) = (p.x / UNITS_PER_POINT, p.y / UNITS_PER_POINT);
-        match self.rotate {
-            90 => Point::new(self.llx + dy, self.lly + dx),
-            180 => Point::new(self.urx - dx, self.lly + dy),
-            270 => Point::new(self.urx - dy, self.ury - dx),
-            _ => Point::new(self.llx + dx, self.ury - dy),
-        }
-    }
+/// "x,y,pressure,time" per point.
+fn ink_string(points: &[InkPoint]) -> String {
+    let t0 = points.first().map_or(0, |p| p.t);
+    let point = |p: &InkPoint| {
+        let values = [
+            p.x,
+            p.y,
+            f64::from(p.pressure),
+            f64::from(p.t.wrapping_sub(t0)),
+        ];
+        numbers(&values).replace(' ', ",")
+    };
+    points.iter().map(point).collect::<Vec<_>>().join(" ")
 }
 
-fn fmt(v: f64) -> String {
-    let s = format!("{v:.3}");
-    let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s.is_empty() || s == "-0" {
-        "0".into()
-    } else {
-        s.into()
-    }
+/// "x,y" per point; None for a pen that doesn't tell.
+fn tilt_string(points: &[InkPoint]) -> Option<String> {
+    let tilt = |p: &InkPoint| [p.tilt_x, p.tilt_y].map(f64::from);
+    points.iter().any(|p| tilt(p) != [0.0; 2]).then(|| {
+        let tilts = points.iter().map(|p| numbers(&tilt(p)).replace(' ', ","));
+        tilts.collect::<Vec<_>>().join(" ")
+    })
 }
 
-fn path_ops(path: &BezPath) -> String {
-    let mut ops = String::new();
-    let mut current = Point::ZERO;
-    let p = |pt: Point| format!("{} {}", fmt(pt.x), fmt(pt.y));
-    for el in path.elements() {
-        match *el {
-            PathEl::MoveTo(a) => {
-                writeln!(ops, "{} m", p(a)).unwrap();
-                current = a;
-            }
-            PathEl::LineTo(a) => {
-                writeln!(ops, "{} l", p(a)).unwrap();
-                current = a;
-            }
-            PathEl::QuadTo(q, a) => {
-                // PDF has cubic curves only.
-                let c1 = current + (q - current) * (2.0 / 3.0);
-                let c2 = a + (q - a) * (2.0 / 3.0);
-                writeln!(ops, "{} {} {} c", p(c1), p(c2), p(a)).unwrap();
-                current = a;
-            }
-            PathEl::CurveTo(c1, c2, a) => {
-                writeln!(ops, "{} {} {} c", p(c1), p(c2), p(a)).unwrap();
-                current = a;
-            }
-            PathEl::ClosePath => ops.push_str("h\n"),
-        }
-    }
-    ops
-}
-
-fn ink_string(stroke: &Stroke) -> String {
-    let t0 = stroke.points.first().map_or(0, |p| p.t);
-    stroke
-        .points
-        .iter()
-        .map(|p| {
-            format!(
-                "{},{},{},{}",
-                fmt(p.x),
-                fmt(p.y),
-                fmt(f64::from(p.pressure)),
-                p.t - t0
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn tilt_string(stroke: &Stroke) -> Option<String> {
-    stroke
-        .points
-        .iter()
-        .any(|p| p.tilt_x != 0.0 || p.tilt_y != 0.0)
-        .then(|| {
-            stroke
-                .points
-                .iter()
-                .map(|p| format!("{},{}", fmt(f64::from(p.tilt_x)), fmt(f64::from(p.tilt_y))))
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-}
-
-fn text(o: &Object) -> Option<String> {
-    match o {
-        Object::String(bytes, _) => Some(String::from_utf8_lossy(bytes).into_owned()),
-        Object::Name(n) => Some(String::from_utf8_lossy(n).into_owned()),
-        _ => None,
-    }
-}
-
-fn parse_ink(ink: &str, tilt: Option<&str>) -> Vec<InkPoint> {
-    let tilts: Vec<(f32, f32)> = tilt
-        .map(|t| {
-            t.split_whitespace()
-                .filter_map(|pair| {
-                    let (a, b) = pair.split_once(',')?;
-                    Some((a.parse().ok()?, b.parse().ok()?))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+fn parse_ink(ink: &str, tilt: &str) -> Vec<InkPoint> {
+    let mut tilts = tilt.split_whitespace().map(|pair| {
+        let (x, y) = pair.split_once(',')?;
+        Some((x.parse().ok()?, y.parse().ok()?))
+    });
     ink.split_whitespace()
-        .enumerate()
-        .filter_map(|(i, sample)| {
-            let v: Vec<&str> = sample.split(',').collect();
-            let (tilt_x, tilt_y) = tilts.get(i).copied().unwrap_or((0.0, 0.0));
+        .filter_map(|point| {
+            let (tilt_x, tilt_y) = tilts.next().flatten().unwrap_or((0.0, 0.0));
+            let mut values = point.split(',');
             Some(InkPoint {
-                x: v.first()?.parse().ok()?,
-                y: v.get(1)?.parse().ok()?,
-                pressure: v.get(2)?.parse().ok()?,
-                t: v.get(3)?.parse().ok()?,
+                x: values.next()?.parse().ok()?,
+                y: values.next()?.parse().ok()?,
+                pressure: values.next()?.parse().ok()?,
+                t: values.next()?.parse().ok()?,
                 tilt_x,
                 tilt_y,
             })
@@ -219,256 +95,239 @@ fn parse_ink(ink: &str, tilt: Option<&str>) -> Vec<InkPoint> {
         .collect()
 }
 
-fn page_annotations(doc: &Document, page: ObjectId) -> Vec<(Object, Option<&Dictionary>)> {
+/// The page's annotations as listed, each with its dictionary.
+fn page_annotations(doc: &Document, page: ObjectId) -> Vec<(&Object, Option<&Dictionary>)> {
     let annots = doc
         .get_dictionary(page)
         .ok()
-        .and_then(|d| d.get(b"Annots").ok())
-        .and_then(|a| match a {
-            Object::Reference(r) => doc.get_object(*r).ok(),
-            other => Some(other),
-        })
-        .and_then(|a| a.as_array().ok())
-        .cloned()
-        .unwrap_or_default();
+        .and_then(|d| resolve(doc, d.get(b"Annots").ok()?)?.as_array().ok());
     annots
         .into_iter()
-        .map(|entry| {
-            let dict = match &entry {
-                Object::Reference(r) => doc.get_dictionary(*r).ok(),
-                _ => None,
-            };
-            (entry, dict)
-        })
+        .flatten()
+        .map(|entry| (entry, resolve(doc, entry).and_then(|o| o.as_dict().ok())))
         .collect()
 }
 
-fn is_ours(entry: &(Object, Option<&Dictionary>)) -> bool {
-    let ours = |d: &Dictionary| d.has(KEY_INK.as_bytes()) || d.has(objects::KEY_OBJECT.as_bytes());
-    match (&entry.0, entry.1) {
-        (_, Some(d)) => ours(d),
-        (Object::Dictionary(d), None) => ours(d),
-        _ => false,
-    }
+fn is_ours(annotation: &(&Object, Option<&Dictionary>)) -> bool {
+    annotation
+        .1
+        .is_some_and(|d| d.has(KEY_INK) || d.has(objects::KEY_OBJECT))
 }
 
-pub fn read_ink(bytes: &[u8]) -> Result<Vec<PageInk>, Error> {
-    let doc = Document::load_mem(bytes)?;
-    let mut out = Vec::new();
-    for (index, (_, page)) in doc.get_pages().into_iter().enumerate() {
-        for entry in page_annotations(&doc, page) {
-            let dict = match (&entry.0, entry.1) {
-                (_, Some(d)) => d,
-                (Object::Dictionary(d), None) => d,
-                _ => continue,
-            };
-            let Some(ink) = dict.get(KEY_INK.as_bytes()).ok().and_then(text) else {
-                continue;
-            };
-            let tilt = dict.get(KEY_TILT.as_bytes()).ok().and_then(text);
-            let points = parse_ink(&ink, tilt.as_deref());
-            if points.is_empty() {
-                continue;
-            }
-            let tool = match dict.get(KEY_TOOL.as_bytes()).ok().and_then(text).as_deref() {
-                Some("highlighter") => Tool::Highlighter,
-                _ => Tool::Pen,
-            };
-            let color = Rgba {
-                a: dict.get(b"CA").ok().and_then(number).unwrap_or(1.0) as f32,
-                ..color_of(dict)
-            };
-            let width = dict
-                .get(KEY_WIDTH.as_bytes())
-                .ok()
-                .and_then(number)
-                .unwrap_or(3.0);
-            out.push(PageInk {
+/// The page's annotations without ours, if there were any of ours.
+fn without_ours(doc: &Document, page: ObjectId) -> (Vec<Object>, bool) {
+    let all = page_annotations(doc, page);
+    let kept = all.iter().filter(|a| !is_ours(a)).map(|a| a.0.clone());
+    let kept: Vec<Object> = kept.collect();
+    let had_ours = kept.len() < all.len();
+    (kept, had_ours)
+}
+
+fn read_stroke(dict: &Dictionary) -> Option<Stroke> {
+    let tilt = text_at(dict, KEY_TILT).unwrap_or_default();
+    let points = parse_ink(&text_at(dict, KEY_INK)?, &tilt);
+    let tool = match text_at(dict, KEY_TOOL).as_deref() {
+        Some("highlighter") => Tool::Highlighter,
+        _ => Tool::Pen,
+    };
+    let style = StrokeStyle {
+        tool,
+        color: Rgba {
+            a: number_at(dict, b"CA").unwrap_or(1.0) as f32,
+            ..color_of(dict)
+        },
+        width: number_at(dict, KEY_WIDTH).unwrap_or(3.0),
+        pattern: text_at(dict, KEY_LINE)
+            .and_then(|name| LinePattern::from_name(&name))
+            .unwrap_or_default(),
+    };
+    (!points.is_empty()).then_some(Stroke {
+        id: StrokeId(0),
+        style,
+        points,
+    })
+}
+
+/// What Ductus wrote into a PDF.
+#[derive(Debug, Default)]
+pub struct Saved {
+    pub ink: Vec<PageInk>,
+    pub objects: Vec<PlacedObject>,
+    pub lines: Vec<ReadLine>,
+    pub bookmarks: Vec<PageBookmark>,
+    /// Changes when pages are added, removed, moved or turned, but not when they are written on.
+    pub page_order: u64,
+}
+
+/// What Ductus wrote into the PDF.
+pub fn read_notes(bytes: &[u8]) -> Result<Saved, Error> {
+    Ok(notes(&Document::load_mem(bytes)?))
+}
+
+/// What Ductus wrote into the PDF, and the PDF without it: the canvas draws it itself.
+pub fn read_saved(bytes: Vec<u8>) -> Result<(Saved, Vec<u8>), Error> {
+    let mut doc = Document::load_mem(&bytes)?;
+    let notes = notes(&doc);
+    let plain = match strip(&mut doc)? {
+        true => saved(&mut doc)?,
+        false => bytes,
+    };
+    Ok((notes, plain))
+}
+
+fn notes(doc: &Document) -> Saved {
+    let mut out = Saved {
+        bookmarks: bookmarks::read(doc),
+        page_order: page_order(doc),
+        ..Saved::default()
+    };
+    for (index, page) in page_ids(doc).into_iter().enumerate() {
+        for dict in page_annotations(doc, page).iter().filter_map(|a| a.1) {
+            let stroke = read_stroke(dict);
+            out.ink.extend(stroke.map(|stroke| PageInk {
                 page: index,
-                stroke: Stroke {
-                    id: StrokeId(0),
-                    style: StrokeStyle {
-                        tool,
-                        color,
-                        width,
-                        pattern: dict
-                            .get(KEY_LINE.as_bytes())
-                            .ok()
-                            .and_then(|o| o.as_name().ok())
-                            .and_then(|n| LinePattern::from_name(&String::from_utf8_lossy(n)))
-                            .unwrap_or_default(),
-                    },
-                    points,
-                },
-            });
+                stroke,
+            }));
         }
+        out.objects.extend(objects::read(doc, page, index));
+        out.lines.extend(lines::read(doc, page, index));
     }
-    Ok(out)
+    out
 }
 
-/// The recorded base when the tail is exactly one update of ours, else the whole file.
-fn base_length(bytes: &[u8]) -> usize {
-    let Ok(doc) = Document::load_mem(bytes) else {
-        return bytes.len();
-    };
-    let Some(base) = doc
-        .trailer
-        .get(KEY_BASE.as_bytes())
-        .ok()
-        .and_then(number)
-        .map(|b| b as usize)
-    else {
-        return bytes.len();
-    };
+fn page_order(doc: &Document) -> u64 {
+    let pages = page_ids(doc).into_iter().flat_map(|id| {
+        let rotate = PageGeometry::of(doc, id).rotate;
+        format!("{id:?} {rotate} ").into_bytes()
+    });
+    fnv1a(pages)
+}
+
+/// Takes out what Ductus wrote; false if there was nothing.
+fn strip(doc: &mut Document) -> Result<bool, Error> {
+    let mut changed = bookmarks::strip_bookmarks(doc)?;
+    for page in page_ids(doc) {
+        let (kept, true) = without_ours(doc, page) else {
+            continue;
+        };
+        let parts = objects::undrawn(doc, page);
+        let dict = doc.get_dictionary_mut(page)?;
+        if let Some(parts) = parts {
+            parts.write(dict);
+        }
+        dict.set("Annots", kept);
+        changed = true;
+    }
+    Ok(changed)
+}
+
+/// A PDF and the update to append to it.
+struct Update {
+    prev: Document,
+    new: Document,
+}
+
+impl Update {
+    fn of(prev: Document) -> Self {
+        let new = Document::new_from_prev(&prev);
+        Self { prev, new }
+    }
+
+    /// The object in the update, copied there first if it isn't yet.
+    fn dictionary(&mut self, id: ObjectId) -> Result<&mut Dictionary, Error> {
+        if !self.new.has_object(id) {
+            let old = self.prev.get_object(id)?.clone();
+            self.new.set_object(id, old);
+        }
+        Ok(self.new.get_dictionary_mut(id)?)
+    }
+
+    fn save(self, base: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut whole = IncrementalDocument::create_from(base.to_vec(), self.prev);
+        whole.new_document = self.new;
+        let mut out = Vec::with_capacity(base.len() + 64 * 1024);
+        whole.save_to(&mut out)?;
+        Ok(out)
+    }
+}
+
+/// The PDF our update was appended to, or all of it when something else follows.
+fn load_base(bytes: &[u8]) -> Result<(&[u8], Document), Error> {
+    let doc = Document::load_mem(bytes)?;
+    let base = number_at(&doc.trailer, KEY_BASE).map_or(0, |b| b as usize);
     if base == 0 || base >= bytes.len() {
-        return bytes.len();
+        return Ok((bytes, doc));
     }
-    let tail = &bytes[base..];
-    let eofs = tail.windows(5).filter(|w| w == b"%%EOF").count();
-    let head_ends_well = bytes[..base].trim_ascii_end().ends_with(b"%%EOF");
-    if eofs == 1 && head_ends_well {
-        base
+    let (head, tail) = bytes.split_at(base);
+    let updates = tail.windows(5).filter(|w| w == b"%%EOF").count();
+    if updates == 1 && head.trim_ascii_end().ends_with(b"%%EOF") {
+        Ok((head, Document::load_mem(head)?))
     } else {
-        bytes.len()
+        Ok((bytes, doc))
     }
 }
 
-fn add_annotation(
+fn add_ink(
     doc: &mut Document,
     page: ObjectId,
     geometry: &PageGeometry,
-    ink: &PageInk,
-) -> Option<ObjectId> {
-    let stroke = &ink.stroke;
-    let outline = ductus_ink::outline(&stroke.points, &stroke.style);
+    stroke: &Stroke,
+) -> Option<Object> {
+    let to_user = geometry.to_user();
+    let outline = to_user * ductus_ink::outline(&stroke.points, &stroke.style);
     if outline.elements().is_empty() {
         return None;
     }
-    let mapped: BezPath = outline
-        .elements()
-        .iter()
-        .map(|el| match *el {
-            PathEl::MoveTo(a) => PathEl::MoveTo(geometry.to_user(a)),
-            PathEl::LineTo(a) => PathEl::LineTo(geometry.to_user(a)),
-            PathEl::QuadTo(a, b) => PathEl::QuadTo(geometry.to_user(a), geometry.to_user(b)),
-            PathEl::CurveTo(a, b, c) => PathEl::CurveTo(
-                geometry.to_user(a),
-                geometry.to_user(b),
-                geometry.to_user(c),
-            ),
-            PathEl::ClosePath => PathEl::ClosePath,
-        })
-        .collect();
-    let bounds = mapped.bounding_box().inflate(1.0, 1.0);
-    let rect = Object::Array(
-        [bounds.x0, bounds.y0, bounds.x1, bounds.y1]
-            .iter()
-            .map(|v| Object::Real(*v as f32))
-            .collect(),
-    );
-    let c = stroke.style.color;
+    let rect = rect_object(outline.bounding_box().inflate(1.0, 1.0));
+    let color = stroke.style.color;
     let highlighter = stroke.style.tool == Tool::Highlighter;
 
-    let mut gs = Dictionary::new();
-    gs.set("Type", Object::Name(b"ExtGState".to_vec()));
-    gs.set("ca", Object::Real(c.a));
-    gs.set("CA", Object::Real(c.a));
+    let mut state = dictionary! { "Type" => "ExtGState", "ca" => color.a, "CA" => color.a };
     if highlighter {
         // Text under a highlight stays dark in every viewer.
-        gs.set("BM", Object::Name(b"Multiply".to_vec()));
+        state.set("BM", "Multiply");
     }
-    let mut ext = Dictionary::new();
-    ext.set("GS0", Object::Dictionary(gs));
-    let mut resources = Dictionary::new();
-    resources.set("ExtGState", Object::Dictionary(ext));
-
-    let content = format!(
-        "q /GS0 gs {} {} {} rg\n{}f Q\n",
-        fmt(f64::from(c.r)),
-        fmt(f64::from(c.g)),
-        fmt(f64::from(c.b)),
-        path_ops(&mapped)
-    );
-    let mut form = Dictionary::new();
-    form.set("Type", Object::Name(b"XObject".to_vec()));
-    form.set("Subtype", Object::Name(b"Form".to_vec()));
-    form.set("BBox", rect.clone());
-    form.set("Resources", Object::Dictionary(resources));
-    let appearance = doc.add_object(Stream::new(form, content.into_bytes()));
+    let mut content = String::from("q /GS0 gs\n");
+    fill(&mut content, &outline, color);
+    content.push_str("Q\n");
+    let appearance = dictionary! {
+        "Type" => "XObject",
+        "Subtype" => "Form",
+        "BBox" => rect.clone(),
+        "Resources" => dictionary! { "ExtGState" => dictionary! { "GS0" => state } },
+    };
+    let appearance = doc.add_object(Stream::new(appearance, content.into_bytes()));
 
     // The pen path for readers that rebuild ink from /InkList.
     let ink_list: Vec<Object> = stroke
         .points
         .iter()
-        .flat_map(|p| {
-            let u = geometry.to_user(Point::new(p.x, p.y));
-            [Object::Real(u.x as f32), Object::Real(u.y as f32)]
-        })
+        .map(|p| to_user * Point::new(p.x, p.y))
+        .flat_map(|p| [p.x.into(), p.y.into()])
         .collect();
-    let mut border = Dictionary::new();
-    border.set(
-        "W",
-        Object::Real((stroke.style.width / UNITS_PER_POINT) as f32),
-    );
-    let mut ap = Dictionary::new();
-    ap.set("N", Object::Reference(appearance));
-
-    let mut annot = Dictionary::new();
-    annot.set("Type", Object::Name(b"Annot".to_vec()));
-    annot.set("Subtype", Object::Name(b"Ink".to_vec()));
-    annot.set("Rect", rect);
-    annot.set("InkList", Object::Array(vec![Object::Array(ink_list)]));
-    annot.set(
-        "C",
-        Object::Array(vec![
-            Object::Real(c.r),
-            Object::Real(c.g),
-            Object::Real(c.b),
-        ]),
-    );
-    annot.set("CA", Object::Real(c.a));
-    annot.set("BS", Object::Dictionary(border));
-    annot.set("F", Object::Integer(4)); // printable
-    annot.set("P", Object::Reference(page));
-    annot.set("AP", Object::Dictionary(ap));
-    annot.set(
-        "T",
-        Object::String(b"Ductus".to_vec(), StringFormat::Literal),
-    );
-    annot.set(
-        KEY_INK,
-        Object::String(ink_string(stroke).into_bytes(), StringFormat::Literal),
-    );
-    if let Some(tilt) = tilt_string(stroke) {
-        annot.set(
-            KEY_TILT,
-            Object::String(tilt.into_bytes(), StringFormat::Literal),
-        );
-    }
-    annot.set(
-        KEY_TOOL,
-        Object::Name(if highlighter {
-            b"highlighter".to_vec()
-        } else {
-            b"pen".to_vec()
-        }),
-    );
-    annot.set(KEY_WIDTH, Object::Real(stroke.style.width as f32));
-    if stroke.style.pattern != LinePattern::Solid {
-        annot.set(
-            KEY_LINE,
-            Object::Name(stroke.style.pattern.name().as_bytes().to_vec()),
-        );
-    }
-    Some(doc.add_object(annot))
-}
-
-pub(crate) fn write_ink(bytes: &[u8], ink: &[PageInk]) -> Result<Vec<u8>, Error> {
-    let additions = Additions {
-        ink,
-        ..Additions::default()
+    let mut annot = dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Ink",
+        "Rect" => rect,
+        "InkList" => vec![ink_list.into()],
+        "C" => color_object(color),
+        "CA" => color.a,
+        "BS" => dictionary! { "W" => stroke.style.width / UNITS_PER_POINT },
+        "F" => 4, // printable
+        "P" => page,
+        "AP" => dictionary! { "N" => appearance },
+        "T" => Object::string_literal("Ductus"),
+        KEY_INK => Object::string_literal(ink_string(&stroke.points)),
+        KEY_TOOL => if highlighter { "highlighter" } else { "pen" },
+        KEY_WIDTH => stroke.style.width,
     };
-    write_annotations(bytes, &additions)
+    if let Some(tilt) = tilt_string(&stroke.points) {
+        annot.set(KEY_TILT, Object::string_literal(tilt));
+    }
+    if stroke.style.pattern != LinePattern::Solid {
+        annot.set(KEY_LINE, stroke.style.pattern.name());
+    }
+    Some(doc.add_object(annot).into())
 }
 
 /// What is written into a PDF.
@@ -485,115 +344,71 @@ pub struct Additions<'a> {
 
 /// They replace the ones saved before, in one update.
 pub fn write_annotations(bytes: &[u8], additions: &Additions) -> Result<Vec<u8>, Error> {
-    let &Additions {
-        ink,
-        objects,
-        lines,
-        bookmarks,
-        text_layer,
-    } = additions;
-    let base_len = base_length(bytes);
-    let base = &bytes[..base_len];
-    let mut inc = IncrementalDocument::load_from(base)?;
-    let prev = inc.get_prev_documents().clone();
-    let has_text = |page: usize| {
-        objects
+    let (base, prev) = load_base(bytes)?;
+    let mut pdf = Update::of(prev);
+    let has_text = |page| {
+        additions
+            .objects
             .iter()
-            .any(|o| o.page == page && matches!(o.object, PageObject::Text(_)))
+            .any(|o| o.page == page && o.is_text())
     };
-    let text_forms = if text_layer.is_empty() {
-        Vec::new()
-    } else {
-        crate::overlay::add_page_forms(&mut inc.new_document, text_layer, has_text)?
+    let text_forms = match additions.text_layer {
+        [] => Vec::new(),
+        layer => crate::overlay::add_page_forms(&mut pdf.new, layer, has_text)?,
     };
-
-    for (index, (_, page)) in prev.get_pages().into_iter().enumerate() {
-        let existing = page_annotations(&prev, page);
-        let kept: Vec<Object> = existing
-            .iter()
-            .filter(|e| !is_ours(e))
-            .map(|e| e.0.clone())
-            .collect();
-        let new_ink: Vec<&PageInk> = ink.iter().filter(|i| i.page == index).collect();
-        let new_objects: Vec<&PlacedObject> = objects.iter().filter(|o| o.page == index).collect();
-        let new_lines: Vec<&ReadLine> = lines.iter().filter(|l| l.page == index).collect();
-        let had_lines = prev.get_dictionary(page)?.has(lines::KEY_LINES.as_bytes());
-        let changed = kept.len() < existing.len() || had_lines;
-        if !changed && new_ink.is_empty() && new_objects.is_empty() {
+    for (index, page) in page_ids(&pdf.prev).into_iter().enumerate() {
+        let ink = additions.ink.iter().filter(|i| i.page == index);
+        let ink: Vec<&Stroke> = ink.map(|i| &i.stroke).collect();
+        let objects = additions.objects.iter().filter(|o| o.page == index);
+        let objects: Vec<&PlacedObject> = objects.collect();
+        let lines = additions.lines.iter().filter(|l| l.page == index);
+        let (mut annots, had_ours) = without_ours(&pdf.prev, page);
+        let had_lines = pdf.prev.get_dictionary(page)?.has(lines::KEY_LINES);
+        if !had_ours && !had_lines && ink.is_empty() && objects.is_empty() {
             continue;
         }
-        let geometry = PageGeometry::of(&prev, page);
-        let mut annots = kept;
-        for item in new_ink {
-            if let Some(id) = add_annotation(&mut inc.new_document, page, &geometry, item) {
-                annots.push(Object::Reference(id));
-            }
-        }
-        inc.opt_clone_object_to_new_document(page)?;
-        objects::remove_drawn(&prev, page, inc.new_document.get_dictionary_mut(page)?);
-        if !new_objects.is_empty() {
+        let geometry = PageGeometry::of(&pdf.prev, page);
+        annots.extend(
+            ink.into_iter()
+                .filter_map(|s| add_ink(&mut pdf.new, page, &geometry, s)),
+        );
+        let mut parts = objects::undrawn(&pdf.prev, page);
+        if !objects.is_empty() {
+            let parts = parts.get_or_insert_with(|| PageParts::of(&pdf.prev, page));
             let form = text_forms.get(index).copied().flatten();
-            let new = &mut inc.new_document;
+            let new = &mut pdf.new;
             annots.extend(objects::add_objects(
-                &prev,
-                new,
-                page,
-                &geometry,
-                &new_objects,
-                form,
-            )?);
+                new, page, parts, &geometry, objects, form,
+            ));
         }
-        let dict = inc.new_document.get_dictionary_mut(page)?;
-        dict.set("Annots", Object::Array(annots));
-        lines::set_lines(dict, &new_lines);
+        let dict = pdf.dictionary(page)?;
+        if let Some(parts) = parts {
+            parts.write(dict);
+        }
+        dict.set("Annots", annots);
+        lines::set_lines(dict, lines);
     }
-    bookmarks::set_bookmarks(&mut inc, &prev, bookmarks)?;
-    inc.new_document
-        .trailer
-        .set(KEY_BASE, Object::Integer(base_len as i64));
-    let mut out = Vec::with_capacity(bytes.len() + 64 * 1024);
-    inc.save_to(&mut out)?;
-    Ok(out)
+    bookmarks::set_bookmarks(&mut pdf, additions.bookmarks)?;
+    pdf.new.trailer.set(KEY_BASE, base.len() as i64);
+    pdf.save(base)
 }
 
-/// The canvas draws our ink itself; pdfium still shows other programs' annotations.
-pub fn strip_ductus_annotations(bytes: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut doc = Document::load_mem(bytes)?;
-    let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
-    let mut changed = bookmarks::strip_bookmarks(&mut doc)?;
-    for page in pages {
-        let existing = page_annotations(&doc, page);
-        if !existing.iter().any(is_ours) {
-            continue;
-        }
-        let kept: Vec<Object> = existing
-            .iter()
-            .filter(|e| !is_ours(e))
-            .map(|e| e.0.clone())
-            .collect();
-        let mut dict = doc.get_dictionary(page)?.clone();
-        objects::remove_drawn(&doc, page, &mut dict);
-        dict.set("Annots", Object::Array(kept));
-        *doc.get_dictionary_mut(page)? = dict;
-        changed = true;
-    }
-    if !changed {
-        return Ok(bytes.to_vec());
-    }
-    let mut out = Vec::new();
-    doc.save_to(&mut out)?;
-    Ok(out)
-}
-
+/// The PDF with the ink and pictures as part of its pages.
 pub fn flatten(
     bytes: &[u8],
     ink: &[PageInk],
-    pictures: &[crate::PagePicture],
+    pictures: Vec<crate::PagePicture>,
 ) -> Result<Vec<u8>, Error> {
-    let with_pictures = crate::pictures::add_to_pdf(bytes, pictures)?;
-    let annotated = write_ink(&with_pictures, ink)?;
-    let pdfium = crate::engine()?;
-    let document = pdfium.load_pdf_from_byte_vec(annotated, None)?;
+    let with_pictures = match pictures.is_empty() {
+        true => bytes.to_vec(),
+        false => crate::pictures::add_to_pdf(bytes, pictures)?,
+    };
+    let additions = Additions {
+        ink,
+        ..Additions::default()
+    };
+    let annotated = write_annotations(&with_pictures, &additions)?;
+    let document = engine()?.load_pdf_from_byte_vec(annotated, None)?;
     for mut page in document.pages().iter() {
         page.flatten()?;
     }

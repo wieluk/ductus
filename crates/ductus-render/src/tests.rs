@@ -6,12 +6,8 @@ const DESK: Rgba = Rgba::rgb(0.85, 0.85, 0.88);
 fn line(x0: f64, x1: f64, y: f64, style: StrokeStyle) -> StrokePath {
     let points: Vec<_> = (0..=20)
         .map(|i| InkPoint {
-            x: x0 + (x1 - x0) * f64::from(i) / 20.0,
-            y,
             pressure: 1.0,
-            tilt_x: 0.0,
-            tilt_y: 0.0,
-            t: 0,
+            ..InkPoint::at(x0 + (x1 - x0) * f64::from(i) / 20.0, y)
         })
         .collect();
     StrokePath::new(&Stroke {
@@ -134,12 +130,6 @@ fn render_view(
 ) {
     render_page_background(pixmap, vp, layout, desk, None);
     let clip = ink_clip(pixmap, vp, layout);
-    for layer in [Layer::Highlight, Layer::Ink] {
-        render_strokes(
-            pixmap,
-            vp,
-            strokes.iter().filter(|s| s.layer == layer),
-            clip.as_ref(),
-        );
-    }
+    let strokes: Vec<_> = strokes.iter().collect();
+    render_layered(pixmap, vp, &strokes, kurbo::Affine::IDENTITY, clip.as_ref());
 }

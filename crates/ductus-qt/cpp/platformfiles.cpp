@@ -13,6 +13,8 @@
 #include <QJniObject>
 #endif
 
+using namespace Qt::StringLiterals;
+
 namespace {
 
 bool isLocal(const QString &fileOrUrl)
@@ -30,14 +32,14 @@ QString localFile(const QString &fileOrUrl)
 QString cacheFile(const QString &folder, const QString &name)
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
-                        + QLatin1Char('/') + folder;
+                        + u'/' + folder;
     QDir().mkpath(dir);
     // The name comes from another app: it never leads out of this folder.
     QString plain = name;
-    plain.replace(QLatin1Char('/'), QLatin1Char('_')).replace(QLatin1Char('\\'), QLatin1Char('_'));
-    while (plain.startsWith(QLatin1Char('.')))
+    plain.replace(u'/', u'_').replace(u'\\', u'_');
+    while (plain.startsWith(u'.'))
         plain.remove(0, 1);
-    return dir + QLatin1Char('/') + (plain.isEmpty() ? QStringLiteral("file") : plain);
+    return dir + u'/' + (plain.isEmpty() ? u"file"_s : plain);
 }
 
 /// The path in shared storage that a storage provider's link names, or "". After `kind` ("tree"
@@ -48,20 +50,20 @@ QString storagePath(const QString &url, const QString &kind)
     const QUrl parsed(url);
     if (parsed.host() != u"com.android.externalstorage.documents")
         return {};
-    const QStringList parts = parsed.path(QUrl::FullyDecoded).split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const QStringList parts = parsed.path(QUrl::FullyDecoded).split(u'/', Qt::SkipEmptyParts);
     const qsizetype at = parts.indexOf(kind);
     if (at < 0 || at + 1 >= parts.size())
         return {};
-    QString id = parts.mid(at + 1).join(QLatin1Char('/'));
+    QString id = parts.mid(at + 1).join(u'/');
     if (kind == u"tree")
-        id = id.section(QStringLiteral("/document/"), 0, 0);
-    const QString volume = id.section(QLatin1Char(':'), 0, 0);
-    const QString rest = id.section(QLatin1Char(':'), 1);
-    if (rest.split(QLatin1Char('/')).contains(QStringLiteral("..")))
+        id = id.section(u"/document/"_s, 0, 0);
+    const QString volume = id.section(u':', 0, 0);
+    const QString rest = id.section(u':', 1);
+    if (rest.split(u'/').contains(u".."_s))
         return {};
-    const QString base = volume == u"primary" ? QStringLiteral("/storage/emulated/0")
-                                               : QStringLiteral("/storage/") + volume;
-    return rest.isEmpty() ? base : base + QLatin1Char('/') + rest;
+    const QString base = volume == u"primary" ? u"/storage/emulated/0"_s
+                                               : u"/storage/"_s + volume;
+    return rest.isEmpty() ? base : base + u'/' + rest;
 }
 
 #if defined(Q_OS_ANDROID)
@@ -91,13 +93,13 @@ QString readable(const QString &fileOrUrl)
     if (isLocal(fileOrUrl))
         return localFile(fileOrUrl);
     // With access to shared storage, a page in the library opens in place rather than as a copy.
-    if (const QString path = storagePath(fileOrUrl, QStringLiteral("document"));
+    if (const QString path = storagePath(fileOrUrl, u"document"_s);
         !path.isEmpty() && QFileInfo(path).isFile() && QFileInfo(path).isReadable())
         return path;
     QFile source(fileOrUrl);
     if (!source.open(QIODevice::ReadOnly))
         return {};
-    const QString copy = cacheFile(QStringLiteral("opened"), displayName(fileOrUrl));
+    const QString copy = cacheFile(u"opened"_s, displayName(fileOrUrl));
     QFile::remove(copy);
     QFile target(copy);
     if (!target.open(QIODevice::WriteOnly) || target.write(source.readAll()) < 0)
@@ -109,7 +111,7 @@ QString writable(const QString &fileOrUrl)
 {
     if (isLocal(fileOrUrl))
         return localFile(fileOrUrl);
-    const QString copy = cacheFile(QStringLiteral("saved"), displayName(fileOrUrl));
+    const QString copy = cacheFile(u"saved"_s, displayName(fileOrUrl));
     QFile::remove(copy);
     return copy;
 }
@@ -133,7 +135,7 @@ QString folderPath(const QString &pathOrUrl)
     if (isLocal(pathOrUrl))
         return localFile(pathOrUrl);
     // content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FNotes
-    return storagePath(pathOrUrl, QStringLiteral("tree"));
+    return storagePath(pathOrUrl, u"tree"_s);
 }
 
 #if defined(Q_OS_ANDROID)
@@ -144,7 +146,7 @@ bool hasSharedAccess()
         return QJniObject::callStaticMethod<jboolean>("android/os/Environment", "isExternalStorageManager", "()Z");
     const jint granted = context().callMethod<jint>(
         "checkSelfPermission", "(Ljava/lang/String;)I",
-        QJniObject::fromString(QStringLiteral("android.permission.WRITE_EXTERNAL_STORAGE")).object<jstring>());
+        QJniObject::fromString(u"android.permission.WRITE_EXTERNAL_STORAGE"_s).object<jstring>());
     return granted == 0;
 }
 
@@ -155,17 +157,17 @@ void requestSharedAccess()
         const QString package = activity.callObjectMethod("getPackageName", "()Ljava/lang/String;").toString();
         const QJniObject uri = QJniObject::callStaticObjectMethod(
             "android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;",
-            QJniObject::fromString(QStringLiteral("package:") + package).object<jstring>());
+            QJniObject::fromString(u"package:"_s + package).object<jstring>());
         QJniObject intent("android/content/Intent", "(Ljava/lang/String;Landroid/net/Uri;)V",
-                          QJniObject::fromString(QStringLiteral("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION"))
+                          QJniObject::fromString(u"android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION"_s)
                               .object<jstring>(),
                           uri.object());
         activity.callMethod<void>("startActivity", "(Landroid/content/Intent;)V", intent.object());
         return;
     }
     QJniEnvironment env;
-    const QStringList permissions{QStringLiteral("android.permission.READ_EXTERNAL_STORAGE"),
-                                  QStringLiteral("android.permission.WRITE_EXTERNAL_STORAGE")};
+    const QStringList permissions{u"android.permission.READ_EXTERNAL_STORAGE"_s,
+                                  u"android.permission.WRITE_EXTERNAL_STORAGE"_s};
     jobjectArray array = env->NewObjectArray(jsize(permissions.size()), env.findClass("java/lang/String"), nullptr);
     for (qsizetype i = 0; i < permissions.size(); ++i)
         env->SetObjectArrayElement(array, jsize(i), QJniObject::fromString(permissions.at(i)).object<jstring>());
@@ -182,8 +184,8 @@ QString sharedLibraryPath()
 {
     const QJniObject dir = QJniObject::callStaticObjectMethod(
         "android/os/Environment", "getExternalStoragePublicDirectory", "(Ljava/lang/String;)Ljava/io/File;",
-        QJniObject::fromString(QStringLiteral("Documents")).object<jstring>());
-    return dir.callObjectMethod("getAbsolutePath", "()Ljava/lang/String;").toString() + QStringLiteral("/Ductus");
+        QJniObject::fromString(u"Documents"_s).object<jstring>());
+    return dir.callObjectMethod("getAbsolutePath", "()Ljava/lang/String;").toString() + u"/Ductus"_s;
 }
 
 #else
@@ -199,7 +201,7 @@ void moveToBack() {}
 
 QString sharedLibraryPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/Ductus");
+    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + u"/Ductus"_s;
 }
 
 #endif
@@ -208,7 +210,7 @@ bool insideApp(const QString &path)
 {
 #if defined(Q_OS_ANDROID)
     const QString app = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    return path.contains(QStringLiteral("/Android/data/")) || path.startsWith(app);
+    return path.contains(u"/Android/data/"_s) || path.startsWith(app);
 #else
     Q_UNUSED(path);
     return false;
@@ -220,7 +222,7 @@ QString displayPath(const QString &path)
 #if defined(Q_OS_ANDROID)
     if (insideApp(path))
         return QCoreApplication::translate("PlatformFiles", "Inside the app");
-    const QString storage = QStringLiteral("/storage/emulated/0/");
+    const QString storage = u"/storage/emulated/0/"_s;
     if (path.startsWith(storage))
         return path.mid(storage.size());
     return path;
@@ -232,7 +234,7 @@ QString displayPath(const QString &path)
 QString privateLibraryPath()
 {
     // On Android: the app's own folder in external storage; elsewhere the same as shared.
-    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/Ductus");
+    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + u"/Ductus"_s;
 }
 
 } // namespace PlatformFiles

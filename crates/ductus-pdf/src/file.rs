@@ -4,7 +4,7 @@ use ductus_render::{PageChar, SheetPainter, Viewport};
 use kurbo::{Point, Rect};
 use pdfium_render::prelude::*;
 use std::rc::Rc;
-use tiny_skia::Pixmap;
+use tiny_skia::{ColorU8, Pixmap};
 
 pub struct PdfFile {
     document: PdfDocument<'static>,
@@ -19,12 +19,8 @@ impl PdfFile {
             .pages()
             .page_sizes()?
             .iter()
-            .map(|size| {
-                (
-                    f64::from(size.width().value) * UNITS_PER_POINT,
-                    f64::from(size.height().value) * UNITS_PER_POINT,
-                )
-            })
+            .map(|size| [size.width(), size.height()].map(|v| f64::from(v.value) * UNITS_PER_POINT))
+            .map(|[w, h]| (w, h))
             .collect();
         Ok(Self { document, sizes })
     }
@@ -37,6 +33,15 @@ impl PdfFile {
         &self.sizes
     }
 
+    fn page(&self, index: usize) -> Result<PdfPage<'_>, Error> {
+        Ok(self.document.pages().get(index as PdfPageIndex)?)
+    }
+
+    fn size(&self, index: usize) -> Result<(f64, f64), Error> {
+        let size = self.sizes.get(index).copied();
+        size.ok_or_else(|| Error::Invalid(format!("no page {index}")))
+    }
+
     pub fn render_into(
         &self,
         index: usize,
@@ -44,11 +49,7 @@ impl PdfFile {
         origin: (f64, f64),
         scale: f64,
     ) -> Result<(), Error> {
-        let &(w, h) = self
-            .sizes
-            .get(index)
-            .ok_or_else(|| Error::Invalid(format!("no page {index}")))?;
-        let page = self.document.pages().get(index as PdfPageIndex)?;
+        let (w, h) = self.size(index)?;
         let (pw, ph) = ((w * scale).round() as i32, (h * scale).round() as i32);
         let (ox, oy) = (origin.0.round() as i32, origin.1.round() as i32);
         let (bw, bh) = (pixmap.width() as i32, pixmap.height() as i32);
@@ -57,6 +58,7 @@ impl PdfFile {
         if x0 >= x1 || y0 >= y1 {
             return Ok(());
         }
+        let page = self.page(index)?;
         let mut bitmap = PdfBitmap::empty(bw, bh, PdfBitmapFormat::BGRA)?;
         let config = PdfRenderConfig::new()
             .set_target_size(pw, ph)
@@ -72,14 +74,13 @@ impl PdfFile {
         let dst = pixmap.data_mut();
         for y in y0..y1 {
             let row = y as usize * stride;
-            for x in x0..x1 {
-                let i = row + x as usize * 4;
-                let a = u16::from(src[i + 3]);
-                let pm = |c: u8| ((u16::from(c) * a + 127) / 255) as u8;
-                dst[i] = pm(src[i]);
-                dst[i + 1] = pm(src[i + 1]);
-                dst[i + 2] = pm(src[i + 2]);
-                dst[i + 3] = a as u8;
+            let part = row + x0 as usize * 4..row + x1 as usize * 4;
+            dst[part.clone()].copy_from_slice(&src[part.clone()]);
+            for px in dst[part].as_chunks_mut::<4>().0 {
+                if px[3] < 255 {
+                    let c = ColorU8::from_rgba(px[0], px[1], px[2], px[3]).premultiply();
+                    *px = [c.red(), c.green(), c.blue(), c.alpha()];
+                }
             }
         }
         Ok(())
@@ -95,8 +96,8 @@ impl PdfFile {
             .document
             .bookmarks()
             .root()
-            .map(|b| (0, b))
             .into_iter()
+            .map(|b| (0, b))
             .collect();
         // Counts what it visits, not what it finds: broken bookmarks can go round in circles.
         for _ in 0..MOST {
@@ -129,11 +130,8 @@ impl PdfFile {
         const MOST: usize = 50_000;
         /// PDFium gives places in whole pixels.
         const FINE: f64 = 16.0;
-        let &(w, h) = self
-            .sizes
-            .get(index)
-            .ok_or_else(|| Error::Invalid(format!("no page {index}")))?;
-        let page = self.document.pages().get(index as PdfPageIndex)?;
+        let (w, h) = self.size(index)?;
+        let page = self.page(index)?;
         let config = PdfRenderConfig::new().set_target_size((w * FINE) as i32, (h * FINE) as i32);
         let place = |x: PdfPoints, y: PdfPoints| -> Result<Point, Error> {
             let (x, y) = page.points_to_pixels(x, y, &config)?;
@@ -158,8 +156,7 @@ impl PdfFile {
     }
 
     pub fn page_text(&self, index: usize) -> Result<String, Error> {
-        let page = self.document.pages().get(index as PdfPageIndex)?;
-        Ok(page.text()?.all())
+        Ok(self.page(index)?.text()?.all())
     }
 }
 

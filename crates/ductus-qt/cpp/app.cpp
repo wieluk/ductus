@@ -1,5 +1,6 @@
 #include "ductus-qt/cpp/app.h"
 #include "ductus-qt/cpp/appcontroller.h"
+#include "ductus-qt/cpp/rustconv.h"
 #include "ductus-qt/cpp/translations.h"
 #ifdef DUCTUS_TEST_HOOKS
 #include "ductus-qt/cpp/uitest.h"
@@ -29,6 +30,7 @@
 
 #include <string>
 
+using namespace Qt::StringLiterals;
 
 bool softwareRendering()
 {
@@ -36,7 +38,7 @@ bool softwareRendering()
     // Android still shows frames through OpenGL ES, which fails with Qt's software renderer.
     return false;
 #else
-    return QSettings().value(QStringLiteral("display/software"), false).toBool();
+    return QSettings().value(u"display/software"_s, false).toBool();
 #endif
 }
 
@@ -67,7 +69,6 @@ class LocalOnlyFactory : public QQmlNetworkAccessManagerFactory
 public:
     QNetworkAccessManager *create(QObject *parent) override { return new LocalOnly(parent); }
 };
-
 
 #if defined(Q_OS_ANDROID)
 /// The file an "Open with" intent points to, or "".
@@ -106,7 +107,7 @@ QStringList openable(const rust::Vec<rust::String> &files)
 {
     QStringList out;
     for (const rust::String &file : files) {
-        const QString arg = QString::fromUtf8(file.data(), qsizetype(file.size()));
+        const QString arg = toQ(file);
         const QUrl url(arg);
         out << (url.scheme().size() > 1 ? arg : QDir::current().absoluteFilePath(arg));
     }
@@ -123,10 +124,10 @@ std::int32_t run_app(rust::Str program, rust::Vec<rust::String> files)
     static char *argv[] = {arg0.data(), nullptr};
     // A widgets application only for the native print dialog.
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("Ductus"));
+    QApplication::setApplicationName(u"Ductus"_s);
     QApplication::setApplicationVersion(QStringLiteral(DUCTUS_VERSION));
-    QApplication::setOrganizationDomain(QStringLiteral("ductus.app"));
-    QApplication::setDesktopFileName(QStringLiteral("app.ductus.Ductus"));
+    QApplication::setOrganizationDomain(u"ductus.app"_s);
+    QApplication::setDesktopFileName(u"app.ductus.Ductus"_s);
     // Tests and portable setups keep settings in a folder of their choice.
     const QString configDir = qEnvironmentVariable("DUCTUS_CONFIG_DIR");
     if (!configDir.isEmpty()) {
@@ -144,7 +145,7 @@ std::int32_t run_app(rust::Str program, rust::Vec<rust::String> files)
     if (softwareRendering())
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     // Our own look on every platform; the controls are restyled in QML.
-    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    QQuickStyle::setStyle(u"Basic"_s);
 #ifdef DUCTUS_TEST_HOOKS
     const QString script = qEnvironmentVariable("DUCTUS_UI_SCRIPT");
     // The offscreen platform turns hover off; tests need it like a desktop has it.
@@ -197,7 +198,7 @@ std::int32_t run_app(rust::Str program, rust::Vec<rust::String> files)
 #ifdef DUCTUS_TEST_HOOKS
     if (!script.isEmpty()) {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        const QString shots = qEnvironmentVariable("DUCTUS_UI_SHOTS", QStringLiteral("ui-shots"));
+        const QString shots = qEnvironmentVariable("DUCTUS_UI_SHOTS", u"ui-shots"_s);
         startUiTest(window, script, shots);
     }
 #endif

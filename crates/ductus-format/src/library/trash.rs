@@ -1,12 +1,11 @@
 //! Deleted entries, kept in the library's data folder with where they came from.
 
-use super::{ASSETS_SUFFIX, Library, NodeKind, move_path};
+use super::{ASSETS_SUFFIX, Library, NodeKind, move_path, now_ms, split};
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const TRASH_DIR: &str = "trash";
 const TRASH_INDEX: &str = "trash.json";
@@ -15,7 +14,7 @@ const TRASH_INDEX: &str = "trash.json";
 struct Deleted {
     /// Where it was, as a library path without extension (like the tree shows it).
     original: String,
-    kind: String,
+    kind: NodeKind,
     /// Milliseconds since the epoch.
     deleted: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -35,30 +34,6 @@ pub struct TrashEntry {
     pub deleted: u64,
 }
 
-fn kind_name(kind: NodeKind) -> &'static str {
-    match kind {
-        NodeKind::Folder => "folder",
-        NodeKind::Page => "page",
-        NodeKind::Pdf => "pdf",
-        NodeKind::File => "file",
-    }
-}
-
-fn kind_from(name: &str) -> NodeKind {
-    match name {
-        "folder" => NodeKind::Folder,
-        "page" => NodeKind::Page,
-        "pdf" => NodeKind::Pdf,
-        _ => NodeKind::File,
-    }
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
-}
-
 impl Library {
     fn trash_dir(&self) -> PathBuf {
         self.data.join(TRASH_DIR)
@@ -70,8 +45,7 @@ impl Library {
 
     fn save_trash_index(&self, index: &BTreeMap<String, Deleted>) -> Result<(), Error> {
         fs::create_dir_all(&self.data)?;
-        let json = serde_json::to_string_pretty(index)?;
-        super::write_atomic(&self.data.join(TRASH_INDEX), json.as_bytes())
+        super::write_data(&self.data.join(TRASH_INDEX), index)
     }
 
     /// Moves an entry (and a page's pictures) into the trash; returns its trash id.
@@ -99,7 +73,7 @@ impl Library {
             id.clone(),
             Deleted {
                 original: Self::join(&parent, &name),
-                kind: kind_name(kind).into(),
+                kind,
                 deleted: stamp,
                 assets: assets.clone(),
                 position,
@@ -137,7 +111,7 @@ impl Library {
                 entries.push(TrashEntry {
                     id,
                     original: deleted.original.clone(),
-                    kind: kind_from(&deleted.kind),
+                    kind: deleted.kind,
                     deleted: deleted.deleted,
                 });
             }
@@ -148,31 +122,24 @@ impl Library {
 
     /// Puts an entry back where it was, numbered if the name is taken; returns its path.
     pub fn restore(&self, id: &str) -> Result<String, Error> {
-        let entry = self
-            .trash()?
-            .into_iter()
-            .find(|e| e.id == id)
-            .ok_or_else(|| Error::Invalid("That item is no longer in the trash.".into()))?;
-        let (parent, name) = Self::split(&entry.original);
-        let parent = parent.to_owned();
-        if !parent.is_empty() && !self.abs(&parent).is_dir() {
-            fs::create_dir_all(self.abs(&parent))?;
-        }
-        let name = self.unique_name(&parent, name);
-        let (rel, to) = self.target(&parent, &name, entry.kind);
-        move_path(&self.trash_dir().join(id), &to)?;
         let mut index = self.trash_index();
-        let assets = index.get(id).and_then(|d| d.assets.clone());
-        let position = index.get(id).and_then(|d| d.position);
-        if let Some(assets) = assets {
-            let from = self.trash_dir().join(&assets);
-            if from.is_dir() {
-                move_path(&from, &self.assets_dir(&Self::join(&parent, &name)))?;
-            }
+        let from = self.trash_dir().join(id);
+        let entry = index
+            .remove(id)
+            .filter(|_| from.exists())
+            .ok_or_else(|| Error::Invalid("That item is no longer in the trash.".into()))?;
+        let (parent, name) = split(&entry.original);
+        fs::create_dir_all(self.abs(parent))?;
+        let name = self.unique_name(parent, name);
+        let (rel, to) = self.target(parent, &name, entry.kind);
+        move_path(&from, &to)?;
+        if let Some(assets) = entry.assets.map(|a| self.trash_dir().join(a))
+            && assets.is_dir()
+        {
+            move_path(&assets, &self.assets_dir(&Self::join(parent, &name)))?;
         }
-        index.remove(id);
         self.save_trash_index(&index)?;
-        self.put_in_order(&parent, &name, position)?;
+        self.put_in_order(parent, &name, entry.position)?;
         Ok(rel)
     }
 

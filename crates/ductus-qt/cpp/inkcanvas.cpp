@@ -1,6 +1,7 @@
 #include "ductus-qt/cpp/inkcanvas.h"
 #include "ductus-qt/cpp/textmarks.h"
 #include "ductus-qt/cpp/platformfiles.h"
+#include "ductus-qt/cpp/rustconv.h"
 #include "ductus-qt/src/ffi.cxxqt.h"
 
 #include <QBuffer>
@@ -38,6 +39,8 @@
 #include <cmath>
 #include <string>
 
+using namespace Qt::StringLiterals;
+
 namespace {
 
 constexpr double kWheelZoomStep = 1.15;
@@ -58,12 +61,27 @@ PointerSample sampleAt(QPointF position, quint64 timestamp)
                          static_cast<std::uint32_t>(timestamp)};
 }
 
-/// Packs layer and tile indices (each within ±2^30) into one hash key.
+/// A tile's position (each index within ±2^30) as a hash key.
 quint64 tileKey(const TileInfo &t)
 {
     constexpr quint64 mask = 0x7FFFFFFF;
-    // One layer per hash: the position is the key.
     return ((quint64(quint32(t.x)) & mask) << 31) | (quint64(quint32(t.y)) & mask);
+}
+
+/// Stores a setting; false if it was that already.
+template <typename T>
+bool assign(T &member, const T &value)
+{
+    if (member == value)
+        return false;
+    member = value;
+    return true;
+}
+
+/// Four numbers of the engine as a rectangle; null when it gave none.
+QRectF rectAt(const rust::Vec<double> &r, std::size_t from = 0)
+{
+    return r.size() >= from + 4 ? QRectF(r[from], r[from + 1], r[from + 2], r[from + 3]) : QRectF();
 }
 
 std::uint8_t engineTool(InkCanvas::Tool tool)
@@ -215,12 +233,8 @@ InkCanvas::~InkCanvas()
 
 InkCanvas::Tool InkCanvas::tool() const
 {
-    if (m_textTool)
-        return Text;
-    if (m_mathTool)
-        return Math;
-    if (m_selectTextTool)
-        return SelectText;
+    if (m_itemTool >= 0)
+        return static_cast<Tool>(m_itemTool);
     // The engine counts on after the lasso, without text and math.
     const std::uint8_t engineTool = m_engine->tool();
     return engineTool == 4 ? Hand : engineTool == 5 ? Space : static_cast<Tool>(engineTool);
@@ -232,12 +246,10 @@ void InkCanvas::setTool(Tool tool)
         return;
     if (!m_switchingTool)
         m_toolBeforeSwitch = -1;
-    m_textTool = tool == Text;
-    m_mathTool = tool == Math;
-    m_selectTextTool = tool == SelectText;
+    m_itemTool = tool == Text || tool == Math || tool == SelectText ? tool : -1;
     m_engine->clear_text_selection();
     updateTextSelection();
-    if (!m_textTool && !m_mathTool && !m_selectTextTool)
+    if (m_itemTool < 0)
         m_engine->set_tool(engineTool(tool));
     else
         clearSelection();
@@ -254,43 +266,39 @@ int TextBoxModel::rowCount(const QModelIndex &parent) const
     return parent.isValid() ? 0 : static_cast<int>(m_rows.size());
 }
 
+namespace {
+using Box = TextBoxModel::Row;
+struct Column { const char *name; QVariant (*value)(const Box &); };
+
+constexpr Column Columns[] = {
+    {"textId", [](const Box &b) -> QVariant { return b.id; }},
+    {"markdown", [](const Box &b) -> QVariant { return b.markdown; }},
+    {"boxX", [](const Box &b) -> QVariant { return b.box.x(); }},
+    {"boxY", [](const Box &b) -> QVariant { return b.box.y(); }},
+    {"boxWidth", [](const Box &b) -> QVariant { return b.box.width(); }},
+    {"boxHeight", [](const Box &b) -> QVariant { return b.box.height(); }},
+    {"zoomScale", [](const Box &b) -> QVariant { return b.zoomScale; }},
+    {"docScale", [](const Box &b) -> QVariant { return b.docScale; }},
+    {"selected", [](const Box &b) -> QVariant { return b.selected; }},
+    {"stack", [](const Box &b) -> QVariant { return b.stack; }},
+};
+}
+
 QVariant TextBoxModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.row() >= m_rows.size())
+    const int column = role - Qt::UserRole;
+    if (!index.isValid() || index.row() >= m_rows.size() || column < 0 || column >= int(std::size(Columns)))
         return {};
-    const Row &row = m_rows.at(index.row());
-    switch (role) {
-    case IdRole:
-        return row.id;
-    case MarkdownRole:
-        return row.markdown;
-    case BoxXRole:
-        return row.box.x();
-    case BoxYRole:
-        return row.box.y();
-    case BoxWidthRole:
-        return row.box.width();
-    case BoxHeightRole:
-        return row.box.height();
-    case ZoomScaleRole:
-        return row.zoomScale;
-    case DocScaleRole:
-        return row.docScale;
-    case SelectedRole:
-        return row.selected;
-    case StackRole:
-        return row.stack;
-    default:
-        return {};
-    }
+    return Columns[column].value(m_rows.at(index.row()));
 }
 
 QHash<int, QByteArray> TextBoxModel::roleNames() const
 {
-    return {{IdRole, "textId"},       {MarkdownRole, "markdown"},   {BoxXRole, "boxX"},
-            {BoxYRole, "boxY"},       {BoxWidthRole, "boxWidth"},   {BoxHeightRole, "boxHeight"},
-            {ZoomScaleRole, "zoomScale"}, {DocScaleRole, "docScale"}, {SelectedRole, "selected"},
-            {StackRole, "stack"}};
+    QHash<int, QByteArray> names;
+    int role = Qt::UserRole;
+    for (const Column &column : Columns)
+        names.insert(role++, column.name);
+    return names;
 }
 
 void TextBoxModel::setRows(QList<Row> rows)
@@ -298,10 +306,8 @@ void TextBoxModel::setRows(QList<Row> rows)
     if (rows == m_rows)
         return;
     // Same boxes in the same order: update in place, so an editor keeps its state.
-    bool sameShape = rows.size() == m_rows.size();
-    for (qsizetype i = 0; sameShape && i < rows.size(); ++i)
-        sameShape = rows[i].id == m_rows[i].id;
-    if (sameShape) {
+    if (std::equal(rows.cbegin(), rows.cend(), m_rows.cbegin(), m_rows.cend(),
+                   [](const Row &a, const Row &b) { return a.id == b.id; })) {
         m_rows = std::move(rows);
         Q_EMIT dataChanged(index(0), index(static_cast<int>(m_rows.size()) - 1));
         return;
@@ -319,24 +325,17 @@ void InkCanvas::repaint()
 
 void InkCanvas::refreshTexts()
 {
-    const int bands = static_cast<int>(m_engine->bands());
-    if (bands != m_bands) {
-        m_bands = bands;
+    if (assign(m_bands, static_cast<int>(m_engine->bands())))
         Q_EMIT bandsChanged();
-    }
-    const rust::Vec<double> m = m_engine->math_draft_rect();
-    const QRectF draft = m.size() == 4 ? QRectF(m[0], m[1], m[2], m[3]) : QRectF();
-    if (draft != m_mathDraftRect) {
-        m_mathDraftRect = draft;
+    if (assign(m_mathDraftRect, rectAt(m_engine->math_draft_rect())))
         Q_EMIT mathDraftChanged();
-    }
     const rust::Vec<TextRow> rows = m_engine->text_rows();
     const double zoom = m_engine->zoom();
     QList<TextBoxModel::Row> out;
     out.reserve(static_cast<qsizetype>(rows.size()));
     for (const TextRow &r : rows) {
         out.append({static_cast<qint64>(r.id),
-                    QString::fromUtf8(r.markdown.data(), static_cast<qsizetype>(r.markdown.size())),
+                    toQ(r.markdown),
                     QRectF(r.x, r.y, r.width, r.height), r.scale, r.scale / zoom, r.selected, r.z});
     }
     m_texts.setRows(std::move(out));
@@ -358,7 +357,7 @@ qint64 InkCanvas::addText(QPointF docTopLeft, qreal docWidth, qreal docHeight,
                           const QString &markdown)
 {
     const qint64 id = static_cast<qint64>(m_engine->add_text(
-        docTopLeft.x(), docTopLeft.y(), docWidth, docHeight, markdown.toStdString()));
+        docTopLeft.x(), docTopLeft.y(), docWidth, docHeight, toStd(markdown)));
     afterEdit();
     return id;
 }
@@ -366,7 +365,7 @@ qint64 InkCanvas::addText(QPointF docTopLeft, qreal docWidth, qreal docHeight,
 bool InkCanvas::setText(qint64 id, const QString &markdown, qreal docHeight)
 {
     const bool changed =
-        m_engine->set_text(static_cast<std::uint64_t>(id), markdown.toStdString(), docHeight);
+        m_engine->set_text(static_cast<std::uint64_t>(id), toStd(markdown), docHeight);
     afterEdit();
     return changed;
 }
@@ -374,7 +373,7 @@ bool InkCanvas::setText(qint64 id, const QString &markdown, qreal docHeight)
 void InkCanvas::beginMath(QPointF position, const QString &syntax)
 {
     // The formula takes the pen's color, so it matches the notes around it.
-    m_engine->begin_math(position.x(), position.y(), syntax.toStdString(), m_penColor.redF(),
+    m_engine->begin_math(position.x(), position.y(), toStd(syntax), m_penColor.redF(),
                          m_penColor.greenF(), m_penColor.blueF());
     afterEdit();
 }
@@ -384,16 +383,16 @@ QStringList InkCanvas::editMath(qint64 id)
     const rust::Vec<rust::String> found = m_engine->edit_math(static_cast<std::uint64_t>(id));
     QStringList out;
     for (const rust::String &s : found)
-        out << QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size()));
+        out << toQ(s);
     afterEdit();
     return out;
 }
 
 QString InkCanvas::setMathDraft(const QString &source, const QString &syntax)
 {
-    const rust::String problem = m_engine->set_math_draft(source.toStdString(), syntax.toStdString());
+    const rust::String problem = m_engine->set_math_draft(toStd(source), toStd(syntax));
     afterEdit();
-    return QString::fromUtf8(problem.data(), static_cast<qsizetype>(problem.size()));
+    return toQ(problem);
 }
 
 bool InkCanvas::commitMath()
@@ -442,9 +441,8 @@ void InkCanvas::setTextHeight(qint64 id, qreal docHeight)
 
 void InkCanvas::setPenColor(const QColor &color)
 {
-    if (color == m_penColor)
+    if (!assign(m_penColor, color))
         return;
-    m_penColor = color;
     m_engine->set_pen_color(color.redF(), color.greenF(), color.blueF(), color.alphaF());
     Q_EMIT penColorChanged();
     repaint();
@@ -452,18 +450,16 @@ void InkCanvas::setPenColor(const QColor &color)
 
 void InkCanvas::setPenPattern(const QString &pattern)
 {
-    if (pattern == m_penPattern)
+    if (!assign(m_penPattern, pattern))
         return;
-    m_penPattern = pattern;
-    m_engine->set_pen_pattern(pattern.toStdString());
+    m_engine->set_pen_pattern(toStd(pattern));
     Q_EMIT penPatternChanged();
 }
 
 void InkCanvas::setHighlighterColor(const QColor &color)
 {
-    if (color == m_highlighterColor)
+    if (!assign(m_highlighterColor, color))
         return;
-    m_highlighterColor = color;
     m_engine->set_highlighter(color.redF(), color.greenF(), color.blueF(), m_highlighterWidth);
     Q_EMIT highlighterChanged();
 }
@@ -578,10 +574,10 @@ QVariantList InkCanvas::contents() const
 {
     QVariantList out;
     for (const ContentsRow &row : m_engine->contents())
-        out << QVariantMap{{QStringLiteral("depth"), int(row.depth)},
-                           {QStringLiteral("title"),
-                            QString::fromUtf8(row.title.data(), static_cast<qsizetype>(row.title.size()))},
-                           {QStringLiteral("sheet"), int(row.sheet)}};
+        out << QVariantMap{{u"depth"_s, int(row.depth)},
+                           {u"title"_s,
+                            toQ(row.title)},
+                           {u"sheet"_s, int(row.sheet)}};
     return out;
 }
 
@@ -592,25 +588,19 @@ void InkCanvas::setRuler(QPointF center, qreal degrees, qreal length, qreal widt
 
 void InkCanvas::setRulerVisible(bool on)
 {
-    if (on == m_rulerVisible)
+    if (!assign(m_rulerVisible, on))
         return;
-    m_rulerVisible = on;
     Q_EMIT rulerVisibleChanged();
 }
 
 void InkCanvas::updateSheets()
 {
-    const int count = static_cast<int>(m_engine->sheet_count());
-    const int current = m_engine->sheet_in_view();
-    if (const int fit = m_engine->fit(); fit != m_fit) {
-        m_fit = fit;
+    if (assign(m_fit, static_cast<int>(m_engine->fit())))
         Q_EMIT fitChanged();
-    }
-    if (count == m_sheetCount && current == m_currentSheet)
-        return;
-    m_sheetCount = count;
-    m_currentSheet = current;
-    Q_EMIT sheetsChanged();
+    const bool count = assign(m_sheetCount, static_cast<int>(m_engine->sheet_count()));
+    const bool current = assign(m_currentSheet, m_engine->sheet_in_view());
+    if (count || current)
+        Q_EMIT sheetsChanged();
 }
 
 void InkCanvas::updateBookmarks()
@@ -618,26 +608,21 @@ void InkCanvas::updateBookmarks()
     QVariantList bookmarks;
     for (const BookmarkRow &row : m_engine->bookmarks())
         bookmarks << QVariantMap{
-            {QStringLiteral("title"),
-             QString::fromUtf8(row.title.data(), static_cast<qsizetype>(row.title.size()))},
-            {QStringLiteral("sheet"), int(row.sheet)}};
-    if (bookmarks == m_bookmarks)
+            {u"title"_s,
+             toQ(row.title)},
+            {u"sheet"_s, int(row.sheet)}};
+    if (!assign(m_bookmarks, bookmarks))
         return;
-    m_bookmarks = bookmarks;
     Q_EMIT bookmarksChanged();
 }
 
 void InkCanvas::updateTextSelection()
 {
     const rust::Vec<double> ends = m_engine->text_selection_ends();
-    const bool any = ends.size() == 8;
-    const QRectF start = any ? QRectF(ends[0], ends[1], ends[2], ends[3]) : QRectF();
-    const QRectF end = any ? QRectF(ends[4], ends[5], ends[6], ends[7]) : QRectF();
-    if (start == m_textSelectionStart && end == m_textSelectionEnd)
-        return;
-    m_textSelectionStart = start;
-    m_textSelectionEnd = end;
-    Q_EMIT textSelectionChanged();
+    const bool start = assign(m_textSelectionStart, rectAt(ends));
+    const bool end = assign(m_textSelectionEnd, rectAt(ends, 4));
+    if (start || end)
+        Q_EMIT textSelectionChanged();
 }
 
 /// False away from any text, where the page scrolls instead.
@@ -676,7 +661,7 @@ void InkCanvas::grabTextSelection(bool first)
 QString InkCanvas::selectedText() const
 {
     const rust::String text = m_engine->selected_text();
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+    return toQ(text);
 }
 
 void InkCanvas::highlightSelectedText(const QColor &color)
@@ -694,7 +679,7 @@ int InkCanvas::toggleBookmark(int sheet)
 
 void InkCanvas::renameBookmark(int index, const QString &title)
 {
-    m_engine->rename_bookmark(static_cast<std::size_t>(index), title.toStdString());
+    m_engine->rename_bookmark(static_cast<std::size_t>(index), toStd(title));
     afterEdit();
 }
 
@@ -706,15 +691,19 @@ void InkCanvas::removeBookmark(int index)
 
 void InkCanvas::zoomBy(qreal factor)
 {
-    m_engine->zoom_around(width() / 2, height() / 2, m_engine->zoom() * factor);
+    zoomAround({width() / 2, height() / 2}, factor);
+}
+
+void InkCanvas::zoomAround(QPointF p, qreal factor)
+{
+    m_engine->zoom_around(p.x(), p.y(), m_engine->zoom() * factor);
     viewMoved();
 }
 
 void InkCanvas::setEraserWholeStrokes(bool on)
 {
-    if (on == m_eraserWholeStrokes)
+    if (!assign(m_eraserWholeStrokes, on))
         return;
-    m_eraserWholeStrokes = on;
     m_engine->set_eraser_whole_strokes(on);
     Q_EMIT eraserWholeStrokesChanged();
 }
@@ -722,9 +711,8 @@ void InkCanvas::setEraserWholeStrokes(bool on)
 void InkCanvas::setEraserSize(int radius)
 {
     radius = qBound(2, radius, 80);
-    if (radius == m_eraserSize)
+    if (!assign(m_eraserSize, radius))
         return;
-    m_eraserSize = radius;
     m_engine->set_eraser_size(radius);
     repaint();
     Q_EMIT eraserSizeChanged();
@@ -732,17 +720,16 @@ void InkCanvas::setEraserSize(int radius)
 
 void InkCanvas::setShapeAssist(bool on)
 {
-    if (on == m_shapeAssist)
+    if (!assign(m_shapeAssist, on))
         return;
-    m_shapeAssist = on;
     if (!on)
-        stopHold();
+        m_holdTimer.stop();
     Q_EMIT shapeAssistChanged();
 }
 
 bool InkCanvas::replaceInk(const QString &content, bool math, const QString &strokes)
 {
-    const rust::Vec<double> added = m_engine->replace_ink(content.toStdString(), math, strokes.toStdString());
+    const rust::Vec<double> added = m_engine->replace_ink(toStd(content), math, toStd(strokes));
     if (added.empty())
         return false;
     afterEdit();
@@ -759,7 +746,7 @@ bool InkCanvas::replaceInk(const QString &content, bool math, const QString &str
 
 void InkCanvas::selectAll()
 {
-    if (m_selectTextTool) {
+    if (tool() == SelectText) {
         m_engine->select_sheet_text();
         updateTextSelection();
         repaint();
@@ -800,14 +787,18 @@ void InkCanvas::cutSelection()
     afterEdit();
 }
 
+/// The first picture file among what was copied or dropped, or "".
+static QString pictureFile(const QMimeData *mime)
+{
+    for (const QUrl &url : mime->urls())
+        if (url.isLocalFile() && !QImageReader::imageFormat(url.toLocalFile()).isEmpty())
+            return url.toLocalFile();
+    return {};
+}
+
 static bool hasPicture(const QMimeData *mime)
 {
-    if (mime->hasImage())
-        return true;
-    const QList<QUrl> urls = mime->urls();
-    return std::any_of(urls.begin(), urls.end(), [](const QUrl &url) {
-        return url.isLocalFile() && !QImageReader::imageFormat(url.toLocalFile()).isEmpty();
-    });
+    return mime->hasImage() || !pictureFile(mime).isEmpty();
 }
 
 void InkCanvas::paste()
@@ -841,8 +832,7 @@ bool InkCanvas::insertImage(const QImage &image, QPointF at)
     if (std::isnan(at.x()))
         at = QPointF(width() / 2, height() / 2);
     const bool ok = m_engine->insert_picture(
-        rust::Slice<const std::uint8_t>(reinterpret_cast<const std::uint8_t *>(png.constData()),
-                                        static_cast<std::size_t>(png.size())),
+        bytes(png),
         at.x(), at.y());
     if (ok) {
         Q_EMIT toolChanged();
@@ -870,8 +860,7 @@ bool InkCanvas::insertPdfFile(const QString &fileOrUrl)
         return false;
     QFile file(PlatformFiles::readable(fileOrUrl));
     const QByteArray pdf = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-    m_engine->start_printout(rust::Slice<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t *>(pdf.constData()), static_cast<std::size_t>(pdf.size())));
+    m_engine->start_printout(bytes(pdf));
     m_printoutName = PlatformFiles::displayName(fileOrUrl);
     m_printoutPoll.start();
     return true;
@@ -898,15 +887,10 @@ void InkCanvas::pollPrintout()
 
 bool InkCanvas::insertFromMime(const QMimeData *mime, QPointF at)
 {
-    if (!mime)
-        return false;
     if (mime->hasImage())
         return insertImage(qvariant_cast<QImage>(mime->imageData()), at);
-    for (const QUrl &url : mime->urls()) {
-        if (url.isLocalFile() && !QImageReader::imageFormat(url.toLocalFile()).isEmpty())
-            return insertImageFile(url.toLocalFile(), at);
-    }
-    return false;
+    const QString file = pictureFile(mime);
+    return !file.isEmpty() && insertImageFile(file, at);
 }
 
 void InkCanvas::dragEnterEvent(QDragEnterEvent *event)
@@ -963,43 +947,36 @@ void InkCanvas::trackHold(QPointF position)
     }
 }
 
-void InkCanvas::stopHold()
-{
-    m_holdTimer.stop();
-}
-
 void InkCanvas::onHold()
 {
-    if (!m_engine->is_drawing())
-        return;
-    if (!m_engine->hold().empty())
+    if (m_engine->is_drawing() && !m_engine->hold().empty())
         repaint();
 }
 
 void InkCanvas::updateSelection()
 {
     const int count = static_cast<int>(m_engine->selection_count());
-    const rust::Vec<double> r = m_engine->selection_rect();
-    const QRectF rect = r.size() == 4 ? QRectF(r[0], r[1], r[2], r[3]) : QRectF();
-    const bool ink = count > 0 && m_engine->selection_has_ink();
-    const bool turns = count > 0 && m_engine->selection_turns();
-    if (count != m_selectionCount || rect != m_selectionRect || ink != m_selectionHasInk
-        || turns != m_selectionTurns) {
-        m_selectionCount = count;
-        m_selectionRect = rect;
-        m_selectionHasInk = ink;
-        m_selectionTurns = turns;
+    const bool changed = assign(m_selectionCount, count);
+    const bool rect = assign(m_selectionRect, rectAt(m_engine->selection_rect()));
+    const bool ink = assign(m_selectionHasInk, count > 0 && m_engine->selection_has_ink());
+    const bool turns = assign(m_selectionTurns, count > 0 && m_engine->selection_turns());
+    if (changed || rect || ink || turns)
         Q_EMIT selectionChanged();
-    }
 }
 
-void InkCanvas::afterEdit()
+/// Reads what the engine shows at the current view.
+void InkCanvas::updateShown()
 {
     updateSelection();
     refreshTexts();
     updateSheets();
-    updateBookmarks();
     updateTextSelection();
+}
+
+void InkCanvas::afterEdit()
+{
+    updateShown();
+    updateBookmarks();
     if (m_engine->revision() != m_revision) {
         m_revision = m_engine->revision();
         Q_EMIT historyChanged();
@@ -1029,11 +1006,8 @@ void InkCanvas::documentReplaced()
     m_printoutPoll.stop();
     m_revision = m_engine->revision();
     m_pageUndo = m_pageRedo = false;
-    updateSelection();
-    refreshTexts();
-    updateSheets();
+    updateShown();
     updateBookmarks();
-    updateTextSelection();
     Q_EMIT historyChanged();
     Q_EMIT pageStyleChanged();
     Q_EMIT viewChanged();
@@ -1042,7 +1016,7 @@ void InkCanvas::documentReplaced()
 
 QString InkCanvas::pageKind() const
 {
-    return QString::fromStdString(std::string(m_engine->page_kind()));
+    return toQ(m_engine->page_kind());
 }
 
 bool InkCanvas::pageLandscape() const
@@ -1052,7 +1026,7 @@ bool InkCanvas::pageLandscape() const
 
 QString InkCanvas::pagePattern() const
 {
-    return QString::fromStdString(std::string(m_engine->page_pattern()));
+    return toQ(m_engine->page_pattern());
 }
 
 int InkCanvas::pageSpacing() const
@@ -1079,9 +1053,8 @@ void InkCanvas::setPageStyle(const QString &kind, bool landscape, const QString 
 void InkCanvas::setPressureResponse(int response)
 {
     response = qBound(0, response, 3);
-    if (response == m_pressureResponse)
+    if (!assign(m_pressureResponse, response))
         return;
-    m_pressureResponse = response;
     constexpr double gammas[] = {0.6, 1.0, 1.6, 1.0};
     m_engine->set_pressure_ignored(response == 3);
     m_engine->set_pressure_gamma(gammas[response]);
@@ -1091,18 +1064,16 @@ void InkCanvas::setPressureResponse(int response)
 void InkCanvas::setSmoothing(int level)
 {
     level = qBound(0, level, 3);
-    if (level == m_smoothing)
+    if (!assign(m_smoothing, level))
         return;
-    m_smoothing = level;
     m_engine->set_smoothing_level(static_cast<std::uint8_t>(level));
     Q_EMIT inputSettingsChanged();
 }
 
 void InkCanvas::setDeskColor(const QColor &color)
 {
-    if (color == m_deskColor)
+    if (!assign(m_deskColor, color))
         return;
-    m_deskColor = color;
     m_engine->set_desk_color(color.redF(), color.greenF(), color.blueF());
     Q_EMIT deskColorChanged();
     repaint();
@@ -1110,9 +1081,8 @@ void InkCanvas::setDeskColor(const QColor &color)
 
 void InkCanvas::setDarkPages(bool on)
 {
-    if (on == m_darkPages)
+    if (!assign(m_darkPages, on))
         return;
-    m_darkPages = on;
     m_engine->set_dark_pages(on);
     Q_EMIT darkPagesChanged();
     repaint();
@@ -1130,11 +1100,7 @@ QColor InkCanvas::pageColor(const QColor &color) const
 
 void InkCanvas::viewMoved()
 {
-    updateSelection();
-    refreshTexts();
-    updateSheets();
-    updateBookmarks();
-    updateTextSelection();
+    updateShown();
     Q_EMIT viewChanged();
     m_settleTimer.start();
     repaint();
@@ -1142,19 +1108,12 @@ void InkCanvas::viewMoved()
 
 bool InkCanvas::event(QEvent *event)
 {
-    switch (event->type()) {
-    case QEvent::NativeGesture: {
-        auto *gesture = static_cast<QNativeGestureEvent *>(event);
+    if (event->type() == QEvent::NativeGesture) {
+        const auto *gesture = static_cast<QNativeGestureEvent *>(event);
         if (gesture->gestureType() == Qt::ZoomNativeGesture) {
-            const QPointF p = gesture->position();
-            m_engine->zoom_around(p.x(), p.y(), m_engine->zoom() * (1.0 + gesture->value()));
-            viewMoved();
+            zoomAround(gesture->position(), 1.0 + gesture->value());
             return true;
         }
-        break;
-    }
-    default:
-        break;
     }
     return QQuickItem::event(event);
 }
@@ -1239,14 +1198,19 @@ bool InkCanvas::eventFilter(QObject *watched, QEvent *event)
     return QQuickItem::eventFilter(watched, event);
 }
 
+QList<InkCanvas *> InkCanvas::windowCanvases() const
+{
+    QList<InkCanvas *> out = s_canvases;
+    out.removeIf([this](const InkCanvas *canvas) { return canvas->window() != window(); });
+    return out;
+}
+
 bool InkCanvas::otherTakesPen(QPointF scenePosition) const
 {
     if (m_tabletGrab || m_tabletForward)
         return false;
     const InkCanvas *forwarder = nullptr;
-    for (const InkCanvas *other : std::as_const(s_canvases)) {
-        if (other->window() != window())
-            continue;
+    for (const InkCanvas *other : windowCanvases()) {
         if (other != this
             && (other->m_tabletGrab || other->m_tabletForward || other->ownsScenePoint(scenePosition)))
             return true;
@@ -1339,9 +1303,7 @@ bool InkCanvas::handleTablet(QTabletEvent *event)
     }
     if (event->type() == QEvent::TabletPress)
         Q_EMIT pressed();
-    for (InkCanvas *canvas : std::as_const(s_canvases)) {
-        if (canvas->window() != window())
-            continue;
+    for (InkCanvas *canvas : windowCanvases()) {
         canvas->m_penSeen.restart();
         canvas->m_ignoreTouch = true;
         canvas->cancelTouchStroke();
@@ -1389,48 +1351,64 @@ void InkCanvas::forwardOffPage(QTabletEvent *event)
 void InkCanvas::tabletPress(QPointF position, const PointerSample &sample, Tool penTool, bool eraserEnd)
 {
     m_tabletGrab = true;
-    if (penTool == Text) {
-        Q_EMIT textRequested(position, static_cast<qint64>(m_engine->text_at(position.x(), position.y())));
+    if (requestBox(penTool, position))
         return;
-    }
-    if (penTool == Math) {
-        Q_EMIT mathRequested(position, static_cast<qint64>(m_engine->math_at(position.x(), position.y())));
-        return;
-    }
     // Drawing ends typing in a text box.
     forceActiveFocus();
     if (penTool == SelectText) {
-        if (!beginTextSelection(position)) {
-            m_tabletPanning = true;
-            m_lastPanPosition = position;
-        }
+        m_tabletPanning = !beginTextSelection(position);
+        m_lastPanPosition = position;
         return;
     }
     beginTap(position, penTool == Hand);
-    if (m_engine->pointer_down(eraserEnd ? 1 : 0, sample, engineTool(penTool))) {
+    m_tabletPanning = !m_engine->pointer_down(eraserEnd ? 1 : 0, sample, engineTool(penTool));
+    m_lastPanPosition = position;
+    if (!m_tabletPanning)
         trackHold(position);
-    } else {
-        m_tabletPanning = true;
-        m_lastPanPosition = position;
-    }
     hidePenTip();
+}
+
+void InkCanvas::continueStroke(const PointerSample &sample)
+{
+    m_engine->pointer_move(rust::Slice<const PointerSample>(&sample, 1));
+    trackHold({sample.x, sample.y});
+    updateSelection();
+    if (m_engine->has_selection_drag())
+        refreshTexts();
+}
+
+void InkCanvas::finishStroke()
+{
+    m_holdTimer.stop();
+    m_engine->pointer_up();
+    afterEdit();
+}
+
+void InkCanvas::panTo(QPointF position, QPointF &last)
+{
+    const QPointF delta = position - last;
+    last = position;
+    m_engine->pan_by(delta.x(), delta.y());
+    viewMoved();
+}
+
+bool InkCanvas::requestBox(Tool tool, QPointF p)
+{
+    if (tool == Text)
+        Q_EMIT textRequested(p, static_cast<qint64>(m_engine->text_at(p.x(), p.y())));
+    else if (tool == Math)
+        Q_EMIT mathRequested(p, static_cast<qint64>(m_engine->math_at(p.x(), p.y())));
+    return tool == Text || tool == Math;
 }
 
 void InkCanvas::tabletMove(QPointF position, const PointerSample &sample)
 {
     if (m_tabletPanning) {
-        const QPointF delta = position - m_lastPanPosition;
-        m_lastPanPosition = position;
-        m_engine->pan_by(delta.x(), delta.y());
-        viewMoved();
+        panTo(position, m_lastPanPosition);
     } else if (m_selectingText) {
         moveTextSelection(position);
     } else if (m_engine->is_drawing()) {
-        m_engine->pointer_move(rust::Slice<const PointerSample>(&sample, 1));
-        trackHold(position);
-        updateSelection();
-        if (m_engine->has_selection_drag())
-            refreshTexts();
+        continueStroke(sample);
     } else {
         showPenTip(position);
     }
@@ -1440,13 +1418,12 @@ void InkCanvas::tabletRelease(QPointF position, const PointerSample &sample)
 {
     m_tabletGrab = false;
     m_tabletPanning = false;
-    stopHold();
+    m_holdTimer.stop();
     if (m_selectingText)
         endTextSelection();
     if (m_engine->is_drawing()) {
         m_engine->pointer_move(rust::Slice<const PointerSample>(&sample, 1));
-        m_engine->pointer_up();
-        afterEdit();
+        finishStroke();
     }
     endTap(position);
     showPenTip(position);
@@ -1478,33 +1455,23 @@ void InkCanvas::mousePressEvent(QMouseEvent *event)
     }
     Q_EMIT pressed();
     hidePenTip();
+    const QPointF position = event->position();
     if (event->button() == Qt::MiddleButton) {
         m_mousePanning = true;
-        m_panButton = Qt::MiddleButton;
-        m_lastPanPosition = event->position();
-    } else if (event->button() == Qt::LeftButton && m_textTool) {
-        const QPointF p = event->position();
-        Q_EMIT textRequested(p, static_cast<qint64>(m_engine->text_at(p.x(), p.y())));
-    } else if (event->button() == Qt::LeftButton && m_mathTool) {
-        const QPointF p = event->position();
-        Q_EMIT mathRequested(p, static_cast<qint64>(m_engine->math_at(p.x(), p.y())));
-    } else if (event->button() == Qt::LeftButton && m_selectTextTool) {
+    } else if (event->button() == Qt::LeftButton && !requestBox(tool(), position)) {
         forceActiveFocus();
-        if (!beginTextSelection(event->position())) {
-            m_mousePanning = true;
-            m_panButton = Qt::LeftButton;
-            m_lastPanPosition = event->position();
-        }
-    } else if (event->button() == Qt::LeftButton) {
-        forceActiveFocus();
-        beginTap(event->position(), tool() == Hand);
-        if (m_engine->pointer_down(2, sampleAt(event->position(), event->timestamp()), 255)) {
-            trackHold(event->position());
+        if (tool() == SelectText) {
+            m_mousePanning = !beginTextSelection(position);
         } else {
-            m_mousePanning = true;
-            m_panButton = Qt::LeftButton;
-            m_lastPanPosition = event->position();
+            beginTap(position, tool() == Hand);
+            m_mousePanning = !m_engine->pointer_down(2, sampleAt(position, event->timestamp()), 255);
+            if (!m_mousePanning)
+                trackHold(position);
         }
+    }
+    if (m_mousePanning) {
+        m_panButton = event->button();
+        m_lastPanPosition = position;
     }
     event->accept();
     repaint();
@@ -1513,19 +1480,11 @@ void InkCanvas::mousePressEvent(QMouseEvent *event)
 void InkCanvas::mouseMoveEvent(QMouseEvent *event)
 {
     if (m_mousePanning) {
-        const QPointF delta = event->position() - m_lastPanPosition;
-        m_lastPanPosition = event->position();
-        m_engine->pan_by(delta.x(), delta.y());
-        viewMoved();
+        panTo(event->position(), m_lastPanPosition);
     } else if (m_selectingText) {
         moveTextSelection(event->position());
     } else if (m_engine->is_drawing()) {
-        const PointerSample sample = sampleAt(event->position(), event->timestamp());
-        m_engine->pointer_move(rust::Slice<const PointerSample>(&sample, 1));
-        trackHold(event->position());
-        updateSelection();
-        if (m_engine->has_selection_drag())
-            refreshTexts();
+        continueStroke(sampleAt(event->position(), event->timestamp()));
         repaint();
     }
 }
@@ -1537,9 +1496,7 @@ void InkCanvas::mouseReleaseEvent(QMouseEvent *event)
     } else if (m_selectingText) {
         endTextSelection();
     } else if (m_engine->is_drawing()) {
-        stopHold();
-        m_engine->pointer_up();
-        afterEdit();
+        finishStroke();
         endTap(event->position());
     }
 }
@@ -1586,7 +1543,7 @@ void InkCanvas::touchEvent(QTouchEvent *event)
 void InkCanvas::cancelTouchStroke()
 {
     if (m_touchDrawing) {
-        stopHold();
+        m_holdTimer.stop();
         m_engine->pointer_cancel();
         repaint();
     }
@@ -1615,10 +1572,7 @@ void InkCanvas::pinch(QPointF a, QPointF b)
     const qreal zoom = qBound(kMinZoom, m_pinchStartZoom * distance / m_pinchStartDistance, kMaxZoom);
     // Two fingers that only scroll never keep their distance to the pixel: a fitted page stays so.
     if (m_engine->fit() != 0 && qAbs(distance / m_pinchStartDistance - 1) < 0.05) {
-        const QPointF delta = center - m_lastTouchPosition;
-        m_lastTouchPosition = center;
-        m_engine->pan_by(delta.x(), delta.y());
-        viewMoved();
+        panTo(center, m_lastTouchPosition);
         return;
     }
     m_engine->set_fit(0);
@@ -1635,38 +1589,30 @@ void InkCanvas::moveOneFinger(const QEventPoint &point)
         m_pinching = false;
         m_lastTouchPosition = point.position();
     } else if (point.state() == QEventPoint::Pressed) {
-        m_touchDrawing = !m_textTool && !m_mathTool && !m_selectTextTool && m_engine->pointer_down(3, sampleAt(point.position(), point.timestamp()), 255);
+        m_touchDrawing = m_itemTool < 0
+            && m_engine->pointer_down(3, sampleAt(point.position(), point.timestamp()), 255);
         if (m_touchDrawing)
             trackHold(point.position());
         m_lastTouchPosition = point.position();
-        m_tapCandidate = !m_touchDrawing && (m_textTool || m_mathTool || m_selectTextTool || tool() == Hand);
+        m_tapCandidate = !m_touchDrawing && (m_itemTool >= 0 || tool() == Hand);
         m_tapStart = point.position();
         m_tapTime.start();
     } else if (m_touchDrawing) {
-        const PointerSample sample = sampleAt(point.position(), point.timestamp());
-        m_engine->pointer_move(rust::Slice<const PointerSample>(&sample, 1));
-        trackHold(point.position());
-        updateSelection();
-        if (m_engine->has_selection_drag())
-            refreshTexts();
+        continueStroke(sampleAt(point.position(), point.timestamp()));
     } else {
         if (QLineF(point.position(), m_tapStart).length() > kTapSlop)
             m_tapCandidate = false;
-        const QPointF delta = point.position() - m_lastTouchPosition;
-        m_lastTouchPosition = point.position();
-        if (m_touchMode != 0)
-            return;
-        m_engine->pan_by(delta.x(), delta.y());
-        viewMoved();
+        if (m_touchMode == 0)
+            panTo(point.position(), m_lastTouchPosition);
+        else
+            m_lastTouchPosition = point.position();
     }
 }
 
 void InkCanvas::endTouch()
 {
     if (m_touchDrawing) {
-        stopHold();
-        m_engine->pointer_up();
-        afterEdit();
+        finishStroke();
     }
     const bool tap = m_tapCandidate && !m_pinching && m_tapTime.elapsed() < kTapTime;
     m_tapCandidate = false;
@@ -1675,11 +1621,9 @@ void InkCanvas::endTouch()
     if (!tap)
         return;
     const QPointF p = m_tapStart;
-    if (m_textTool)
-        Q_EMIT textRequested(p, static_cast<qint64>(m_engine->text_at(p.x(), p.y())));
-    else if (m_mathTool)
-        Q_EMIT mathRequested(p, static_cast<qint64>(m_engine->math_at(p.x(), p.y())));
-    else if (m_selectTextTool) {
+    if (requestBox(tool(), p))
+        return;
+    if (tool() == SelectText) {
         // Its handles take in more than the word.
         m_engine->select_word(p.x(), p.y());
         updateTextSelection();
@@ -1709,9 +1653,8 @@ void InkCanvas::wheelEvent(QWheelEvent *event)
 void InkCanvas::setHoldDelay(int ms)
 {
     ms = qBound(200, ms, 2000);
-    if (ms == m_holdDelay)
+    if (!assign(m_holdDelay, ms))
         return;
-    m_holdDelay = ms;
     m_holdTimer.setInterval(ms);
     Q_EMIT inputSettingsChanged();
 }
@@ -1727,9 +1670,8 @@ void InkCanvas::setPenButtonTool(int which, int tool)
 
 void InkCanvas::setPenButtonsSwitch(bool on)
 {
-    if (on == m_penButtonsSwitch)
+    if (!assign(m_penButtonsSwitch, on))
         return;
-    m_penButtonsSwitch = on;
     m_toolBeforeSwitch = -1;
     Q_EMIT inputSettingsChanged();
 }
@@ -1759,17 +1701,14 @@ InkCanvas::Tool InkCanvas::penTool(const QTabletEvent *event) const
 void InkCanvas::trackPenButtons(const QTabletEvent *event)
 {
     const int which = heldPenButton(event);
-    for (InkCanvas *canvas : std::as_const(s_canvases))
-        if (canvas->window() == window())
-            canvas->setHeldTool(which < 0 ? -1 : m_penButtonTools[which]);
-
     const Qt::MouseButtons side = event->pointerType() == QPointingDevice::PointerType::Eraser
         ? Qt::MouseButtons()
         : sideButtons(event);
     const Qt::MouseButtons clicked = side & ~m_sideButtons;
-    for (InkCanvas *canvas : std::as_const(s_canvases))
-        if (canvas->window() == window())
-            canvas->m_sideButtons = side;
+    for (InkCanvas *canvas : windowCanvases()) {
+        canvas->setHeldTool(which < 0 ? -1 : m_penButtonTools[which]);
+        canvas->m_sideButtons = side;
+    }
     if (!m_penButtonsSwitch || !clicked || m_tabletGrab)
         return;
     const int tool = m_penButtonTools[clicked & firstPenButton() ? 0 : 1];
@@ -1779,9 +1718,8 @@ void InkCanvas::trackPenButtons(const QTabletEvent *event)
 
 void InkCanvas::setHeldTool(int tool)
 {
-    if (tool == m_heldTool)
+    if (!assign(m_heldTool, tool))
         return;
-    m_heldTool = tool;
     Q_EMIT shownToolChanged();
 }
 
@@ -1794,9 +1732,7 @@ void InkCanvas::switchToPenButtonTool(int tool)
     if (next == this->tool())
         return;
     // The other half of a split view follows the tool, so it remembers the way back as well.
-    for (InkCanvas *canvas : std::as_const(s_canvases)) {
-        if (canvas->window() != window())
-            continue;
+    for (InkCanvas *canvas : windowCanvases()) {
         canvas->m_switchingTool = true;
         canvas->setTool(next);
         canvas->m_switchingTool = false;
@@ -1807,18 +1743,16 @@ void InkCanvas::switchToPenButtonTool(int tool)
 void InkCanvas::setPalmRejection(int ms)
 {
     ms = qBound(0, ms, 3000);
-    if (ms == m_palmRejection)
+    if (!assign(m_palmRejection, ms))
         return;
-    m_palmRejection = ms;
     Q_EMIT inputSettingsChanged();
 }
 
 void InkCanvas::setTouchMode(int mode)
 {
     mode = qBound(0, mode, 2);
-    if (mode == m_touchMode)
+    if (!assign(m_touchMode, mode))
         return;
-    m_touchMode = mode;
     if (mode == 2)
         cancelTouchStroke();
     Q_EMIT inputSettingsChanged();
@@ -1826,9 +1760,8 @@ void InkCanvas::setTouchMode(int mode)
 
 void InkCanvas::setPenTipVisible(bool on)
 {
-    if (on == m_penTipVisible)
+    if (!assign(m_penTipVisible, on))
         return;
-    m_penTipVisible = on;
     if (!on)
         hidePenTip();
     Q_EMIT inputSettingsChanged();
@@ -1856,9 +1789,8 @@ void InkCanvas::showPenTip(QPointF position)
 void InkCanvas::hideCursor(bool hide)
 {
     // Item cursors only follow mouse events, which a pen on the page doesn't send.
-    if (hide == m_cursorHidden)
+    if (!assign(m_cursorHidden, hide))
         return;
-    m_cursorHidden = hide;
     if (hide)
         QGuiApplication::setOverrideCursor(Qt::BlankCursor);
     else
@@ -1889,7 +1821,7 @@ void InkCanvas::geometryChange(const QRectF &newGeometry, const QRectF &oldGeome
         m_engine->reset_view();
         viewMoved();
     } else if (oldWidth > 0 && newWidth > 0 && !qFuzzyCompare(oldWidth, newWidth)
-               && pageKind() != QLatin1String("endless")) {
+               && pageKind() != "endless"_L1) {
         // Paper and PDFs stay centred when the canvas narrows or widens, e.g. beside another page.
         m_engine->pan_by((newWidth - oldWidth) / 2, 0);
         viewMoved();
@@ -2036,7 +1968,6 @@ void InkCanvas::releaseResources()
     // The scene graph deletes the node tree.
     m_pageNodes = {};
 }
-
 
 InkLayer::InkLayer(QQuickItem *parent)
     : QQuickItem(parent)

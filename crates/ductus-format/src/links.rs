@@ -1,7 +1,7 @@
 //! Links from text boxes to other pages: relative paths, so they also work in a browser.
 
 use crate::browse::moved;
-use crate::library::{PAGE_EXTENSION, PDF_EXTENSION, pdf_stem};
+use crate::library::{PAGE_EXTENSION, PDF_EXTENSION, pdf_stem, split};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 
@@ -14,11 +14,11 @@ pub enum Link {
 }
 
 fn parent(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(parent, _)| parent)
+    split(path).0
 }
 
 fn name(path: &str) -> &str {
-    let file = path.rsplit('/').next().unwrap_or(path);
+    let file = split(path).1;
     pdf_stem(file).unwrap_or(file)
 }
 
@@ -186,7 +186,7 @@ pub fn follow_move(
         // Named after the page, it goes on being so.
         if label == name(&path) && name(&target) != label {
             out.push('[');
-            out.push_str(&escaped(name(&target)));
+            out.push_str(&escape_markdown(name(&target)));
         } else {
             out.push_str(&written[..end]);
         }
@@ -202,7 +202,8 @@ pub fn follow_move(
     (out != markdown).then_some(out)
 }
 
-fn escaped(text: &str) -> String {
+/// Text that Markdown shows unchanged.
+pub fn escape_markdown(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 4);
     for c in text.chars() {
         if "\\`*_~<>[]|&#".contains(c) {

@@ -58,22 +58,26 @@ impl Release {
     }
 }
 
-/// Non-versions count as not newer, so a stray tag never nags.
-pub fn is_newer(latest: &str, current: &str) -> bool {
-    let parse = |v: &str| semver::Version::parse(v.trim().trim_start_matches(['v', 'V']));
-    matches!((parse(latest), parse(current)), (Ok(l), Ok(c)) if l > c)
+fn version(v: &str) -> Option<semver::Version> {
+    semver::Version::parse(v.trim().trim_start_matches(['v', 'V'])).ok()
 }
 
-pub fn parse_release(json: &str) -> Result<Option<Release>, String> {
-    let value: serde_json::Value =
-        serde_json::from_str(json).map_err(|e| format!("the release feed isn't JSON: {e}"))?;
-    release_from(&value)
+/// Non-versions count as not newer, so a stray tag never nags.
+pub fn is_newer(latest: &str, current: &str) -> bool {
+    matches!((version(latest), version(current)), (Some(l), Some(c)) if l > c)
+}
+
+fn json(text: &str, what: &str) -> Result<serde_json::Value, String> {
+    serde_json::from_str(text).map_err(|e| format!("the release {what} isn't JSON: {e}"))
+}
+
+pub fn parse_release(text: &str) -> Result<Option<Release>, String> {
+    release_from(&json(text, "feed")?)
 }
 
 /// Every published release in GitHub's list of releases.
-pub fn parse_releases(json: &str) -> Result<Vec<Release>, String> {
-    let value: serde_json::Value =
-        serde_json::from_str(json).map_err(|e| format!("the release list isn't JSON: {e}"))?;
+pub fn parse_releases(text: &str) -> Result<Vec<Release>, String> {
+    let value = json(text, "list")?;
     let list = value.as_array().ok_or("the release list isn't a list")?;
     Ok(list
         .iter()
@@ -87,24 +91,14 @@ pub fn notes_since(releases: &[Release], current: &str) -> String {
         .iter()
         .filter(|r| is_newer(&r.version, current))
         .collect();
-    newer.sort_by(|a, b| {
-        if is_newer(&a.version, &b.version) {
-            std::cmp::Ordering::Less
-        } else if is_newer(&b.version, &a.version) {
-            std::cmp::Ordering::Greater
-        } else {
-            std::cmp::Ordering::Equal
-        }
-    });
-    match newer.as_slice() {
-        [] => String::new(),
-        [one] => one.notes.clone(),
-        all => all
-            .iter()
-            .map(|r| format!("## {}\n\n{}", r.version, r.notes))
-            .collect::<Vec<_>>()
-            .join("\n\n"),
+    newer.sort_by_key(|r| std::cmp::Reverse(version(&r.version)));
+    if let [one] = newer[..] {
+        return one.notes.clone();
     }
+    let notes = newer
+        .iter()
+        .map(|r| format!("## {}\n\n{}", r.version, r.notes));
+    notes.collect::<Vec<_>>().join("\n\n")
 }
 
 fn release_from(value: &serde_json::Value) -> Result<Option<Release>, String> {
@@ -114,20 +108,14 @@ fn release_from(value: &serde_json::Value) -> Result<Option<Release>, String> {
     let tag = value["tag_name"]
         .as_str()
         .ok_or("the release feed has no tag_name")?;
-    let assets = value["assets"]
-        .as_array()
-        .map(|list| {
-            list.iter()
-                .filter_map(|a| {
-                    Some(Asset {
-                        name: a["name"].as_str()?.to_owned(),
-                        url: a["browser_download_url"].as_str()?.to_owned(),
-                        size: a["size"].as_u64().unwrap_or(0),
-                    })
-                })
-                .collect()
+    let assets = value["assets"].as_array().into_iter().flatten();
+    let assets = assets.filter_map(|a| {
+        Some(Asset {
+            name: a["name"].as_str()?.to_owned(),
+            url: a["browser_download_url"].as_str()?.to_owned(),
+            size: a["size"].as_u64().unwrap_or(0),
         })
-        .unwrap_or_default();
+    });
     Ok(Some(Release {
         version: tag.trim_start_matches(['v', 'V']).to_owned(),
         notes: value["body"].as_str().unwrap_or("").trim().to_owned(),
@@ -135,7 +123,7 @@ fn release_from(value: &serde_json::Value) -> Result<Option<Release>, String> {
             .as_str()
             .unwrap_or(RELEASES_PAGE)
             .to_owned(),
-        assets,
+        assets: assets.collect(),
     }))
 }
 
@@ -184,10 +172,9 @@ fn open(url: &str) -> Result<(Box<dyn Read + Send>, u64), String> {
 }
 
 fn read_small(url: &str) -> Result<Vec<u8>, String> {
-    let (mut reader, _) = open(url)?;
     let mut out = Vec::new();
-    reader
-        .by_ref()
+    open(url)?
+        .0
         .take(4 << 20)
         .read_to_end(&mut out)
         .map_err(|e| format!("{url}: {e}"))?;

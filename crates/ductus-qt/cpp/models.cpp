@@ -8,6 +8,8 @@
 #include <QSettings>
 #include <QVariantMap>
 
+using namespace Qt::StringLiterals;
+
 namespace {
 // For lupdate: the names Rust gives (crates/ductus-hwr/src/builtin.rs), translated below.
 [[maybe_unused]] const char *const languageNames[] = {
@@ -75,8 +77,8 @@ namespace {
 
 Models::Models(QObject *parent)
     : QObject(parent)
+    , m_handle(open_models())
 {
-    m_handle.emplace(open_models());
     m_poll.setInterval(300);
     connect(&m_poll, &QTimer::timeout, this, &Models::poll);
 }
@@ -88,12 +90,12 @@ QString Models::dir()
     const QString custom = qEnvironmentVariable("DUCTUS_MODELS_DIR");
     if (!custom.isEmpty())
         return custom;
-    return AppController::dataDir() + QStringLiteral("/models");
+    return AppController::dataDir() + u"/models"_s;
 }
 
 bool Models::installed(const QString &id)
 {
-    for (const ModelRow &row : model_rows(dir().toStdString())) {
+    for (const ModelRow &row : model_rows(toStd(dir()))) {
         if (toQ(row.id) == id)
             return row.installed;
     }
@@ -103,7 +105,7 @@ bool Models::installed(const QString &id)
 QStringList Models::textModels(const QString &langs)
 {
     QStringList out;
-    for (const rust::String &id : text_models(langs.toStdString()))
+    for (const rust::String &id : text_models(toStd(langs)))
         out.append(toQ(id));
     return out;
 }
@@ -117,13 +119,13 @@ QString Models::chosenLanguages(const QString &langs)
             out.append(toQ(row.code));
     }
     if (out.isEmpty())
-        return toQ(locale_language(QLocale::system().name().toStdString()));
+        return toQ(locale_language(toStd(QLocale::system().name())));
     return out.join(u',');
 }
 
 QString Models::languages()
 {
-    return chosenLanguages(QSettings().value(QStringLiteral("hwr/lang")).toString());
+    return chosenLanguages(QSettings().value(u"hwr/lang"_s).toString());
 }
 
 QVariantList Models::languageList() const
@@ -133,9 +135,9 @@ QVariantList Models::languageList() const
         const QString name = QCoreApplication::translate("Language", std::string(row.english).c_str());
         const QString native = toQ(row.native);
         out.append(QVariantMap{
-            {QStringLiteral("code"), toQ(row.code)},
-            {QStringLiteral("name"), native.isEmpty() || native == name ? name : name + QStringLiteral(" (") + native + u')'},
-            {QStringLiteral("model"), toQ(row.model)}});
+            {u"code"_s, toQ(row.code)},
+            {u"name"_s, native.isEmpty() || native == name ? name : name + u" ("_s + native + u')'},
+            {u"model"_s, toQ(row.model)}});
     }
     return out;
 }
@@ -143,11 +145,11 @@ QVariantList Models::languageList() const
 QVariantList Models::entries() const
 {
     QVariantList out;
-    for (const ModelRow &row : model_rows(dir().toStdString())) {
-        out.append(QVariantMap{{QStringLiteral("id"), toQ(row.id)},
-                               {QStringLiteral("title"), QCoreApplication::translate("Model", std::string(row.title).c_str())},
-                               {QStringLiteral("size"), static_cast<double>(row.size)},
-                               {QStringLiteral("installed"), row.installed}});
+    for (const ModelRow &row : model_rows(toStd(dir()))) {
+        out.append(QVariantMap{{u"id"_s, toQ(row.id)},
+                               {u"title"_s, QCoreApplication::translate("Model", std::string(row.title).c_str())},
+                               {u"size"_s, static_cast<double>(row.size)},
+                               {u"installed"_s, row.installed}});
     }
     return out;
 }
@@ -156,7 +158,7 @@ void Models::download(const QString &id)
 {
     if (!m_busy.isEmpty())
         return;
-    (*m_handle)->install(dir().toStdString(), id.toStdString());
+    m_handle->install(toStd(dir()), toStd(id));
     m_busy = id;
     m_progress = 0;
     m_error.clear();
@@ -166,18 +168,18 @@ void Models::download(const QString &id)
 
 void Models::remove(const QString &id)
 {
-    m_error = toQ(remove_model(dir().toStdString(), id.toStdString()));
+    m_error = toQ(remove_model(toStd(dir()), toStd(id)));
     Q_EMIT changed();
 }
 
 void Models::cancel()
 {
-    (*m_handle)->cancel();
+    m_handle->cancel();
 }
 
 void Models::poll()
 {
-    const ModelsState state = (*m_handle)->state();
+    const ModelsState state = m_handle->state();
     m_progress = state.total > 0 ? static_cast<double>(state.received) / static_cast<double>(state.total) : 0;
     if (state.busy.empty()) {
         m_poll.stop();

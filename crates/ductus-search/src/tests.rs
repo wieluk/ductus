@@ -15,7 +15,7 @@ fn write_page(lib: &mut Library, rel: &str, text: &str, recognized: &str) {
         .create_page(folder, name, PageSettings::default())
         .unwrap();
     let mut page: PageFile = lib.load_page(&path).unwrap();
-    page.document = page.document.with_texts([TextBox {
+    page.document = page.document.with([TextBox {
         id: StrokeId(0),
         markdown: text.into(),
         x: 10.0,

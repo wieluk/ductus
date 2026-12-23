@@ -5,7 +5,7 @@ use crate::math::math_paths;
 use ductus_core::{ItemRef, Stroke, StrokeId, Tool};
 use ductus_render::{Viewport, skia_color};
 use kurbo::{Point, Rect};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use tiny_skia::{Paint, PathBuilder, Pixmap, Shader, Transform};
 
@@ -13,14 +13,8 @@ impl Canvas {
     fn on_sheet(&self, index: usize) -> Option<(Rect, Vec<crate::stack::Entry>)> {
         let sheet = *self.layout.sheet_rects().get(index)?;
         let entries = &self.stack().entries;
-        Some((
-            sheet,
-            entries
-                .iter()
-                .filter(|e| e.rect.overlaps(sheet))
-                .copied()
-                .collect(),
-        ))
+        let on_it = entries.iter().filter(|e| e.rect.overlaps(sheet));
+        Some((sheet, on_it.copied().collect()))
     }
 
     /// Changes whenever a sheet's picture would.
@@ -31,15 +25,16 @@ impl Canvas {
         };
         // Debug shows every field, the paper and its pattern included.
         format!("{sheet:?}{:?}{}", self.doc.settings(), self.dark_pages).hash(&mut hash);
+        let items: HashMap<StrokeId, ItemRef> = self.doc.unordered().map(|i| (i.id(), i)).collect();
         for e in entries {
             e.id.0.hash(&mut hash);
             for v in [e.rect.x0, e.rect.y0, e.rect.x1, e.rect.y1] {
                 v.to_bits().hash(&mut hash);
             }
-            if let Some(i) = self.doc.index_of(e.id) {
-                format!("{:?}", self.doc.strokes()[i].style).hash(&mut hash);
-            } else if let Some(i) = self.doc.text_index_of(e.id) {
-                self.doc.texts()[i].markdown.hash(&mut hash);
+            match items.get(&e.id) {
+                Some(ItemRef::Stroke(s)) => format!("{:?}", s.style).hash(&mut hash),
+                Some(ItemRef::Text(t)) => t.markdown.hash(&mut hash),
+                _ => {}
             }
         }
         hash.finish()
@@ -91,7 +86,7 @@ fn thin_stroke(pixmap: &mut Pixmap, vp: &Viewport, stroke: &Stroke, dark_page: b
     let mut path = PathBuilder::new();
     let mut last: Option<Point> = None;
     for (i, p) in stroke.points.iter().enumerate() {
-        let at = ((Point::new(p.x, p.y) - vp.origin) * vp.scale).to_point();
+        let at = vp.to_px(Point::new(p.x, p.y));
         let end = i + 1 == stroke.points.len();
         match last {
             None => {

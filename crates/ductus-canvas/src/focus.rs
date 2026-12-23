@@ -9,6 +9,9 @@ const MARK_COLOR: ductus_core::Rgba = ductus_core::Rgba {
     a: 0.35,
 };
 
+/// How far below the top of the window a place ends up, in screen pixels.
+pub(crate) const ABOVE: f64 = 24.0;
+
 impl Canvas {
     pub fn focus_rect(&mut self, rect: Rect) {
         let z = self.view.zoom;
@@ -25,10 +28,15 @@ impl Canvas {
         let Some(sheet) = self.layout.sheet_rects().get(index).copied() else {
             return;
         };
+        self.show_at_top(sheet.center().x, sheet.y0);
+    }
+
+    /// Scrolls a place to the middle of the window's top.
+    pub(crate) fn show_at_top(&mut self, x: f64, y: f64) {
         let z = self.view.zoom;
         self.view.offset = Vec2::new(
-            (self.view.width / 2.0 - sheet.center().x * z).round(),
-            (24.0 - sheet.y0 * z).round(),
+            (self.view.width / 2.0 - x * z).round(),
+            (ABOVE - y * z).round(),
         );
         if let Some(target) = self.fit_target() {
             self.fit_to(target);
@@ -39,10 +47,6 @@ impl Canvas {
         if self.mark.take().is_some() {
             self.redraw_overlay();
         }
-    }
-
-    pub(crate) fn mark_bounds(&self) -> Option<Rect> {
-        self.mark
     }
 
     pub(crate) fn render_mark(&self, pixmap: &mut Pixmap, vp: &ductus_render::Viewport) {

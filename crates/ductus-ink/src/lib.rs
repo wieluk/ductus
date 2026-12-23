@@ -4,8 +4,8 @@ mod hit;
 mod outline;
 mod shapes;
 
-pub use builder::{PressureCurve, RawSample, Smoothing, StrokeBuilder};
+pub use builder::{PressureCurve, Sample, Smoothing, StrokeBuilder};
 use filter::OneEuro2d;
-pub use hit::{bounds, erase_circle, hits_circle};
-pub use outline::{MIN_WIDTH_RATIO, outline};
+pub use hit::{bounds, erase_circle, hits_circle, item_rect, points_bounds};
+pub use outline::{outline, pressure_for};
 pub use shapes::{Shape, recognize};

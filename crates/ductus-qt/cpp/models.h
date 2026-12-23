@@ -6,7 +6,6 @@
 #include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
-#include <optional>
 
 #include "rust/cxx.h"
 
@@ -57,7 +56,7 @@ Q_SIGNALS:
 private:
     void poll();
 
-    std::optional<rust::Box<ModelsHandle>> m_handle;
+    rust::Box<ModelsHandle> m_handle;
     QTimer m_poll;
     QString m_busy;
     double m_progress = 0;
