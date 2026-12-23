@@ -7,13 +7,13 @@ set -euo pipefail
 platform=$1
 dest=$2
 # renovate: datasource=github-releases depName=microsoft/onnxruntime
-version=1.31.1
+version=1.32.0
 base=https://github.com/microsoft/onnxruntime/releases/download/v$version
 case $platform in
-  linux-x64) file=onnxruntime-linux-x64-$version.tgz; sha=c849e36a1ef3e22d4ff217b9d1ce4a3cf5b9467b975610913ae959ad5b16bdc9 ;;
-  linux-arm64) file=onnxruntime-linux-aarch64-$version.tgz; sha=5317505e2da99be65f8e2775ba3c2afd6d2961fd78aba1bd8f56159f48820c78 ;;
-  win-x64) file=onnxruntime-win-x64-$version.zip; sha=5869e26bb25314375f2d5ef1877e3ea06b1543d6c710e6e4a1ec2f7177ab4b2c ;;
-  android-arm64 | android-x64) file=onnxruntime-android-$version.aar; sha=d4d50660300ed2c4f38ffdfd5ab5bfa3a22f995f282dda24f42ea3ea55467b49
+  linux-x64) file=onnxruntime-linux-x64-$version.tgz; sha=bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503 ;;
+  linux-arm64) file=onnxruntime-linux-aarch64-$version.tgz; sha=81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af81a1939 ;;
+  win-x64) file=onnxruntime-win-x64-$version.zip; sha=aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127 ;;
+  android-arm64 | android-x64) file=onnxruntime-android-$version.aar; sha=8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628
     base=https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$version ;;
   *) echo "unknown platform $platform" >&2; exit 1 ;;
 esac
