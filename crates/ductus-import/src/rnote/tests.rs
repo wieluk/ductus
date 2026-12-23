@@ -179,6 +179,35 @@ fn infinite_canvas_becomes_endless_and_pictures_come_along() {
 }
 
 #[test]
+fn drawings_cannot_load_files_from_this_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let secret = dir.path().join("secret.png");
+    image::RgbaImage::from_pixel(10, 10, image::Rgba([255, 0, 0, 255]))
+        .save(&secret)
+        .unwrap();
+    let link = secret.to_str().unwrap().replace('\\', "/");
+    let svg = json!({ "vectorimage": {
+        "svg_data": format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="{link}" width="10" height="10"/></svg>"#
+        ),
+        "rectangle": {
+            "cuboid": { "half_extents": [5.0, 5.0] },
+            "affine": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        }
+    } });
+    let file = rnote_file(json!({
+        "document": { "config": { "format": { "dpi": 96.0 }, "layout": "infinite" } },
+        "stroke_components": [slot(svg)],
+        "chrono_components": []
+    }));
+    let page = page_of(read(file.path()).unwrap());
+    let drawn = image::load_from_memory(&page.pictures[0].1)
+        .unwrap()
+        .to_rgba8();
+    assert!(drawn.pixels().all(|p| p.0[3] == 0));
+}
+
+#[test]
 fn old_files_ask_for_a_resave() {
     let root = json!({ "version": "0.4.0", "data": {} });
     let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
