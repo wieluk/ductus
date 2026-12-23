@@ -21,6 +21,7 @@ runs:
     # The Qt half only builds here, where Qt is: its unit tests and lints too.
     - shell: bash
       run: |
+        export DUCTUS_PDFIUM=$PWD/target/pdfium/lib
         build-aux/sdk-run.sh cargo test --release --locked -p ductus-qt --features test-hooks
         build-aux/sdk-run.sh cargo clippy --release --locked -p ductus-qt --all-targets --features test-hooks -- -D warnings
     - shell: bash

@@ -207,6 +207,9 @@ mod tests {
 
     #[test]
     fn a_scan_is_read_and_found() {
+        if ductus_pdf::engine().is_err() {
+            return;
+        }
         let (index, _dir) = read(ScanConfig {
             kind: "fixed:Photosynthesis".into(),
             ..ScanConfig::default()

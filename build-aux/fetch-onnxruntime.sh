@@ -29,7 +29,8 @@ case $platform in
     cp "$tmp/${file%.tgz}/lib/libonnxruntime.so.$version" "$dest/lib/libonnxruntime.so"
     cp "$tmp/${file%.tgz}/LICENSE" "$dest/LICENSE" ;;
   win-x64)
-    unzip -q "$tmp/$file" -d "$tmp"
+    # Windows' own tar reads zip files; Git Bash needn't have unzip.
+    (cd "$tmp" && "$(cygpath -S)/tar.exe" -xf "$file")
     cp "$tmp/${file%.zip}/lib/onnxruntime.dll" "$dest/lib/"
     cp "$tmp/${file%.zip}/LICENSE" "$dest/LICENSE" ;;
   android-*)
