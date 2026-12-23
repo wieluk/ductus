@@ -1,0 +1,24 @@
+# Pages picked in one PDF are not picked in the next.
+size 1300 900
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 400
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 400
+click-item tab_view
+click-item pagesPanelToggle
+wait 600
+click-item sheet_0
+ctrl-click-item sheet_1
+right-click-item sheet_1
+wait 300
+expect-text sheetDelete Delete 2 page
+key Escape
+wait 300
+click-item row_My Notebook/lecture.pdf
+wait 600
+right-click-item sheet_1
+wait 300
+expect-text sheetDelete Delete page
+click-item sheetDelete
+wait 900
+expect-pdf-pages My Notebook/lecture.pdf | 2

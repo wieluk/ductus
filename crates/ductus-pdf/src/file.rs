@@ -3,17 +3,21 @@ use ductus_core::UNITS_PER_POINT;
 use ductus_render::{PageChar, SheetPainter, Viewport};
 use kurbo::{Point, Rect};
 use pdfium_render::prelude::*;
+use std::io::Cursor;
 use std::rc::Rc;
+use std::sync::Arc;
 use tiny_skia::{ColorU8, Pixmap};
 
 pub struct PdfFile {
     document: PdfDocument<'static>,
     sizes: Vec<(f64, f64)>,
+    bytes: Arc<[u8]>,
 }
 
 impl PdfFile {
     pub fn open(bytes: Vec<u8>) -> Result<Self, Error> {
-        let document = engine()?.load_pdf_from_byte_vec(bytes, None)?;
+        let bytes: Arc<[u8]> = bytes.into();
+        let document = engine()?.load_pdf_from_reader(Cursor::new(Arc::clone(&bytes)), None)?;
         // Sizes without loading each page: loading parses its content, slow for scans.
         let sizes = document
             .pages()
@@ -22,7 +26,16 @@ impl PdfFile {
             .map(|size| [size.width(), size.height()].map(|v| f64::from(v.value) * UNITS_PER_POINT))
             .map(|[w, h]| (w, h))
             .collect();
-        Ok(Self { document, sizes })
+        Ok(Self {
+            document,
+            sizes,
+            bytes,
+        })
+    }
+
+    /// The file as it was opened.
+    pub fn bytes(&self) -> &Arc<[u8]> {
+        &self.bytes
     }
 
     pub fn page_count(&self) -> usize {

@@ -1,0 +1,47 @@
+# The offer to undo deleted pages stays with their PDF, whichever half is used in between.
+size 1400 900
+import-pdf annotate tests/fixtures/scan.pdf
+wait 400
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 400
+click-item row_My Notebook/scan.pdf
+wait 400
+pen p=0.8 500,400 650,420
+right-click-item row_My Notebook/lecture.pdf
+click-item menuOpenBeside
+wait 400
+click-item tab_view
+click-item pagesPanelToggle
+wait 600
+# Only the lecture, on the right, has a third page.
+right-click-item sheet_2
+wait 300
+click-item sheetDelete
+wait 900
+expect-pdf-pages My Notebook/lecture.pdf | 2
+# The left half becomes the active one without a change to its page.
+touch 450,600 450,580
+wait 200
+expect-text pageTitle scan
+expect-prop toast opacity 1
+shot offered
+click-item toastAction
+wait 900
+shot undone
+expect-pdf-pages My Notebook/lecture.pdf | 3
+expect-hidden toast
+# The scan, now the inactive half, keeps its ink.
+expect-prop otherCanvas canUndo true
+# Writing in the other half doesn't end the offer; another page in its place does.
+right-click-item sheet_2
+wait 300
+click-item sheetDelete
+wait 900
+pen p=0.8 450,500 600,520
+wait 300
+expect-prop toast opacity 1
+right-click-item row_My Notebook/scan.pdf
+click-item menuOpenBeside
+wait 600
+shot replaced
+expect-hidden toast

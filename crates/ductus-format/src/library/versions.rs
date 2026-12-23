@@ -98,6 +98,7 @@ impl Library {
             super::write_atomic(&to, text.as_bytes())?;
         } else {
             super::write_atomic(&to, &bytes)?;
+            self.start_pdf_history(&new_rel);
         }
         self.put_in_order(parent, &name, None)?;
         Ok(new_rel)

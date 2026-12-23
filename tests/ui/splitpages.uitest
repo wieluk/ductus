@@ -1,0 +1,32 @@
+# In a split each half's pages panel changes its own PDF, also while the other half is active.
+size 1400 900
+import-pdf annotate tests/fixtures/scan.pdf
+wait 400
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 400
+click-item row_My Notebook/scan.pdf
+wait 400
+right-click-item row_My Notebook/lecture.pdf
+click-item menuOpenBeside
+wait 400
+click-item tab_view
+click-item pagesPanelToggle
+wait 600
+expect-text pageTitle lecture
+# The first one found is the left half's, the scan.
+right-click-item sheet_0
+wait 300
+click-item sheetTurnRight
+wait 900
+shot turned
+expect-pdf-pages My Notebook/lecture.pdf | 3
+expect-pdf-pages My Notebook/scan.pdf | 1
+expect-text pageTitle scan
+# Only the lecture has a third page.
+right-click-item sheet_2
+wait 300
+click-item sheetDelete
+wait 900
+expect-text pageTitle lecture
+expect-pdf-pages My Notebook/lecture.pdf | 2
+expect-pdf-pages My Notebook/scan.pdf | 1

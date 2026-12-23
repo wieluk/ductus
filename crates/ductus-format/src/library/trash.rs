@@ -1,6 +1,6 @@
 //! Deleted entries, kept in the library's data folder with where they came from.
 
-use super::{ASSETS_SUFFIX, Library, NodeKind, move_path, now_ms, split};
+use super::{ASSETS_SUFFIX, Library, NodeKind, move_all, now_ms, remove_path, split, stable_key};
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 const TRASH_DIR: &str = "trash";
 const TRASH_INDEX: &str = "trash.json";
+const HISTORY_SUFFIX: &str = ".history";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Deleted {
@@ -19,6 +20,9 @@ struct Deleted {
     deleted: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     assets: Option<String>,
+    /// The folders with its PDFs' earlier versions, by where each PDF is inside.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    histories: BTreeMap<String, String>,
     /// Its place among the folder's entries, so it comes back there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     position: Option<usize>,
@@ -66,6 +70,17 @@ impl Library {
         let assets_dir = self.assets_dir(rel);
         let assets = (kind == NodeKind::Page && assets_dir.is_dir())
             .then(|| format!("{stamp} {name}{ASSETS_SUFFIX}"));
+        let mut parts = vec![(from, trash.join(&id))];
+        parts.extend(assets.iter().map(|a| (assets_dir.clone(), trash.join(a))));
+        let mut histories = BTreeMap::new();
+        for pdf in self.pdfs_at(rel, kind) {
+            let versions = self.pdf_history(&format!("{rel}{pdf}"));
+            if versions.is_dir() {
+                let kept = stable_key(&format!("{id}{pdf}")) + HISTORY_SUFFIX;
+                parts.push((versions, trash.join(&kept)));
+                histories.insert(pdf, kept);
+            }
+        }
         // Listed first: a crash right after moving must not leave the entry nowhere to be seen.
         // The trash lists only what arrived, so an entry without its file stays hidden.
         let mut index = self.trash_index();
@@ -75,18 +90,16 @@ impl Library {
                 original: Self::join(&parent, &name),
                 kind,
                 deleted: stamp,
-                assets: assets.clone(),
+                assets,
+                histories,
                 position,
             },
         );
         self.save_trash_index(&index)?;
-        if let Err(e) = move_path(&from, &trash.join(&id)) {
+        if let Err(e) = move_all(&parts) {
             index.remove(&id);
             let _ = self.save_trash_index(&index);
             return Err(e);
-        }
-        if let Some(assets_id) = &assets {
-            move_path(&assets_dir, &trash.join(assets_id))?;
         }
         self.edit_order(&parent, |order| order.retain(|n| *n != name))?;
         self.path_lists_removed(rel)?;
@@ -100,13 +113,9 @@ impl Library {
             return Ok(Vec::new());
         }
         let index = self.trash_index();
-        let pictures: Vec<&String> = index.values().filter_map(|d| d.assets.as_ref()).collect();
         let mut entries = Vec::new();
         for entry in fs::read_dir(&dir)?.flatten() {
             let id = entry.file_name().to_string_lossy().into_owned();
-            if pictures.contains(&&id) {
-                continue;
-            }
             if let Some(deleted) = index.get(&id) {
                 entries.push(TrashEntry {
                     id,
@@ -132,12 +141,17 @@ impl Library {
         fs::create_dir_all(self.abs(parent))?;
         let name = self.unique_name(parent, name);
         let (rel, to) = self.target(parent, &name, entry.kind);
-        move_path(&from, &to)?;
+        let mut parts = vec![(from, to)];
         if let Some(assets) = entry.assets.map(|a| self.trash_dir().join(a))
             && assets.is_dir()
         {
-            move_path(&assets, &self.assets_dir(&Self::join(parent, &name)))?;
+            parts.push((assets, self.assets_dir(&Self::join(parent, &name))));
         }
+        for (pdf, kept) in entry.histories {
+            let kept = self.trash_dir().join(kept);
+            parts.extend(self.to_pdf_history(kept, &format!("{rel}{pdf}"))?);
+        }
+        move_all(&parts)?;
         self.save_trash_index(&index)?;
         self.put_in_order(parent, &name, entry.position)?;
         Ok(rel)
@@ -152,11 +166,11 @@ impl Library {
             )));
         };
         let dir = self.trash_dir();
-        for path in std::iter::once(dir.join(id)).chain(entry.assets.map(|a| dir.join(a))) {
-            if path.is_dir() {
-                fs::remove_dir_all(&path)?;
-            } else if path.exists() {
-                fs::remove_file(&path)?;
+        let parts = [id.to_owned()].into_iter().chain(entry.assets);
+        for part in parts.chain(entry.histories.into_values()) {
+            let path = dir.join(part);
+            if path.exists() {
+                remove_path(&path)?;
             }
         }
         self.save_trash_index(&index)

@@ -250,6 +250,140 @@ fn a_pdfs_versions_follow_it() {
 }
 
 #[test]
+fn a_deleted_pdf_takes_its_versions_along() {
+    let (_d, mut lib) = lib();
+    lib.create_folder("", "Math").unwrap();
+    let rel = lib.add_pdf("Math", "Doc", b"one").unwrap();
+    lib.save_pdf(&rel, b"two").unwrap();
+    let id = lib.delete(&rel).unwrap();
+    // Another PDF under its name starts without any, and gets its own from the first save on.
+    assert_eq!(lib.add_pdf("Math", "Doc", b"other").unwrap(), rel);
+    assert!(lib.versions(&rel).unwrap().is_empty());
+    lib.save_pdf(&rel, b"other two").unwrap();
+    assert_eq!(kept(&lib, &rel), [b"other"]);
+    let back = lib.restore(&id).unwrap();
+    assert_eq!(back, "Math/Doc 2.pdf");
+    assert_eq!(kept(&lib, &back), [b"one"]);
+    // The same inside a folder.
+    let id = lib.delete("Math").unwrap();
+    lib.create_folder("", "Math").unwrap();
+    lib.add_pdf("Math", "Doc", b"new").unwrap();
+    assert!(lib.versions(&rel).unwrap().is_empty());
+    assert_eq!(lib.restore(&id).unwrap(), "Math 2");
+    assert_eq!(kept(&lib, "Math 2/Doc.pdf"), [b"other"]);
+    assert_eq!(kept(&lib, "Math 2/Doc 2.pdf"), [b"one"]);
+    // Gone from the trash is gone for good.
+    let id = lib.delete("Math 2").unwrap();
+    lib.purge(&id).unwrap();
+    assert_eq!(
+        fs::read_dir(lib.data_dir().join("trash")).unwrap().count(),
+        0
+    );
+}
+
+/// What a PDF's kept versions hold, newest first.
+fn kept(lib: &Library, rel: &str) -> Vec<Vec<u8>> {
+    let versions = lib.versions(rel).unwrap();
+    versions
+        .iter()
+        .map(|v| fs::read(&v.file).unwrap())
+        .collect()
+}
+
+#[test]
+fn versions_that_cannot_move_keep_their_pdf_where_it_is() {
+    let (_d, mut lib) = lib();
+    lib.create_folder("", "Math").unwrap();
+    for (name, first) in [("A", b"a1"), ("B", b"b1")] {
+        let rel = lib.add_pdf("Math", name, first).unwrap();
+        lib.save_pdf(&rel, b"later").unwrap();
+    }
+    // A file where the versions of `rel` would go.
+    let block = |lib: &Library, rel: &str| {
+        let at = lib.history_dir(&pdf_key(rel));
+        fs::write(&at, b"").unwrap();
+        at
+    };
+
+    let id = lib.delete("Math").unwrap();
+    let blocked = block(&lib, "Math/B.pdf");
+    assert!(lib.restore(&id).is_err());
+    assert!(!lib.abs("Math").exists());
+    assert_eq!(lib.trash().unwrap().len(), 1);
+    fs::remove_file(blocked).unwrap();
+    assert_eq!(lib.restore(&id).unwrap(), "Math");
+    assert_eq!(kept(&lib, "Math/A.pdf"), [b"a1"]);
+    assert_eq!(kept(&lib, "Math/B.pdf"), [b"b1"]);
+
+    // Renaming and moving leave everything as it was, too.
+    lib.create_folder("", "Other").unwrap();
+    let blocked = block(&lib, "Math/C.pdf");
+    assert!(lib.rename("Math/A.pdf", "C").is_err());
+    fs::remove_file(blocked).unwrap();
+    let blocked = block(&lib, "Other/A.pdf");
+    assert!(lib.move_to("Math/A.pdf", "Other", None).is_err());
+    fs::remove_file(blocked).unwrap();
+    assert_eq!(names(&lib, "Math"), ["A", "B"]);
+    assert_eq!(kept(&lib, "Math/A.pdf"), [b"a1"]);
+    assert_eq!(
+        lib.move_to("Math/A.pdf", "Other", None).unwrap(),
+        "Other/A.pdf"
+    );
+    assert_eq!(kept(&lib, "Other/A.pdf"), [b"a1"]);
+}
+
+#[test]
+fn a_part_that_cannot_move_takes_the_others_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    fs::write(at("a"), b"a").unwrap();
+    fs::create_dir(at("b")).unwrap();
+    fs::write(at("b/in"), b"b").unwrap();
+    fs::write(at("taken"), b"").unwrap();
+    let parts = [(at("a"), at("a2")), (at("b"), at("taken"))];
+    assert!(move_all(&parts).is_err());
+    assert_eq!(fs::read(at("a")).unwrap(), b"a");
+    assert_eq!(fs::read(at("b/in")).unwrap(), b"b");
+    assert!(!at("a2").exists());
+    assert!(at("taken").is_file());
+}
+
+#[test]
+fn a_rename_that_changes_only_case_replaces_nothing() {
+    let (_d, mut lib) = lib();
+    let page = lib
+        .create_page("", "note", PageSettings::default())
+        .unwrap();
+    let before = fs::read(lib.page_file(&page)).unwrap();
+    assert_eq!(lib.rename(&page, "Note").unwrap(), "Note");
+    assert_eq!(names(&lib, ""), ["Note"]);
+    assert_eq!(fs::read(lib.page_file("Note")).unwrap(), before);
+    // Only where case tells names apart can both be there.
+    if lib.exists("note") {
+        return;
+    }
+    lib.create_page("", "note", PageSettings::default())
+        .unwrap();
+    assert!(lib.rename("note", "Note").is_err());
+    assert_eq!(fs::read(lib.page_file("Note")).unwrap(), before);
+    assert_eq!(names(&lib, ""), ["Note", "note"]);
+    // Nor beside an entry of another kind.
+    lib.add_pdf("", "Page", b"pdf").unwrap();
+    lib.create_page("", "page", PageSettings::default())
+        .unwrap();
+    assert!(lib.rename("page", "Page").is_err());
+    for name in ["Doc", "doc"] {
+        lib.add_pdf("", name, name.as_bytes()).unwrap();
+        let folder = lib.create_folder("", &format!("{name}s")).unwrap();
+        lib.add_pdf(&folder, "Same", name.as_bytes()).unwrap();
+    }
+    assert!(lib.rename("doc.pdf", "Doc").is_err());
+    assert!(lib.rename("docs", "Docs").is_err());
+    assert_eq!(lib.read_pdf("Doc.pdf").unwrap(), b"Doc");
+    assert_eq!(lib.read_pdf("Docs/Same.pdf").unwrap(), b"Doc");
+}
+
+#[test]
 fn saving_a_pdf_keeps_the_previous_version() {
     let (_d, mut lib) = lib();
     let rel = lib.add_pdf("", "Doc", b"version 1").unwrap();

@@ -67,7 +67,7 @@ Rectangle {
     }
 
     function targets() {
-        return picked.includes(held) ? picked.slice().sort((a, b) => a - b) : [held]
+        return picked.includes(held) ? picked.slice().sort((a, b) => a - b) : held < 0 ? [] : [held]
     }
 
     function pick(index, modifiers) {
@@ -92,7 +92,7 @@ Rectangle {
     /// Shows the first of the pages worked on, which stay picked.
     function arranged(list, moved) {
         const many = picked.includes(held)
-        if (!AppController.arrangePages(list))
+        if (!AppController.arrangePages(canvas, list))
             return false
         const now = list.map((page, i) => moved.includes(page.from) && !page.blank ? i : -1).filter(i => i >= 0)
         picked = many ? now : []
@@ -124,16 +124,16 @@ Rectangle {
         const list = all()
         list.splice(after + 1, 0, { from: after, blank: true })
         picked = []
-        if (AppController.arrangePages(list))
+        if (AppController.arrangePages(canvas, list))
             canvas.focusSheet(after + 1)
     }
 
     function remove() {
         const which = targets()
         picked = []
-        if (!AppController.arrangePages(all().filter(p => !which.includes(p.from))))
+        if (!AppController.arrangePages(canvas, all().filter(p => !which.includes(p.from))))
             return
-        AppController.pagesDeleted(which.length)
+        AppController.pagesDeleted(canvas, which.length)
     }
 
     function openMenu(index, item, x, y) {
@@ -147,8 +147,10 @@ Rectangle {
     AppMenu {
         id: menu
         objectName: "sheetMenu"
+        // Also while it fades out.
+        enabled: panel.held >= 0
         readonly property var sheets: panel.targets()
-        readonly property int last: sheets[sheets.length - 1]
+        readonly property int last: sheets.length > 0 ? sheets[sheets.length - 1] : -1
         AppMenuItem {
             objectName: "sheetBookmark"
             text: panel.bookmarked(panel.held) ? qsTr("Remove bookmark") : qsTr("Add bookmark")
@@ -197,12 +199,18 @@ Rectangle {
 
     Connections {
         target: panel.canvas
+        // What was picked, and what the menu is for, were the pages of the one before.
+        function onDocumentOpened() {
+            menu.close()
+            panel.held = -1
+            panel.picked = []
+            panel.pickedFrom = 0
+            panel.dragging = false
+        }
         // Another page, or one that grew.
         function onPageStyleChanged() {
             panel.refresh()
             panel.renaming = -1
-            if (panel.picked.some(i => i >= panel.canvas.sheetCount))
-                panel.picked = []
         }
         function onSheetsChanged() {
             if (!pages.moving)

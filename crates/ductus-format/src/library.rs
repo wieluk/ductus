@@ -238,16 +238,50 @@ fn plain_file(name: &str) -> Result<&str, Error> {
     )))
 }
 
-/// Rename where possible; across file systems, copy and then delete.
+/// Rename where possible; across file systems, copy and then delete. A failure leaves `from` whole.
 fn move_path(from: &Path, to: &Path) -> Result<(), Error> {
-    if fs::rename(from, to).is_ok() {
+    let Err(e) = fs::rename(from, to) else {
         return Ok(());
+    };
+    let fresh = !to.exists();
+    // Copied onto itself, where case doesn't count, a file would end up empty.
+    if !fresh && from.as_os_str().eq_ignore_ascii_case(to) {
+        return Err(e.into());
     }
-    copy_tree(from, to)?;
-    if from.is_dir() {
-        fs::remove_dir_all(from)?;
+    if let Err(e) = copy_tree(from, to) {
+        if fresh {
+            let _ = remove_path(to);
+        }
+        return Err(e);
+    }
+    if let Err(e) = remove_path(from) {
+        // Of a folder, some may be gone already.
+        if (from.is_file() || copy_tree(to, from).is_ok()) && fresh {
+            let _ = remove_path(to);
+        }
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Moves what belongs together: when one part fails, those before it go back.
+fn move_all(parts: &[(PathBuf, PathBuf)]) -> Result<(), Error> {
+    for (i, (from, to)) in parts.iter().enumerate() {
+        if let Err(e) = move_path(from, to) {
+            for (from, to) in parts[..i].iter().rev() {
+                let _ = move_path(to, from);
+            }
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+fn remove_path(path: &Path) -> Result<(), Error> {
+    if path.is_dir() {
+        fs::remove_dir_all(path)?;
     } else {
-        fs::remove_file(from)?;
+        fs::remove_file(path)?;
     }
     Ok(())
 }
@@ -608,6 +642,14 @@ impl Library {
             || self.abs(&format!("{rel}.{PDF_EXTENSION}")).exists()
     }
 
+    /// Taken by exactly this name, whatever the file system thinks of case.
+    fn is_listed(&self, folder: &str, name: &str) -> Result<bool, Error> {
+        let page = format!("{name}.{PAGE_EXTENSION}");
+        let pdf = format!("{name}.{PDF_EXTENSION}");
+        let mut files = fs::read_dir(self.abs(folder))?.flatten();
+        Ok(files.any(|f| [name, &page, &pdf].iter().any(|n| f.file_name() == **n)))
+    }
+
     pub fn unique_name(&self, folder: &str, base: &str) -> String {
         std::iter::once(base.to_owned())
             .chain((2..).map(|n| format!("{base} {n}")))
@@ -708,33 +750,52 @@ impl Library {
         to_rel: &str,
         to: &Path,
     ) -> Result<(), Error> {
-        move_path(from, to)?;
-        if kind == NodeKind::Page {
-            let assets = self.assets_dir(from_rel);
-            if assets.is_dir() {
-                move_path(&assets, &self.assets_dir(to_rel))?;
-            }
+        let mut parts = vec![(from.to_owned(), to.to_owned())];
+        let assets = self.assets_dir(from_rel);
+        if kind == NodeKind::Page && assets.is_dir() {
+            parts.push((assets, self.assets_dir(to_rel)));
         }
-        self.move_pdf_histories(from_rel, kind, to_rel);
-        Ok(())
+        for pdf in self.pdfs_at(from_rel, kind) {
+            let history = self.pdf_history(&format!("{from_rel}{pdf}"));
+            parts.extend(self.to_pdf_history(history, &format!("{to_rel}{pdf}"))?);
+        }
+        move_all(&parts)
     }
 
-    /// The history of a PDF is kept by its path, so it moves along.
-    fn move_pdf_histories(&self, from: &str, kind: NodeKind, to: &str) {
-        let pdfs = match kind {
-            NodeKind::Pdf => vec![to.to_owned()],
-            NodeKind::Folder => self.pages_in(to).unwrap_or_default(),
-            _ => return,
-        };
-        for new in pdfs.iter().filter(|p| pdf_stem(split(p).1).is_some()) {
-            let old = self.history_dir(&pdf_key(&format!("{from}{}", &new[to.len()..])));
-            if old.is_dir() {
-                let new = self.history_dir(&pdf_key(new));
-                // What a PDF that was there before left behind belongs to that one.
-                let _ = fs::remove_dir_all(&new);
-                let _ = fs::rename(old, new);
-            }
+    fn pdf_history(&self, rel: &str) -> PathBuf {
+        self.history_dir(&pdf_key(rel))
+    }
+
+    /// The move that makes `versions` those of the PDF at `rel`; any left there were another's.
+    fn to_pdf_history(
+        &self,
+        versions: PathBuf,
+        rel: &str,
+    ) -> Result<Option<(PathBuf, PathBuf)>, Error> {
+        if !versions.is_dir() {
+            return Ok(None);
         }
+        let to = self.pdf_history(rel);
+        if to.is_dir() {
+            fs::remove_dir_all(&to)?;
+        }
+        Ok(Some((versions, to)))
+    }
+
+    /// The PDFs an entry holds, as what follows its own path: "" for a PDF.
+    fn pdfs_at(&self, rel: &str, kind: NodeKind) -> Vec<String> {
+        let inside = match kind {
+            NodeKind::Pdf => return vec![String::new()],
+            NodeKind::Folder => self.pages_in(rel).unwrap_or_default(),
+            _ => return Vec::new(),
+        };
+        let pdfs = inside.iter().filter(|p| pdf_stem(split(p).1).is_some());
+        pdfs.map(|p| p[rel.len()..].to_owned()).collect()
+    }
+
+    /// A PDF that was there before left its versions behind; they aren't the new one's.
+    fn start_pdf_history(&self, rel: &str) {
+        let _ = fs::remove_dir_all(self.pdf_history(rel));
     }
 
     /// A notebook takes the new name too, so it is called like its folder.
@@ -761,11 +822,14 @@ impl Library {
         old_name: &str,
         new_name: &str,
     ) -> Result<String, Error> {
-        // Allow case-only renames on case-insensitive file systems.
-        if !old_name.eq_ignore_ascii_case(new_name) {
+        // A file system that ignores case finds the entry itself under its new name.
+        let itself =
+            old_name.eq_ignore_ascii_case(new_name) && !self.is_listed(parent, new_name)?;
+        if !itself {
             self.ensure_free(parent, new_name)?;
         }
         let (new_rel, to) = self.target(parent, new_name, kind);
+        let before = self.read_meta(parent);
         self.edit_order(parent, |order| {
             for n in order.iter_mut() {
                 if n == old_name {
@@ -773,7 +837,10 @@ impl Library {
                 }
             }
         })?;
-        self.relocate(rel, from, kind, &new_rel, &to)?;
+        if let Err(e) = self.relocate(rel, from, kind, &new_rel, &to) {
+            let _ = self.write_meta(parent, &before);
+            return Err(e);
+        }
         self.path_lists_moved(rel, &new_rel)?;
         Ok(new_rel)
     }
@@ -850,6 +917,7 @@ impl Library {
         self.ensure_free(parent, &name)?;
         let (rel, path) = self.target(parent, &name, NodeKind::Pdf);
         write_atomic(&path, bytes)?;
+        self.start_pdf_history(&rel);
         self.put_in_order(parent, &name, None)?;
         Ok(rel)
     }
@@ -932,11 +1000,13 @@ impl Library {
         let mut history = None;
         if path.is_file() {
             let now = SystemTime::now();
+            let dir = self.history_dir(key);
             let due = self.snapshots.get(key).is_none_or(|last| {
                 now.duration_since(*last).unwrap_or_default() >= self.policy.interval
             });
-            if due {
-                history = Some((self.history_dir(key), extension));
+            // Without any yet, the time is that of a PDF whose name this one took.
+            if due || !dir.is_dir() {
+                history = Some((dir, extension));
                 self.snapshots.insert(key.to_owned(), now);
             }
         }

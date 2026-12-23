@@ -351,6 +351,8 @@ Q_SIGNALS:
     /// What the pen reports, on or off the page: position in the scene, pressure (0 to 1), tilt in
     /// degrees, `button` 0 none, 1, 2 or 3 for the eraser end, and whether the tip touches.
     void penReported(QPointF scene, qreal pressure, qreal tiltX, qreal tiltY, int button, bool down);
+    /// Another page, or this one read again.
+    void documentOpened();
     void pageStyleChanged();
     void deskColorChanged();
     void darkPagesChanged();

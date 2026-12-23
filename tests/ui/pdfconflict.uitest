@@ -1,0 +1,26 @@
+# Another device replaces a PDF with one of fewer pages while there is unsaved ink on the last page:
+# ours keeps all its pages, theirs becomes a conflict copy.
+size 1300 900
+import-pdf annotate tests/fixtures/scan.pdf
+wait 400
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 400
+click-item tab_view
+click-item pagesPanelToggle
+wait 600
+click-item sheet_2
+wait 300
+pen p=0.8 500,300 700,420
+copy-file My Notebook/scan.pdf | My Notebook/lecture.pdf
+wait 2500
+shot kept
+expect-pdf-pages My Notebook/lecture.pdf | 3
+key Ctrl+A
+expect-prop canvas selectionCount 1
+# What was written is in the file: it comes back when the PDF is opened again.
+click-item row_My Notebook/scan.pdf
+wait 500
+click-item row_My Notebook/lecture.pdf
+wait 500
+key Ctrl+A
+expect-prop canvas selectionCount 1

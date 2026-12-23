@@ -161,7 +161,7 @@ impl LibraryHandle {
         };
         let (path, doc) = (open.path.as_str(), canvas.canvas().document());
         match &open.kind {
-            OpenKind::Pdf => {
+            OpenKind::Pdf { .. } => {
                 let mut after = doc.clone();
                 let picture = |name: &str| canvas.canvas().picture_bytes(name);
                 let pictures = arrange(&mut after, edits, &picture);
@@ -236,7 +236,7 @@ impl LibraryHandle {
             return Ok(());
         };
         let (file, pdf) = match kind {
-            OpenKind::Pdf => (self.library.read_pdf(&path)?, None),
+            OpenKind::Pdf { .. } => (self.library.read_pdf(&path)?, None),
             OpenKind::Svg { pdf, .. } => {
                 (std::fs::read(self.library.page_file(&path))?, pdf.clone())
             }

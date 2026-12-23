@@ -211,7 +211,7 @@ public:
     Q_INVOKABLE void insertBlankPage();
     /// The PDF's pages in a new order: { from, turns, blank } each, where `turns` are clockwise
     /// quarter turns and a blank page is as large as page `from`. Pages left out are deleted.
-    Q_INVOKABLE bool arrangePages(const QVariantList &pages);
+    Q_INVOKABLE bool arrangePages(InkCanvas *canvas, const QVariantList &pages);
     Q_INVOKABLE QString importPdf(const QString &fileOrUrl, bool annotate, const QString &folder);
     /// Xournal++, Rnote and OneNote files or a folder of them, read in the background.
     /// Reads the file, then asks where to save it (importReady).
@@ -267,7 +267,7 @@ Q_SIGNALS:
     void saveBlocked(const QString &page, const QString &reason);
     /// A file to open from outside: the command line, another start of Ductus, or an Android intent.
     void openRequested(const QString &fileOrUrl);
-    void pagesDeleted(int count);
+    void pagesDeleted(InkCanvas *canvas, int count);
     void notice(const QString &message);
     void softwareRenderingChanged();
     /// Something went to the trash; `trashId` brings it back.

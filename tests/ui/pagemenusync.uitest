@@ -1,0 +1,30 @@
+# Another device replaces the PDF while the menu of one of its pages is open: the menu goes with it.
+size 1300 900
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 400
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 400
+click-item tab_view
+click-item pagesPanelToggle
+wait 600
+# As many pages as before, but others.
+right-click-item sheet_2
+wait 300
+click-item sheetUp
+wait 900
+click-item row_My Notebook/lecture.pdf
+wait 600
+right-click-item sheet_2
+wait 300
+expect-text sheetDelete Delete page
+copy-file My Notebook/lecture 2.pdf | My Notebook/lecture.pdf
+wait 2500
+shot replaced
+expect-hidden sheetDelete
+expect-pdf-pages My Notebook/lecture.pdf | 3
+# The next one is for the pages there are now.
+right-click-item sheet_2
+wait 300
+click-item sheetDelete
+wait 900
+expect-pdf-pages My Notebook/lecture.pdf | 2

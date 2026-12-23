@@ -718,12 +718,16 @@ void AppController::insertBlankPage()
         if (i == current)
             pages.append(QVariantMap{{u"from"_s, i}, {u"blank"_s, true}});
     }
-    if (arrangePages(pages))
+    if (arrangePages(m_active.canvas, pages))
         Q_EMIT notice(tr("Blank page added."));
 }
 
-bool AppController::arrangePages(const QVariantList &pages)
+bool AppController::arrangePages(InkCanvas *canvas, const QVariantList &pages)
 {
+    // The panel may be the other half's.
+    activate(canvas);
+    if (canvas != m_active.canvas)
+        return false;
     rust::Vec<SheetMove> sheets;
     for (const QVariant &page : pages) {
         const QVariantMap p = page.toMap();
@@ -748,7 +752,14 @@ bool AppController::changePages(const std::function<void()> &change)
     if (!m_library || !m_active.canvas || page.isEmpty())
         return false;
     m_active.canvas->finishTextEditing();
-    if (!flushPage() || !attempt(change))
+    if (!flushPage())
+        return false;
+    // The pages asked for are those shown, not the ones another device has just written.
+    if (library().changed_on_disk(toStd(page))) {
+        onFileChanged(pageFile(page));
+        return false;
+    }
+    if (!attempt(change))
         return false;
     openPage(page);
     // Text boxes of a PDF are laid out by the canvas, for other readers.

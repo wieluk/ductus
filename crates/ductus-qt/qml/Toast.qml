@@ -17,6 +17,7 @@ Rectangle {
 
     function hide() {
         hideTimer.stop()
+        action = null
         opacity = 0
     }
 

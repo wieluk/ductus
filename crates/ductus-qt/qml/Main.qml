@@ -206,17 +206,24 @@ ApplicationWindow {
             toast.show(qsTr("Bookmark removed."), false)
             return
         }
-        toast.show(qsTr("Bookmark added."), false, qsTr("Name it"), () => {
+        const half = pane
+        nameBookmark = () => {
             window.pagesPanelVisible = true
-            Qt.callLater(() => pane.nameBookmark(added))
-        })
+            Qt.callLater(() => half.nameBookmark(added))
+        }
+        offeredOn = canvas
+        toast.show(qsTr("Bookmark added."), false, qsTr("Name it"), nameBookmark)
     }
 
+    /// The half a toast's action is for, which needn't be the active one any more.
+    property InkCanvas offeredOn: null
+    property var nameBookmark: null
     /// Only offered until something else happens on the page.
-    readonly property var undoPages: () => canvas.undo()
+    readonly property var undoPages: () => offeredOn.undo()
     Connections {
-        target: window.canvas
+        target: window.offeredOn
         function onHistoryChanged() { toast.expire(window.undoPages) }
+        function onDocumentOpened() { toast.expire(window.nameBookmark) }
     }
 
     Connections {
@@ -245,7 +252,8 @@ ApplicationWindow {
             importDialog.show(kind, name, pages, sections, location)
         }
         function onTrashed(name, trashId) { toast.offerRestore(name, trashId, qsTr("Undo")) }
-        function onPagesDeleted(count) {
+        function onPagesDeleted(from, count) {
+            window.offeredOn = from
             toast.show(count > 1 ? qsTr("%n page(s) deleted.", "", count) : qsTr("Page deleted."), false,
                        qsTr("Undo"), window.undoPages)
         }

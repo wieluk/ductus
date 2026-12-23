@@ -1008,6 +1008,7 @@ void InkCanvas::documentReplaced()
     m_pageUndo = m_pageRedo = false;
     updateShown();
     updateBookmarks();
+    Q_EMIT documentOpened();
     Q_EMIT historyChanged();
     Q_EMIT pageStyleChanged();
     Q_EMIT viewChanged();

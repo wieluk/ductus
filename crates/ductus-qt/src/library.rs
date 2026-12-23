@@ -116,8 +116,14 @@ impl DiskVersion {
 }
 
 enum OpenKind {
-    Svg { id: String, pdf: Option<String> },
-    Pdf,
+    Svg {
+        id: String,
+        pdf: Option<String>,
+    },
+    /// `plain` is the file as it was opened, without what Ductus wrote.
+    Pdf {
+        plain: Arc<[u8]>,
+    },
 }
 
 /// The text read from ink that is still there, as the PDF keeps it.
@@ -942,7 +948,9 @@ impl LibraryHandle {
         let open = OpenPage {
             disk,
             path: path.to_owned(),
-            kind: OpenKind::Pdf,
+            kind: OpenKind::Pdf {
+                plain: Arc::clone(file.bytes()),
+            },
             recognized: lines_from_pdf(&doc, &saved.lines),
             sheets: SheetHistory::default(),
         };
@@ -1011,14 +1019,18 @@ impl LibraryHandle {
                     disk.write(&save, svg.as_bytes(), edited, &conflict)
                 });
             }
-            OpenKind::Pdf => {
+            OpenKind::Pdf { plain } => {
+                let plain = Arc::clone(plain);
                 let save = self.library.prepare_pdf_save(&open.path);
                 let text_layer = text_layer.to_vec();
                 self.saver.queue(&open.path, edited, move || {
-                    let current = std::fs::read(save.path())?;
+                    let current = std::fs::read(save.path())
+                        .ok()
+                        .filter(|bytes| disk.matches(bytes));
+                    // Deleted, or another device's: its pages needn't be those we wrote on.
+                    let base = current.as_deref().unwrap_or(&plain);
                     let picture = |name: &str| pictures.get(name).cloned();
-                    let updated =
-                        write_pdf(&current, &document, &recognized, &picture, &text_layer)?;
+                    let updated = write_pdf(base, &document, &recognized, &picture, &text_layer)?;
                     disk.write(&save, &updated, edited, &conflict)?;
                     // Rewriting the PDF parsed all of it.
                     drop((current, updated));
@@ -1184,7 +1196,7 @@ impl LibraryHandle {
         let picture = |name: &str| ductus_pdf::PdfImage::from_png(&inner.picture_bytes(name)?);
         let areas = self.areas(canvas);
         let source = match &open.kind {
-            OpenKind::Pdf => Some(self.lib().read_pdf(&open.path)?),
+            OpenKind::Pdf { .. } => Some(self.lib().read_pdf(&open.path)?),
             OpenKind::Svg { pdf: None, .. } => None,
             OpenKind::Svg {
                 pdf: Some(name), ..
@@ -1322,6 +1334,53 @@ mod tests {
         handle.save_from(&canvas, &[], true).unwrap();
         assert_eq!(saved(&handle), [""]);
         assert_eq!(conflict_copies(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn ink_on_a_pdf_survives_what_another_device_did_to_it() {
+        if ductus_pdf::engine().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut handle = library(dir.path());
+        let mut canvas = crate::engine::new_canvas_engine();
+        let fixture = |name: &str| {
+            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+            std::fs::read(fixtures.join(name)).unwrap()
+        };
+        let pdf = handle
+            .library
+            .add_pdf("", "Lecture", &fixture("lecture.pdf"))
+            .unwrap();
+        let file = handle.page_file(&pdf);
+        let saved_ink = || {
+            let (saved, plain) = ductus_pdf::read_saved(std::fs::read(&file).unwrap()).unwrap();
+            let pages = PdfFile::open(plain).unwrap().page_count();
+            let on: Vec<usize> = saved.objects.iter().map(|o| o.page).collect();
+            (pages, on)
+        };
+        handle.load_into(&pdf, &mut canvas).unwrap();
+        let sheets = stack_sheets(canvas.canvas().document().pdf_sheets());
+        let (x, y, ..) = sheets[2];
+        canvas.add_text(x + 50.0, y + 50.0, 100.0, 20.0, "ours");
+
+        // Theirs has one page, so ours has no place on it.
+        let theirs = fixture("scan.pdf");
+        std::fs::write(&file, &theirs).unwrap();
+        handle.save_from(&canvas, &[], true).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        assert_eq!(saved_ink(), (3, vec![2]));
+        let copies = conflict_copies(dir.path());
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read(&copies[0]).unwrap(), theirs);
+
+        std::fs::remove_file(&file).unwrap();
+        handle.save_from(&canvas, &[], false).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        assert!(!Path::new(&file).exists());
+        handle.save_from(&canvas, &[], true).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        assert_eq!(saved_ink(), (3, vec![2]));
     }
 
     #[test]
