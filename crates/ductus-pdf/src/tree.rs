@@ -8,7 +8,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 pub(crate) fn number(o: &Object) -> Option<f64> {
     match o {
         Object::Integer(i) => Some(*i as f64),
-        Object::Real(r) => Some(f64::from(*r)),
+        Object::Real(r) => Some(*r),
         _ => None,
     }
 }
@@ -165,7 +165,7 @@ pub fn first_page_size(bytes: &[u8]) -> Option<(f64, f64)> {
 }
 
 pub(crate) fn rect_object(r: Rect) -> Object {
-    let values = [r.x0, r.y0, r.x1, r.y1].map(|v| Object::Real(v as f32));
+    let values = [r.x0, r.y0, r.x1, r.y1].map(|v| Object::from(v as f32));
     Object::Array(values.into())
 }
 
