@@ -28,16 +28,26 @@ impl Canvas {
         let Some(sheet) = self.layout.sheet_rects().get(index).copied() else {
             return;
         };
-        self.show_at_top(sheet.center().x, sheet.y0);
+        self.place_at_top(sheet.center().x, sheet.y0);
+        self.stay_on_sheet(Some(index));
+        self.refit();
     }
 
     /// Scrolls a place to the middle of the window's top.
     pub(crate) fn show_at_top(&mut self, x: f64, y: f64) {
+        self.place_at_top(x, y);
+        self.refit();
+    }
+
+    fn place_at_top(&mut self, x: f64, y: f64) {
         let z = self.view.zoom;
         self.view.offset = Vec2::new(
             (self.view.width / 2.0 - x * z).round(),
             (ABOVE - y * z).round(),
         );
+    }
+
+    fn refit(&mut self) {
         if let Some(target) = self.fit_target() {
             self.fit_to(target);
         }

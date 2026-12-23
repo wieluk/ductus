@@ -84,6 +84,18 @@ QRectF rectAt(const rust::Vec<double> &r, std::size_t from = 0)
     return r.size() >= from + 4 ? QRectF(r[from], r[from + 1], r[from + 2], r[from + 3]) : QRectF();
 }
 
+constexpr QColor LaserRed(255, 31, 31);
+QImage penTipImage(qreal radius, qreal dpr, bool eraser, const QColor &color);
+
+/// The laser's dot, for a mouse to point with.
+QCursor laserCursor()
+{
+    const qreal dpr = qGuiApp->devicePixelRatio();
+    QPixmap dot = QPixmap::fromImage(penTipImage(6, dpr, false, LaserRed));
+    dot.setDevicePixelRatio(dpr);
+    return QCursor(dot);
+}
+
 std::uint8_t engineTool(InkCanvas::Tool tool)
 {
     switch (tool) {
@@ -91,6 +103,8 @@ std::uint8_t engineTool(InkCanvas::Tool tool)
         return 4;
     case InkCanvas::Space:
         return 5;
+    case InkCanvas::Laser:
+        return 6;
     default:
         return static_cast<std::uint8_t>(tool);
     }
@@ -219,6 +233,16 @@ InkCanvas::InkCanvas(QQuickItem *parent)
     m_holdTimer.setInterval(m_holdDelay);
     connect(&m_holdTimer, &QTimer::timeout, this, &InkCanvas::onHold);
 
+    // Bright for a moment, then it fades.
+    m_laserFade.setStartValue(1.0F);
+    m_laserFade.setKeyValueAt(0.6, 1.0F);
+    m_laserFade.setEndValue(0.0F);
+    m_laserFade.setDuration(1500);
+    connect(&m_laserFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &strength) {
+        m_engine->set_laser_strength(strength.toFloat());
+        repaint();
+    });
+
     m_printoutPoll.setInterval(50);
     connect(&m_printoutPoll, &QTimer::timeout, this, &InkCanvas::pollPrintout);
 
@@ -237,7 +261,16 @@ InkCanvas::Tool InkCanvas::tool() const
         return static_cast<Tool>(m_itemTool);
     // The engine counts on after the lasso, without text and math.
     const std::uint8_t engineTool = m_engine->tool();
-    return engineTool == 4 ? Hand : engineTool == 5 ? Space : static_cast<Tool>(engineTool);
+    switch (engineTool) {
+    case 4:
+        return Hand;
+    case 5:
+        return Space;
+    case 6:
+        return Laser;
+    default:
+        return static_cast<Tool>(engineTool);
+    }
 }
 
 void InkCanvas::setTool(Tool tool)
@@ -253,10 +286,11 @@ void InkCanvas::setTool(Tool tool)
         m_engine->set_tool(engineTool(tool));
     else
         clearSelection();
-    setCursor(tool == Hand         ? Qt::OpenHandCursor
-              : tool == Space      ? Qt::SplitVCursor
-              : tool == SelectText ? Qt::IBeamCursor
-                                   : Qt::CrossCursor);
+    setCursor(tool == Hand         ? QCursor(Qt::OpenHandCursor)
+              : tool == Space      ? QCursor(Qt::SplitVCursor)
+              : tool == SelectText ? QCursor(Qt::IBeamCursor)
+              : tool == Laser      ? laserCursor()
+                                   : QCursor(Qt::CrossCursor));
     Q_EMIT toolChanged();
     Q_EMIT shownToolChanged();
 }
@@ -415,6 +449,16 @@ void InkCanvas::focusSheet(int index)
     if (index < 0)
         return;
     m_engine->focus_sheet(static_cast<std::size_t>(index));
+    viewMoved();
+}
+
+void InkCanvas::turnPage(int step)
+{
+    if (m_sheetCount > 0) {
+        focusSheet(qBound(0, m_currentSheet + step, m_sheetCount - 1));
+        return;
+    }
+    m_engine->pan_by(0, -step * height() * 0.85);
     viewMoved();
 }
 
@@ -1383,6 +1427,11 @@ void InkCanvas::finishStroke()
 {
     m_holdTimer.stop();
     m_engine->pointer_up();
+    if (m_engine->laser_shown()) {
+        // Starting it while it runs would do nothing.
+        m_laserFade.stop();
+        m_laserFade.start();
+    }
     afterEdit();
 }
 
@@ -1663,7 +1712,7 @@ void InkCanvas::setHoldDelay(int ms)
 
 void InkCanvas::setPenButtonTool(int which, int tool)
 {
-    tool = tool >= Pen && tool <= SelectText ? tool : -1;
+    tool = tool >= Pen && tool <= Laser ? tool : -1;
     if (tool == m_penButtonTools[which])
         return;
     m_penButtonTools[which] = tool;
@@ -1942,7 +1991,7 @@ void InkCanvas::updateTiles(QQuickWindow *win, int layer, LayerNodes &nodes)
 void InkCanvas::updatePenTip(QQuickWindow *win, LayerNodes &nodes)
 {
     const qreal tipRadius = m_tipEraser ? m_eraserSize : m_penTipSize;
-    const QColor color = pageColor(m_penColor);
+    const QColor color = tool() == Laser ? LaserRed : pageColor(m_penColor);
     if (nodes.tip && (!m_tipVisible || m_tipColor != color || m_tipBuiltEraser != m_tipEraser
                       || m_tipBuiltRadius != tipRadius)) {
         nodes.tipRoot->removeChildNode(nodes.tip);

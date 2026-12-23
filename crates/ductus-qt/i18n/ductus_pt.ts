@@ -1509,6 +1509,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Inserir espaço</translation>
     </message>
     <message>
+        <source>Laser pointer</source>
+        <translation>Ponteiro laser</translation>
+    </message>
+    <message>
         <source>Select PDF text</source>
         <translation>Selecionar texto do PDF</translation>
     </message>
@@ -1690,6 +1694,29 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     </message>
 </context>
 <context>
+    <name>PresentBar</name>
+    <message>
+        <source>Previous page (Page Up)</source>
+        <translation>Página anterior (Page Up)</translation>
+    </message>
+    <message>
+        <source>Next page (Page Down)</source>
+        <translation>Próxima página (Page Down)</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Ponteiro laser</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>Caneta</translation>
+    </message>
+    <message>
+        <source>Stop presenting (Esc)</source>
+        <translation>Encerrar a apresentação (Esc)</translation>
+    </message>
+</context>
+<context>
     <name>Ribbon</name>
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
@@ -1760,6 +1787,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
         <translation>Inserir espaço: arraste para baixo para empurrar tudo o que está abaixo da caneta, ou para cima para fechar uma lacuna</translation>
+    </message>
+    <message>
+        <source>Laser pointer: lines fade and are never saved</source>
+        <translation>Ponteiro laser: as linhas desaparecem e nunca são salvas</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -2040,6 +2071,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Full screen (F11)</source>
         <translation>Tela cheia (F11)</translation>
+    </message>
+    <message>
+        <source>Present</source>
+        <translation>Apresentar</translation>
+    </message>
+    <message>
+        <source>Only the page, one at a time, with the laser pointer (F5)</source>
+        <translation>Só a página, uma de cada vez, com o ponteiro laser (F5)</translation>
     </message>
     <message>
         <source>Dark mode</source>
@@ -2368,6 +2407,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Select PDF text</source>
         <translation>Selecionar texto do PDF</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Ponteiro laser</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

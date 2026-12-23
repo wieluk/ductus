@@ -1509,6 +1509,10 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <translation>Inserisci spazio</translation>
     </message>
     <message>
+        <source>Laser pointer</source>
+        <translation>Puntatore laser</translation>
+    </message>
+    <message>
         <source>Select PDF text</source>
         <translation>Seleziona testo del PDF</translation>
     </message>
@@ -1690,6 +1694,29 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     </message>
 </context>
 <context>
+    <name>PresentBar</name>
+    <message>
+        <source>Previous page (Page Up)</source>
+        <translation>Pagina precedente (Pag su)</translation>
+    </message>
+    <message>
+        <source>Next page (Page Down)</source>
+        <translation>Pagina successiva (Pag giù)</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Puntatore laser</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>Penna</translation>
+    </message>
+    <message>
+        <source>Stop presenting (Esc)</source>
+        <translation>Termina la presentazione (Esc)</translation>
+    </message>
+</context>
+<context>
     <name>Ribbon</name>
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
@@ -1760,6 +1787,10 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
         <translation>Inserisci spazio: trascina in giù per spostare più in basso tutto ciò che sta sotto la penna, o in su per chiudere uno spazio vuoto</translation>
+    </message>
+    <message>
+        <source>Laser pointer: lines fade and are never saved</source>
+        <translation>Puntatore laser: le linee svaniscono e non vengono mai salvate</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -2040,6 +2071,14 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>Full screen (F11)</source>
         <translation>Schermo intero (F11)</translation>
+    </message>
+    <message>
+        <source>Present</source>
+        <translation>Presenta</translation>
+    </message>
+    <message>
+        <source>Only the page, one at a time, with the laser pointer (F5)</source>
+        <translation>Solo la pagina, una alla volta, con il puntatore laser (F5)</translation>
     </message>
     <message>
         <source>Dark mode</source>
@@ -2368,6 +2407,10 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>Select PDF text</source>
         <translation>Seleziona testo del PDF</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Puntatore laser</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

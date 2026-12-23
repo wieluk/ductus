@@ -557,6 +557,8 @@ pub mod qobject {
         fn pointer_move(self: &mut CanvasEngine, samples: &[PointerSample]);
         fn pointer_up(self: &mut CanvasEngine);
         fn pointer_cancel(self: &mut CanvasEngine);
+        fn laser_shown(self: &CanvasEngine) -> bool;
+        fn set_laser_strength(self: &mut CanvasEngine, strength: f32);
         fn is_drawing(self: &CanvasEngine) -> bool;
 
         fn pan_by(self: &mut CanvasEngine, dx: f64, dy: f64);

@@ -32,6 +32,7 @@ PopupFrame {
           label: qsTr("Hand: move text, formulas and pictures, or scroll") },
         { tool: "eraser", mode: InkCanvas.Eraser, icon: "eraser", label: qsTr("Eraser") },
         { tool: "space", mode: InkCanvas.Space, icon: "space", label: qsTr("Insert space") },
+        { tool: "laser", mode: InkCanvas.Laser, icon: "laser", label: qsTr("Laser pointer") },
         { tool: "text", mode: InkCanvas.Text, icon: "text", label: qsTr("Text") },
         { tool: "math", mode: InkCanvas.Math, icon: "math", label: qsTr("Math") },
         { tool: "selectText", mode: InkCanvas.SelectText, icon: "select-text", label: qsTr("Select PDF text") },

@@ -1,0 +1,75 @@
+# The laser pointer leaves nothing on the page; presenting shows only the page and turns through it.
+size 1280 800
+click-item tab_draw
+click-item toolLaser
+expect-prop canvas tool Laser
+pen 500,300 600,330 700,300 800,330
+shot laser
+wait 1800
+shot faded
+# A second line starts the time again for both.
+pen 500,300 600,330 700,300 800,330
+wait 1100
+pen 500,400 600,430 700,400 800,430
+wait 600
+shot second-line
+wait 1300
+shot both-faded
+key Ctrl+A
+expect-prop canvas selectionCount 0
+key Escape
+expect-prop canvas canUndo false
+click-item toolPen
+import-pdf annotate tests/fixtures/lecture.pdf
+expect-prop canvas currentSheet 0
+click-item tab_view
+click-item present
+expect-prop canvas tool Laser
+expect-prop canvas fit 2
+expect-hidden penBar
+expect-hidden toolPen
+expect-text presentPage 1 / 3
+pen 500,300 700,360
+shot presenting
+key PgDown
+expect-text presentPage 2 / 3
+click-item presentNext
+expect-text presentPage 3 / 3
+key Space
+expect-text presentPage 3 / 3
+key PgUp
+expect-text presentPage 2 / 3
+click-item presentPen
+expect-prop canvas tool Pen
+key Escape
+expect-hidden presentBar
+expect-prop canvas tool Pen
+expect-prop canvas fit 0
+expect-prop canvas currentSheet 1
+click-item tab_draw
+shot left
+# With the key, from another tool; F11 ends it too.
+click-item toolLasso
+key F5
+expect-text presentPage 2 / 3
+key F11
+expect-hidden presentBar
+expect-prop canvas tool Lasso
+# An endless page has nothing to turn to and scrolls.
+click-item row_My Notebook/First page
+key F5
+expect-hidden presentPage
+click-item presentNext
+shot endless
+click-item presentClose
+expect-hidden presentBar
+# In a split only the active half is presented, and both are back after.
+right-click-item row_My Notebook/lecture.pdf
+click-item menuOpenBeside
+expect-prop splitDivider visible true
+key F5
+expect-text presentPage 1 / 3
+expect-hidden splitDivider
+shot half
+key Escape
+expect-prop splitDivider visible true

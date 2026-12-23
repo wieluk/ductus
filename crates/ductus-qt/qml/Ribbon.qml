@@ -127,6 +127,12 @@ Rectangle {
             tool: InkCanvas.Space
         }
         ToolChoice {
+            objectName: "toolLaser"
+            iconName: "laser"
+            tip: qsTr("Laser pointer: lines fade and are never saved")
+            tool: InkCanvas.Laser
+        }
+        ToolChoice {
             objectName: "toolText"
             iconName: "text"
             tip: qsTr("Text: click on the page to type; click a text box to edit it")
@@ -619,6 +625,14 @@ Rectangle {
                     checkable: true
                     checked: ribbon.window.visibility === Window.FullScreen
                     onClicked: ribbon.window.toggleFullScreen()
+                }
+                RibbonButton {
+                    objectName: "present"
+                    iconName: "present"
+                    text: qsTr("Present")
+                    tip: qsTr("Only the page, one at a time, with the laser pointer (F5)")
+                    enabled: ribbon.canvas.enabled
+                    onClicked: ribbon.window.present()
                 }
                 RibbonButton {
                     objectName: "darkMode"

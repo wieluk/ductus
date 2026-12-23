@@ -1502,6 +1502,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>スペースを挿入</translation>
     </message>
     <message>
+        <source>Laser pointer</source>
+        <translation>レーザーポインター</translation>
+    </message>
+    <message>
         <source>Select PDF text</source>
         <translation>PDF のテキストを選択</translation>
     </message>
@@ -1683,6 +1687,29 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PresentBar</name>
+    <message>
+        <source>Previous page (Page Up)</source>
+        <translation>前のページ（Page Up）</translation>
+    </message>
+    <message>
+        <source>Next page (Page Down)</source>
+        <translation>次のページ（Page Down）</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>レーザーポインター</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>ペン</translation>
+    </message>
+    <message>
+        <source>Stop presenting (Esc)</source>
+        <translation>プレゼンテーションを終了（Esc）</translation>
+    </message>
+</context>
+<context>
     <name>Ribbon</name>
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
@@ -1753,6 +1780,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
         <translation>スペースを挿入：下へドラッグするとペンより下の内容がさらに下がり、上へドラッグすると隙間が詰まります</translation>
+    </message>
+    <message>
+        <source>Laser pointer: lines fade and are never saved</source>
+        <translation>レーザーポインター：線は消えていき、保存されません</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -2033,6 +2064,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Full screen (F11)</source>
         <translation>全画面表示（F11）</translation>
+    </message>
+    <message>
+        <source>Present</source>
+        <translation>プレゼンテーション</translation>
+    </message>
+    <message>
+        <source>Only the page, one at a time, with the laser pointer (F5)</source>
+        <translation>ページだけを1枚ずつ、レーザーポインター付きで表示（F5）</translation>
     </message>
     <message>
         <source>Dark mode</source>
@@ -2361,6 +2400,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Select PDF text</source>
         <translation>PDF のテキストを選択</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>レーザーポインター</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

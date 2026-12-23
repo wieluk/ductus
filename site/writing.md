@@ -9,11 +9,18 @@
 | **Pen**, **Highlighter** | The arrow beside them sets color and width, and for the pen a dashed or dotted line |
 | **Eraser** | Removes whole strokes or only what it touches, in four sizes |
 | **Insert space** | Drag down to push everything below further down, or up to close a gap |
+| **Laser pointer** | Points at things: its lines fade and are never saved |
 | **Text** | Click on the page to type |
 
 The **pen bar** beside the page holds your favorite pens. **+** adds pens and tools to it, and
 **Rearrange…** in the same menu changes their order. In full screen (F11) it is all you see
 besides the page.
+
+## Presenting
+
+**View, Present** (F5) shows one page at a time in full screen, with the laser pointer. The bar at
+the bottom turns pages, switches to the pen and ends it; so do **Page Up**, **Page Down** and
+**Esc**, which remote controls send too.
 
 ## Selecting
 

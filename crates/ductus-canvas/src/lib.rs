@@ -1,4 +1,5 @@
 mod fit;
+mod laser;
 mod ruler;
 mod sheets;
 mod space;
@@ -60,6 +61,8 @@ pub enum ToolMode {
     Hand,
     /// Pushes everything below the pen down, or back up into empty room.
     Space,
+    /// Points at things: its lines fade away again.
+    Laser,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -119,6 +122,8 @@ enum Gesture {
         /// How far it can move.
         reach: (f64, f64),
     },
+    /// With the laser.
+    Pointing,
 }
 
 struct ShapeDraft {
@@ -181,6 +186,9 @@ pub struct Canvas {
     selection_transform: Affine,
     clipboard: Rc<RefCell<selection::Clipboard>>,
     mark: Option<Rect>,
+    laser: laser::Laser,
+    /// The sheet last gone to, and the zoom and offset that show it.
+    asked_sheet: Option<(usize, f64, Vec2)>,
     math_draft: Option<math::MathDraft>,
     pictures: HashMap<String, selection::PictureData>,
     stack: RefCell<stack::Stack>,
@@ -237,6 +245,8 @@ impl Canvas {
             pictures: HashMap::new(),
             math_draft: None,
             mark: None,
+            laser: laser::Laser::default(),
+            asked_sheet: None,
             gesture: None,
             erased: HashSet::new(),
             paths: HashMap::new(),
@@ -350,6 +360,8 @@ impl Canvas {
         self.selection.clear();
         self.math_draft = None;
         self.mark = None;
+        self.laser = laser::Laser::default();
+        self.asked_sheet = None;
         self.text_selection = None;
         self.sheet_texts.borrow_mut().clear();
         self.doc = doc;
@@ -570,6 +582,7 @@ impl Canvas {
             }),
             ToolMode::Pen => Some(self.begin_drawing(self.pen, sample)),
             ToolMode::Highlighter => Some(self.begin_drawing(self.highlighter, sample)),
+            ToolMode::Laser => Some(self.begin_laser()),
         };
         match tool {
             ToolMode::Hand | ToolMode::Lasso | ToolMode::Space => self.redraw_overlay(),
@@ -643,6 +656,7 @@ impl Canvas {
                 }
             }
             Some(Gesture::Erasing { .. }) => self.erase(&samples),
+            Some(Gesture::Pointing) => self.move_laser(&samples),
             Some(Gesture::Lasso { points }) => {
                 points.extend(samples.iter().map(Sample::pos));
                 self.redraw_overlay();
@@ -824,7 +838,7 @@ impl Canvas {
                 self.finish_transform();
                 self.clear_selection();
             }
-            None => {}
+            Some(Gesture::Pointing) | None => {}
         }
         self.end_live_layer();
     }
@@ -855,6 +869,9 @@ impl Canvas {
         }
         if matches!(self.gesture, Some(Gesture::Spacing { .. })) {
             self.clear_selection();
+        }
+        if matches!(self.gesture, Some(Gesture::Pointing)) {
+            self.drop_laser_line();
         }
         if self.gesture.take().is_some() {
             for id in std::mem::take(&mut self.erased) {

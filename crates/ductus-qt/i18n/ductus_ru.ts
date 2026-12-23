@@ -1516,6 +1516,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Вставить место</translation>
     </message>
     <message>
+        <source>Laser pointer</source>
+        <translation>Лазерная указка</translation>
+    </message>
+    <message>
         <source>Select PDF text</source>
         <translation>Выделить текст PDF</translation>
     </message>
@@ -1697,6 +1701,29 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PresentBar</name>
+    <message>
+        <source>Previous page (Page Up)</source>
+        <translation>Предыдущая страница (Page Up)</translation>
+    </message>
+    <message>
+        <source>Next page (Page Down)</source>
+        <translation>Следующая страница (Page Down)</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Лазерная указка</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>Перо</translation>
+    </message>
+    <message>
+        <source>Stop presenting (Esc)</source>
+        <translation>Завершить показ (Esc)</translation>
+    </message>
+</context>
+<context>
     <name>Ribbon</name>
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
@@ -1767,6 +1794,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
         <translation>Вставить место: ведите вниз, чтобы сдвинуть всё, что ниже пера, или вверх, чтобы убрать промежуток</translation>
+    </message>
+    <message>
+        <source>Laser pointer: lines fade and are never saved</source>
+        <translation>Лазерная указка: линии гаснут и никогда не сохраняются</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -2047,6 +2078,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Full screen (F11)</source>
         <translation>Во весь экран (F11)</translation>
+    </message>
+    <message>
+        <source>Present</source>
+        <translation>Показ</translation>
+    </message>
+    <message>
+        <source>Only the page, one at a time, with the laser pointer (F5)</source>
+        <translation>Только страница, по одной, с лазерной указкой (F5)</translation>
     </message>
     <message>
         <source>Dark mode</source>
@@ -2375,6 +2414,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Select PDF text</source>
         <translation>Выделить текст PDF</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Лазерная указка</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

@@ -745,6 +745,7 @@ impl Canvas {
             lasso,
             self.mark,
             self.math_draft_bounds(),
+            self.laser_bounds(),
             self.spacing_line().map(|line| line + t.translation()),
             grips,
         ];
@@ -801,5 +802,6 @@ impl Canvas {
             ductus_render::render_guide(pixmap, vp, &[bottom, turn], false, SELECTION_COLOR);
             ductus_render::render_handle(pixmap, vp, turn, SELECTION_COLOR);
         }
+        self.render_laser(pixmap, vp);
     }
 }

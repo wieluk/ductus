@@ -51,4 +51,5 @@ In a text box:
 | Ctrl+2 | Fit page |
 | Ctrl+\\ | Show or hide the sidebar |
 | F11 | Full screen |
+| F5 | Present the page |
 | F1 | Open this documentation |

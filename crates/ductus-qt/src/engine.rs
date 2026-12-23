@@ -83,6 +83,7 @@ fn tool_mode(tool: u8) -> ToolMode {
         3 => ToolMode::Lasso,
         4 => ToolMode::Hand,
         5 => ToolMode::Space,
+        6 => ToolMode::Laser,
         _ => ToolMode::Pen,
     }
 }
@@ -173,6 +174,7 @@ fn or_none(index: Option<usize>) -> i32 {
 impl CanvasEngine {
     forward! {
         is_drawing() -> bool;
+        laser_shown() -> bool;
         sheet_state(index: usize) -> u64;
         selection_count() -> usize;
         selected_text() -> String;
@@ -193,6 +195,7 @@ impl CanvasEngine {
         set_viewport(width: f64, height: f64, dpr: f64);
         pointer_up();
         pointer_cancel();
+        set_laser_strength(strength: f32);
         pan_by(dx: f64, dy: f64);
         reset_view();
         settle();
@@ -676,6 +679,7 @@ impl CanvasEngine {
             ToolMode::Lasso => 3,
             ToolMode::Hand => 4,
             ToolMode::Space => 5,
+            ToolMode::Laser => 6,
         }
     }
 

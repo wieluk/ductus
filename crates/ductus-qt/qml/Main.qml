@@ -158,6 +158,41 @@ ApplicationWindow {
         AppController.setFullScreen(window, visibility !== Window.FullScreen, maximized)
     }
 
+    /// Only the page, in full screen and with the laser; what was before, or null.
+    property var beforePresenting: null
+    readonly property bool presenting: beforePresenting !== null
+
+    function present() {
+        if (presenting || !canvas.enabled)
+            return
+        beforePresenting = { canvas: canvas, tool: canvas.tool, fit: canvas.fit, zoom: canvas.zoom, fullScreen: fullScreen }
+        drawerOpen = false
+        canvas.clearSelection()
+        canvas.tool = InkCanvas.Laser
+        if (canvas.sheetCount > 0)
+            canvas.fit = 2
+        if (!fullScreen)
+            toggleFullScreen()
+    }
+
+    function stopPresenting() {
+        const before = beforePresenting
+        if (!before)
+            return
+        beforePresenting = null
+        const sheet = before.canvas.currentSheet
+        before.canvas.tool = before.tool
+        before.canvas.fit = before.fit
+        if (before.fit === 0)
+            before.canvas.zoomBy(before.zoom / before.canvas.zoom)
+        before.canvas.focusSheet(sheet)
+        if (fullScreen && !before.fullScreen)
+            toggleFullScreen()
+    }
+
+    // The window manager, or F11, may end full screen as well.
+    onFullScreenChanged: if (!fullScreen) stopPresenting()
+
     Settings {
         category: "ui"
         property alias themeMode: window.themeMode
@@ -364,6 +399,18 @@ ApplicationWindow {
     Key { sequences: [StandardKey.ZoomIn, "Ctrl+="]; onActivated: canvas.zoomBy(1.25) }
     Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: canvas.zoomBy(0.8) }
     Shortcut { sequence: "F11"; onActivated: window.toggleFullScreen() }
+    Shortcut { sequence: "F5"; onActivated: window.presenting ? window.stopPresenting() : window.present() }
+    // Remote controls send Page Up and Page Down.
+    Shortcut {
+        sequences: ["PgDown", "Right", "Down", "Space"]
+        enabled: window.presenting
+        onActivated: canvas.turnPage(1)
+    }
+    Shortcut {
+        sequences: ["PgUp", "Left", "Up", "Backspace"]
+        enabled: window.presenting && canvas.selectionCount === 0
+        onActivated: canvas.turnPage(-1)
+    }
     Shortcut { sequence: "F1"; onActivated: commands.help() }
     Shortcut { sequence: "Ctrl+N"; onActivated: commands.newPage() }
     Shortcut { sequence: "Ctrl+\\"; onActivated: window.toggleSidebar() }
@@ -407,7 +454,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Escape"
         enabled: window.fullScreen && canvas.selectionCount === 0 && !canvas.textSelected
-        onActivated: window.toggleFullScreen()
+        onActivated: window.presenting ? window.stopPresenting() : window.toggleFullScreen()
     }
 
     ColumnLayout {
@@ -419,6 +466,8 @@ ApplicationWindow {
         Keys.onBackPressed: (event) => {
             if (!window.mobile)
                 event.accepted = false
+            else if (window.presenting)
+                window.stopPresenting()
             else if (window.compact && !window.drawerOpen && AppController.currentPage.length > 0)
                 window.drawerOpen = true
             else
@@ -584,7 +633,7 @@ ApplicationWindow {
                         Layout.preferredWidth: window.split ? Math.round((pageArea.width - divider.width) * window.splitRatio) : -1
                         // An emptied half gives way; a phone shows only the active one.
                         visible: (pages.length > 0 || paneB.pages.length === 0)
-                                 && (!window.compact || active || paneB.pages.length === 0)
+                                 && (!(window.compact || window.presenting) || active || paneB.pages.length === 0)
                         window: window
                         leftInset: pageArea.inset(paneA, false)
                         rightInset: pageArea.inset(paneA, true)
@@ -638,7 +687,7 @@ ApplicationWindow {
                         canvas: canvasB
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        visible: pages.length > 0 && (!window.compact || active)
+                        visible: pages.length > 0 && (!(window.compact || window.presenting) || active)
                         window: window
                         leftInset: pageArea.inset(paneB, false)
                         rightInset: pageArea.inset(paneB, true)
@@ -663,13 +712,23 @@ ApplicationWindow {
                     fullScreen: window.fullScreen
                     onFullScreenToggled: window.toggleFullScreen()
                     // Full screen has no ribbon, so the bar is the way to the tools and back.
-                    visible: window.penBarVisible && window.canvas.enabled || window.fullScreen
+                    visible: (window.penBarVisible && window.canvas.enabled || window.fullScreen) && !window.presenting
                     x: window.penBarRight ? parent.width - width - 10 : 10
                     // Centred on the page, below the tabs.
                     readonly property Item area: pageArea.leftPane.area
                     y: pageArea.leftPane.areaTop + (area.height - height) / 2
                     height: Math.min(implicitHeight, area.height - 20)
                     clip: true
+                }
+
+                PresentBar {
+                    objectName: "presentBar"
+                    visible: window.presenting
+                    canvas: window.canvas
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 12
+                    onClosed: window.stopPresenting()
                 }
 
                 Toast {
@@ -680,7 +739,8 @@ ApplicationWindow {
                     }
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 24
+                    // Above the presenting bar.
+                    anchors.bottomMargin: window.presenting ? 68 : 24
                 }
             }
         }

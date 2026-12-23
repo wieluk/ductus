@@ -441,6 +441,59 @@ pub fn render_guide(
     pixmap.stroke_path(&path, &smooth(color), &stroke, Transform::identity(), None);
 }
 
+/// How far a laser line glows to both sides together, in screen pixels.
+pub const LASER_WIDTH: f64 = 16.0;
+
+/// Smooth glowing lines; `width` is how many pixels of the target a screen pixel takes.
+pub fn render_laser(
+    pixmap: &mut Pixmap,
+    vp: &Viewport,
+    lines: &[Vec<Point>],
+    width: f64,
+    strength: f32,
+) {
+    let mut b = PathBuilder::new();
+    for line in lines {
+        let mut points = line.iter().map(|p| vp.to_px(*p)).peekable();
+        let Some(first) = points.next() else { continue };
+        b.move_to(first.x as f32, first.y as f32);
+        let mut last = first;
+        while let Some(p) = points.next() {
+            last = p;
+            if let Some(next) = points.peek() {
+                let mid = p.midpoint(*next);
+                b.quad_to(p.x as f32, p.y as f32, mid.x as f32, mid.y as f32);
+            }
+        }
+        // A tap is a dot.
+        b.line_to(last.x as f32 + 0.01, last.y as f32);
+    }
+    let Some(path) = b.finish() else { return };
+    let red = |a: f32| Rgba {
+        a: a * strength,
+        ..Rgba::rgb(1.0, 0.12, 0.12)
+    };
+    let white = Rgba {
+        a: 0.85 * strength,
+        ..Rgba::rgb(1.0, 1.0, 1.0)
+    };
+    let layers = [
+        (LASER_WIDTH, red(0.12)),
+        (10.0, red(0.2)),
+        (5.0, red(1.0)),
+        (1.5, white),
+    ];
+    for (thickness, color) in layers {
+        let stroke = tiny_skia::Stroke {
+            width: (thickness * width) as f32,
+            line_cap: tiny_skia::LineCap::Round,
+            line_join: tiny_skia::LineJoin::Round,
+            ..tiny_skia::Stroke::default()
+        };
+        pixmap.stroke_path(&path, &smooth(color), &stroke, Transform::identity(), None);
+    }
+}
+
 /// Smaller copies are averaged so pictures drawn small don't shimmer.
 pub struct Picture {
     levels: Vec<Pixmap>,

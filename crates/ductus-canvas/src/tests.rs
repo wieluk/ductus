@@ -36,7 +36,7 @@ pub(crate) fn canvas_for_tests() -> Canvas {
     canvas()
 }
 
-fn shot(c: &mut Canvas) -> Pixmap {
+pub(crate) fn shot(c: &mut Canvas) -> Pixmap {
     c.snapshot().expect("viewport has a size")
 }
 

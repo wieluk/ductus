@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QtQml/qqmlregistration.h>
 
 #include "rust/cxx.h"
@@ -165,7 +166,7 @@ class InkCanvas : public QQuickItem
 
 public:
     /// Text and Math aren't engine tools: they place boxes.
-    enum Tool { Pen, Highlighter, Eraser, Lasso, Text, Math, Hand, Space, SelectText };
+    enum Tool { Pen, Highlighter, Eraser, Lasso, Text, Math, Hand, Space, SelectText, Laser };
     Q_ENUM(Tool)
 
     explicit InkCanvas(QQuickItem *parent = nullptr);
@@ -310,6 +311,8 @@ public:
     Q_INVOKABLE void cancelMath();
     void focusDocRect(const QRectF &rect);
     Q_INVOKABLE void focusSheet(int index);
+    /// To the next page (or back); an endless page scrolls a windowful.
+    Q_INVOKABLE void turnPage(int step);
     /// Shows texts whose links were changed from outside, which counts as no edit.
     void textsRewritten();
     Q_INVOKABLE QString selectedText() const;
@@ -521,6 +524,8 @@ private:
     qreal m_tipBuiltRadius = 0;
     QTimer m_holdTimer;
     QTimer m_markTimer;
+    /// The laser's lines, from bright to gone.
+    QVariantAnimation m_laserFade;
     QPointF m_holdAnchor;
     /// Text, Math or SelectText, which the engine doesn't know, or -1.
     int m_itemTool = -1;

@@ -1509,6 +1509,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Platz einfügen</translation>
     </message>
     <message>
+        <source>Laser pointer</source>
+        <translation>Laserpointer</translation>
+    </message>
+    <message>
         <source>Select PDF text</source>
         <translation>PDF-Text auswählen</translation>
     </message>
@@ -1690,6 +1694,29 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     </message>
 </context>
 <context>
+    <name>PresentBar</name>
+    <message>
+        <source>Previous page (Page Up)</source>
+        <translation>Vorherige Seite (Bild auf)</translation>
+    </message>
+    <message>
+        <source>Next page (Page Down)</source>
+        <translation>Nächste Seite (Bild ab)</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Laserpointer</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>Stift</translation>
+    </message>
+    <message>
+        <source>Stop presenting (Esc)</source>
+        <translation>Präsentation beenden (Esc)</translation>
+    </message>
+</context>
+<context>
     <name>Ribbon</name>
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
@@ -1760,6 +1787,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
         <translation>Platz einfügen: nach unten ziehen schiebt alles unter dem Stift weiter hinunter, nach oben schließt eine Lücke</translation>
+    </message>
+    <message>
+        <source>Laser pointer: lines fade and are never saved</source>
+        <translation>Laserpointer: Linien verblassen und werden nie gespeichert</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -2040,6 +2071,14 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Full screen (F11)</source>
         <translation>Vollbild (F11)</translation>
+    </message>
+    <message>
+        <source>Present</source>
+        <translation>Präsentieren</translation>
+    </message>
+    <message>
+        <source>Only the page, one at a time, with the laser pointer (F5)</source>
+        <translation>Nur die Seite, eine nach der anderen, mit dem Laserpointer (F5)</translation>
     </message>
     <message>
         <source>Dark mode</source>
@@ -2368,6 +2407,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Select PDF text</source>
         <translation>PDF-Text auswählen</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Laserpointer</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

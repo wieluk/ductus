@@ -76,3 +76,16 @@ pen-click button=2 550,500
 expect-prop canvas tool Lasso
 pen-click button=2 550,500
 expect-prop canvas tool Eraser
+# The laser stands in as well, and draws nothing on the page.
+click-item toolPen
+click-item appMenuButton
+click-item menuSettings
+click-item penButtonsMode0
+click-item eraserEndTool
+key End
+key Return
+expect-prop eraserEndTool displayText Laser pointer
+click-item settingsClose
+hover eraser 550,500
+expect-prop canvas shownTool Laser
+pen-out

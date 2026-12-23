@@ -228,7 +228,8 @@ Dialog {
                   { tool: InkCanvas.Eraser, name: qsTr("Eraser") }, { tool: InkCanvas.Lasso, name: qsTr("Lasso") },
                   { tool: InkCanvas.Hand, name: qsTr("Hand") },
                   { tool: InkCanvas.Space, name: qsTr("Insert space") },
-                  { tool: InkCanvas.SelectText, name: qsTr("Select PDF text") }]
+                  { tool: InkCanvas.SelectText, name: qsTr("Select PDF text") },
+                  { tool: InkCanvas.Laser, name: qsTr("Laser pointer") }]
         textRole: "name"
         valueRole: "tool"
         value: dialog.canvas[key]

@@ -175,7 +175,7 @@ ColumnLayout {
             objectName: pane.active ? "pagesPanel" : ""
             Layout.preferredWidth: 156
             Layout.fillHeight: true
-            visible: pane.window.pagesPanelVisible && pane.canvas.enabled
+            visible: pane.window.pagesPanelVisible && pane.canvas.enabled && !pane.window.presenting
                      // On an endless page there are only bookmarks to show.
                      && (pane.canvas.sheetCount > 0 || pane.canvas.bookmarks.length > 0)
             canvas: pane.canvas

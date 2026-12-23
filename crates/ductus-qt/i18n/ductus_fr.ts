@@ -1509,6 +1509,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Insérer de l’espace</translation>
     </message>
     <message>
+        <source>Laser pointer</source>
+        <translation>Pointeur laser</translation>
+    </message>
+    <message>
         <source>Select PDF text</source>
         <translation>Sélectionner le texte du PDF</translation>
     </message>
@@ -1690,6 +1694,29 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     </message>
 </context>
 <context>
+    <name>PresentBar</name>
+    <message>
+        <source>Previous page (Page Up)</source>
+        <translation>Page précédente (Page préc.)</translation>
+    </message>
+    <message>
+        <source>Next page (Page Down)</source>
+        <translation>Page suivante (Page suiv.)</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Pointeur laser</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>Stylo</translation>
+    </message>
+    <message>
+        <source>Stop presenting (Esc)</source>
+        <translation>Arrêter la présentation (Échap)</translation>
+    </message>
+</context>
+<context>
     <name>Ribbon</name>
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
@@ -1760,6 +1787,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
         <translation>Insérer de l’espace : faites glisser vers le bas pour repousser tout ce qui est sous le stylet, ou vers le haut pour combler un vide</translation>
+    </message>
+    <message>
+        <source>Laser pointer: lines fade and are never saved</source>
+        <translation>Pointeur laser : les traits s’estompent et ne sont jamais enregistrés</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -2040,6 +2071,14 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Full screen (F11)</source>
         <translation>Plein écran (F11)</translation>
+    </message>
+    <message>
+        <source>Present</source>
+        <translation>Présenter</translation>
+    </message>
+    <message>
+        <source>Only the page, one at a time, with the laser pointer (F5)</source>
+        <translation>Uniquement la page, une à la fois, avec le pointeur laser (F5)</translation>
     </message>
     <message>
         <source>Dark mode</source>
@@ -2368,6 +2407,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Select PDF text</source>
         <translation>Sélectionner le texte du PDF</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>Pointeur laser</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

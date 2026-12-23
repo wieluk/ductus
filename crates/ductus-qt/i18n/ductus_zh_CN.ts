@@ -1502,6 +1502,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>插入空白</translation>
     </message>
     <message>
+        <source>Laser pointer</source>
+        <translation>激光笔</translation>
+    </message>
+    <message>
         <source>Select PDF text</source>
         <translation>选择 PDF 文字</translation>
     </message>
@@ -1683,6 +1687,29 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PresentBar</name>
+    <message>
+        <source>Previous page (Page Up)</source>
+        <translation>上一页（Page Up）</translation>
+    </message>
+    <message>
+        <source>Next page (Page Down)</source>
+        <translation>下一页（Page Down）</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>激光笔</translation>
+    </message>
+    <message>
+        <source>Pen</source>
+        <translation>笔</translation>
+    </message>
+    <message>
+        <source>Stop presenting (Esc)</source>
+        <translation>结束演示（Esc）</translation>
+    </message>
+</context>
+<context>
     <name>Ribbon</name>
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
@@ -1753,6 +1780,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
         <translation>插入空白：向下拖动可将笔下方的内容继续下移，向上拖动可收拢空隙</translation>
+    </message>
+    <message>
+        <source>Laser pointer: lines fade and are never saved</source>
+        <translation>激光笔：线条会逐渐消失，绝不会保存</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -2033,6 +2064,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Full screen (F11)</source>
         <translation>全屏（F11）</translation>
+    </message>
+    <message>
+        <source>Present</source>
+        <translation>演示</translation>
+    </message>
+    <message>
+        <source>Only the page, one at a time, with the laser pointer (F5)</source>
+        <translation>仅逐页显示页面，并使用激光笔（F5）</translation>
     </message>
     <message>
         <source>Dark mode</source>
@@ -2361,6 +2400,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Select PDF text</source>
         <translation>选择 PDF 文字</translation>
+    </message>
+    <message>
+        <source>Laser pointer</source>
+        <translation>激光笔</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

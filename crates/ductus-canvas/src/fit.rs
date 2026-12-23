@@ -19,6 +19,7 @@ pub enum Fit {
 /// What a fit shows, and which document y stays at the top of the window.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Target {
+    sheet: Option<usize>,
     area: Rect,
     top: f64,
 }
@@ -36,8 +37,16 @@ impl Canvas {
         }
     }
 
-    /// The sheet in the middle of the window, or the nearest one.
+    /// The sheet that was asked for until the view moves on, then the one in the middle of the
+    /// window, or the nearest one.
     pub fn sheet_in_view(&self) -> Option<usize> {
+        let sheets = self.layout.sheet_rects().len();
+        if let Some((sheet, zoom, offset)) = self.asked_sheet
+            && (zoom, offset) == (self.view.zoom, self.view.offset)
+            && sheet < sheets
+        {
+            return Some(sheet);
+        }
         self.sheet_near(self.view.visible_doc_rect().center().y)
     }
 
@@ -51,19 +60,21 @@ impl Canvas {
         if self.fit == Fit::None {
             return None;
         }
-        let area = match self.sheet_in_view() {
+        let sheet = self.sheet_in_view();
+        let area = match sheet {
             Some(index) => self.layout.sheet_rects()[index],
             // An endless page is as wide as what is on it.
             None => crate::union(self.stack().entries.iter().map(|e| e.rect))
                 .filter(|r| r.width() > 0.0 && r.height() > 0.0)?,
         };
         Some(Target {
+            sheet,
             area,
             top: self.view.visible_doc_rect().y0,
         })
     }
 
-    pub(crate) fn fit_to(&mut self, Target { area, top }: Target) {
+    pub(crate) fn fit_to(&mut self, Target { sheet, area, top }: Target) {
         let View { width, height, .. } = self.view;
         if width <= 0.0 || height <= 0.0 {
             return;
@@ -86,6 +97,11 @@ impl Canvas {
         };
         self.view.zoom = zoom;
         self.view.offset = Vec2::new(x.round(), y.round());
+        self.stay_on_sheet(sheet);
+    }
+
+    pub(crate) fn stay_on_sheet(&mut self, sheet: Option<usize>) {
+        self.asked_sheet = sheet.map(|s| (s, self.view.zoom, self.view.offset));
     }
 }
 
@@ -142,6 +158,34 @@ mod tests {
             assert!(shown.x0 >= 15.0 && shown.x1 <= w - 15.0, "{shown:?}");
             assert!(shown.y0 >= 15.0 && shown.y1 <= h - 15.0, "{shown:?}");
         }
+    }
+
+    #[test]
+    fn a_short_page_between_tall_ones_is_not_skipped() {
+        let mut c = Canvas::new();
+        c.set_viewport(1280.0, 800.0, 1.0);
+        let settings = PageSettings {
+            kind: PageKind::Pdf,
+            ..PageSettings::default()
+        };
+        let mut doc = Document::with_contents(settings, []);
+        doc.set_pdf_sheets(vec![(600.0, 1600.0), (600.0, 150.0), (600.0, 1600.0)]);
+        c.load_document(doc);
+        for fit in [Fit::None, Fit::Width, Fit::Page] {
+            c.set_fit(fit);
+            for sheet in [0, 1, 2, 1, 0] {
+                c.focus_sheet(sheet);
+                assert_eq!(c.sheet_in_view(), Some(sheet), "{fit:?}");
+                let shown = c.view().visible_doc_rect();
+                let rect = c.layout().sheet_rects()[sheet];
+                assert!(shown.y0 <= rect.y0 && shown.y1 > rect.y0, "{fit:?}");
+            }
+        }
+        c.focus_sheet(1);
+        c.set_viewport(1000.0, 700.0, 1.0);
+        assert_eq!(c.sheet_in_view(), Some(1), "after a resize");
+        c.pan_by(0.0, -900.0);
+        assert_eq!(c.sheet_in_view(), Some(2), "after scrolling on");
     }
 
     #[test]
