@@ -54,8 +54,16 @@ impl Library {
 
     /// The current state becomes a version first, so a restore can be undone the same way.
     pub fn restore_version(&mut self, rel: &str, saved: u64) -> Result<(), Error> {
-        let (key, kind, file) = self.version(rel, saved)?;
+        let (_, _, file) = self.version(rel, saved)?;
         let bytes = fs::read(&file)?;
+        let (current, _) = self.entry_path(rel)?;
+        self.keep_version(rel)?;
+        super::write_atomic(&current, &bytes)
+    }
+
+    /// Keeps the file as it is now as a version, whatever the usual interval.
+    pub fn keep_version(&mut self, rel: &str) -> Result<(), Error> {
+        let (key, kind) = self.history_key(rel)?;
         let (current, _) = self.entry_path(rel)?;
         let extension = if kind == NodeKind::Pdf {
             PDF_EXTENSION
@@ -63,8 +71,8 @@ impl Library {
             PAGE_EXTENSION
         };
         self.snapshot_as(&key, &current, extension)?;
-        self.snapshots.insert(key.clone(), SystemTime::now());
-        super::write_atomic(&current, &bytes)
+        self.snapshots.insert(key, SystemTime::now());
+        Ok(())
     }
 
     /// An earlier version as a new page or PDF next to the original; returns its path.

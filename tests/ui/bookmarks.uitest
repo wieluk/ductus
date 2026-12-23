@@ -1,0 +1,63 @@
+# Bookmarks: added, named, jumped to and removed; kept in the PDF and on an endless page.
+size 1300 900
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 500
+click-item tab_view
+click-item pagesPanelToggle
+wait 500
+click-item sheet_1
+key Ctrl+D
+wait 300
+shot added
+click-item toastAction
+wait 300
+type The proof
+key Return
+wait 200
+expect-text bookmarkName_0 The proof
+click-item pagesTab
+click-item sheet_2
+click-item bookmarksTab
+click-item bookmarkAdd
+wait 200
+key Return
+wait 200
+expect-text bookmarkName_1 Page 3
+shot list
+click-item bookmark_0
+expect-prop canvas currentSheet 1
+wait 1200
+expect-in-file My Notebook/lecture.pdf | DuctusBookmark
+# They move with their page.
+click-item pagesTab
+wait 200
+right-click-item sheet_1
+wait 300
+shot menu
+click-item sheetUp
+wait 900
+shot flags
+click-item bookmarksTab
+click-item bookmark_0
+expect-prop canvas currentSheet 0
+expect-text bookmarkName_0 The proof
+right-click-item bookmark_0
+wait 300
+click-item bookmarkRemove
+wait 200
+expect-text bookmarkName_0 Page 3
+key Ctrl+Z
+expect-text bookmarkName_0 The proof
+# An endless page is marked where it is scrolled to.
+click-item row_My Notebook/First page
+wait 400
+click-item tab_insert
+click-item insertBookmark
+wait 200
+click-item toastAction
+wait 300
+type Start
+key Return
+wait 1200
+shot endless
+expect-in-file My Notebook/First page.svg | dx:bookmark="Start"

@@ -958,6 +958,9 @@ impl Canvas {
         if let Some(mark) = self.mark_bounds() {
             bounds = Some(bounds.map_or(mark, |b| b.union(mark)));
         }
+        for line in self.text_selection_lines() {
+            bounds = Some(bounds.map_or(line, |b| b.union(line)));
+        }
         if let Some(draft) = self.math_draft_bounds() {
             bounds = Some(bounds.map_or(draft, |b| b.union(draft)));
         }
@@ -975,6 +978,7 @@ impl Canvas {
     pub(crate) fn render_overlay(&self, pixmap: &mut Pixmap, vp: &Viewport) {
         pixmap.fill(tiny_skia::Color::TRANSPARENT);
         self.render_mark(pixmap, vp);
+        self.render_text_selection(pixmap, vp);
         let clip = ductus_render::ink_clip(pixmap, vp, &self.layout);
         let t = self.overlay_transform();
         if self.transforming() {

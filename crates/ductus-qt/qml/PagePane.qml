@@ -37,12 +37,15 @@ ColumnLayout {
 
     signal showInSidebar(string path, string view)
     signal newPageRequested()
+    signal searchRequested(string text)
     signal tabDragged(string path, point scenePosition, bool dropped)
 
     spacing: 0
 
     /// Opens the pages panel with the page number selected.
     function askPage() { pagesPanel.askPage() }
+    /// Opens it with a bookmark's name to be typed.
+    function nameBookmark(index) { pagesPanel.nameBookmark(index) }
 
     PageTabs {
         Layout.fillWidth: true
@@ -144,6 +147,14 @@ ColumnLayout {
                 rightInset: pane.rightInset
             }
 
+            PdfTextBar {
+                objectName: pane.active ? "pdfTextLayer" : ""
+                canvas: pane.canvas
+                leftInset: pane.leftInset
+                rightInset: pane.rightInset
+                onSearchRequested: (text) => pane.searchRequested(text)
+            }
+
             // In a split, the half the ribbon and keys act on.
             Rectangle {
                 anchors.fill: parent
@@ -170,7 +181,9 @@ ColumnLayout {
             objectName: pane.active ? "pagesPanel" : ""
             Layout.preferredWidth: 156
             Layout.fillHeight: true
-            visible: pane.pagesPanelVisible && pane.canvas.enabled && pane.canvas.sheetCount > 0
+            visible: pane.pagesPanelVisible && pane.canvas.enabled
+                     // On an endless page there are only bookmarks to show.
+                     && (pane.canvas.sheetCount > 0 || pane.canvas.bookmarks.length > 0)
             canvas: pane.canvas
             onLeft: pane.pagesPanelLeft
         }

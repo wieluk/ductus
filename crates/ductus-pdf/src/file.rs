@@ -1,7 +1,7 @@
 use crate::{Error, engine};
 use ductus_core::UNITS_PER_POINT;
-use ductus_render::{SheetPainter, Viewport};
-use kurbo::Rect;
+use ductus_render::{PageChar, SheetPainter, Viewport};
+use kurbo::{Point, Rect};
 use pdfium_render::prelude::*;
 use std::rc::Rc;
 use tiny_skia::Pixmap;
@@ -123,6 +123,40 @@ impl PdfFile {
         out
     }
 
+    /// The page's characters in reading order.
+    pub fn page_chars(&self, index: usize) -> Result<Vec<PageChar>, Error> {
+        // More than any page a person reads; each costs several calls.
+        const MOST: usize = 50_000;
+        /// PDFium gives places in whole pixels.
+        const FINE: f64 = 16.0;
+        let &(w, h) = self
+            .sizes
+            .get(index)
+            .ok_or_else(|| Error::Invalid(format!("no page {index}")))?;
+        let page = self.document.pages().get(index as PdfPageIndex)?;
+        let config = PdfRenderConfig::new().set_target_size((w * FINE) as i32, (h * FINE) as i32);
+        let place = |x: PdfPoints, y: PdfPoints| -> Result<Point, Error> {
+            let (x, y) = page.points_to_pixels(x, y, &config)?;
+            Ok(Point::new(f64::from(x) / FINE, f64::from(y) / FINE))
+        };
+        let text = page.text()?;
+        let mut out = Vec::new();
+        for c in text.chars().iter().take(MOST) {
+            let Some(value) = c.unicode_char() else {
+                continue;
+            };
+            let bounds = c.loose_bounds().ok().filter(|_| !value.is_control());
+            let rect = match bounds {
+                Some(b) => {
+                    Rect::from_points(place(b.left(), b.top())?, place(b.right(), b.bottom())?)
+                }
+                None => Rect::ZERO,
+            };
+            out.push(PageChar { c: value, rect });
+        }
+        Ok(out)
+    }
+
     pub fn page_text(&self, index: usize) -> Result<String, Error> {
         let page = self.document.pages().get(index as PdfPageIndex)?;
         Ok(page.text()?.all())
@@ -142,6 +176,10 @@ impl SheetPainter for PdfPainter {
         );
         // A page that fails to render stays blank.
         let _ = self.0.render_into(index, pixmap, origin, vp.scale);
+    }
+
+    fn chars(&self, index: usize) -> Vec<PageChar> {
+        self.0.page_chars(index).unwrap_or_default()
     }
 
     fn contents(&self) -> Vec<(u8, String, usize)> {
@@ -196,6 +234,35 @@ mod tests {
         let mut out = Vec::new();
         doc.save_to(&mut out).unwrap();
         out
+    }
+
+    #[test]
+    fn characters_are_where_the_page_shows_them() {
+        if crate::engine().is_err() {
+            return;
+        }
+        // The text starts 100 points from the left and 70 from the top, before the page is turned.
+        let pdf = crate::testpdf::make_pdf(&[(300.0, 400.0, 0), (300.0, 400.0, 90)]);
+        let file = PdfFile::open(pdf).unwrap();
+        let chars = file.page_chars(0).unwrap();
+        let text: String = chars.iter().map(|c| c.c).collect();
+        assert_eq!(text.trim(), "Lecture 3");
+        let first = chars[0].rect;
+        assert!(
+            (first.x0 - 100.0 * UNITS_PER_POINT).abs() < 3.0,
+            "{first:?}"
+        );
+        assert!(first.contains(Point::new(first.center().x, 66.0 * UNITS_PER_POINT)));
+        let turned = file.page_chars(1).unwrap()[0].rect;
+        assert!(
+            (turned.y0 - 100.0 * UNITS_PER_POINT).abs() < 3.0,
+            "{turned:?}"
+        );
+        let x = (400.0 - 66.0) * UNITS_PER_POINT;
+        assert!(
+            turned.contains(Point::new(x, turned.center().y)),
+            "{turned:?}"
+        );
     }
 
     #[test]

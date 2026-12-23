@@ -279,6 +279,9 @@ public:
     Q_INVOKABLE void closePage();
     /// A blank page after the PDF page in the middle of the view.
     Q_INVOKABLE void insertBlankPage();
+    /// The PDF's pages in a new order: { from, turns, blank } each, where `turns` are clockwise
+    /// quarter turns and a blank page is as large as page `from`. Pages left out are deleted.
+    Q_INVOKABLE bool arrangePages(const QVariantList &pages);
     Q_INVOKABLE QString importPdf(const QString &fileOrUrl, bool annotate, const QString &folder);
     /// Xournal++, Rnote and OneNote files or a folder of them, read in the background.
     /// Reads the file, then asks where to save it (importReady).
@@ -321,6 +324,7 @@ Q_SIGNALS:
     void saveBlocked(const QString &page, const QString &reason);
     /// A file to open from outside: the command line, another start of Ductus, or an Android intent.
     void openRequested(const QString &fileOrUrl);
+    void pagesDeleted(int count);
     void notice(const QString &message);
     void softwareRenderingChanged();
     /// Something went to the trash; `trashId` brings it back.
@@ -471,6 +475,9 @@ private:
     void queueSave();
     /// Saves the page and waits; false, with `saveBlocked`, when it can't be saved.
     bool flushPage();
+    bool changePages(const std::function<void()> &change);
+    void stepPages(InkCanvas *canvas, bool redo);
+    void updatePageSteps();
     QTimer m_retryTimer;
     QString m_saveError;
     /// While pages are written on the saving thread.

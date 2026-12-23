@@ -15,7 +15,7 @@ use ductus_core::{
     Command, Document, History, InkPoint, PageSettings, Rgba, Stroke, StrokeId, StrokeStyle, Tool,
 };
 use ductus_ink::{PressureCurve, RawSample, Shape, Smoothing, StrokeBuilder};
-use ductus_render::{Layer, PageLayout, SheetPainter, StrokePath, Viewport};
+use ductus_render::{Layer, PageChar, PageLayout, SheetPainter, StrokePath, Viewport};
 use kurbo::{Affine, Point, Rect, Vec2};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -191,6 +191,9 @@ pub struct Canvas {
     active_stale: bool,
     tiles: TileCache,
     painter: Option<Box<dyn SheetPainter>>,
+    /// The text of the PDF's sheets, read when first needed.
+    sheet_texts: RefCell<HashMap<usize, Rc<Vec<PageChar>>>>,
+    text_selection: Option<pdftext::TextSelection>,
     /// Shown with light and dark swapped; the document stays as it is.
     dark_pages: bool,
     /// Cached so ink edits don't repaint PDF pages.
@@ -245,6 +248,8 @@ impl Canvas {
             desk: Rgba::rgb(0.86, 0.86, 0.89),
             layout: PageLayout::for_document(&Document::new(), 1),
             painter: None,
+            sheet_texts: RefCell::default(),
+            text_selection: None,
             dark_pages: false,
             backgrounds: HashMap::new(),
             selection: HashSet::new(),
@@ -366,6 +371,8 @@ impl Canvas {
         self.selection.clear();
         self.math_draft = None;
         self.mark = None;
+        self.text_selection = None;
+        self.sheet_texts.borrow_mut().clear();
         self.doc = doc;
         self.measure_maths();
         // Pictures are added before the page that shows them is loaded.
@@ -452,6 +459,7 @@ impl Canvas {
 
     pub fn set_sheet_painter(&mut self, painter: Option<Box<dyn SheetPainter>>) {
         self.painter = painter;
+        self.sheet_texts.borrow_mut().clear();
         self.repaint_backgrounds();
     }
 
@@ -1300,9 +1308,11 @@ fn tail_bounds(points: &[ductus_core::InkPoint], style: &StrokeStyle) -> Option<
     Some(r.inflate(pad, pad))
 }
 
+mod bookmarks;
 mod convert;
 mod focus;
 mod math;
+mod pdftext;
 mod selection;
 mod texts;
 

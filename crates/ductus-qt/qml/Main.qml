@@ -200,6 +200,25 @@ ApplicationWindow {
         property alias smoothing: canvasA.smoothing
     }
 
+    function toggleBookmark() {
+        const added = canvas.toggleBookmark()
+        if (added < 0) {
+            toast.show(qsTr("Bookmark removed."), false)
+            return
+        }
+        toast.show(qsTr("Bookmark added."), false, qsTr("Name it"), () => {
+            window.pagesPanelVisible = true
+            Qt.callLater(() => (paneA.active ? paneA : paneB).nameBookmark(added))
+        })
+    }
+
+    /// Only offered until something else happens on the page.
+    readonly property var undoPages: () => canvas.undo()
+    Connections {
+        target: window.canvas
+        function onHistoryChanged() { toast.expire(window.undoPages) }
+    }
+
     Connections {
         target: AppController
         function onErrorOccurred(message) { toast.show(message, true) }
@@ -223,6 +242,10 @@ ApplicationWindow {
         function onTrashed(name, trashId) {
             toast.show(qsTr("\u201c%1\u201d is in the trash.").arg(name), false, qsTr("Undo"),
                        () => AppController.restoreFromTrash(trashId))
+        }
+        function onPagesDeleted(count) {
+            toast.show(count > 1 ? qsTr("%n page(s) deleted.", "", count) : qsTr("Page deleted."), false,
+                       qsTr("Undo"), window.undoPages)
         }
         function onCurrentPageChanged() {
             if (window.compact && AppController.currentPage.length > 0)
@@ -328,6 +351,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+0"; onActivated: canvas.resetView() }
     Shortcut { sequence: "Ctrl+1"; onActivated: canvas.fit = 1 }
     Shortcut { sequence: "Ctrl+2"; onActivated: canvas.fit = 2 }
+    Shortcut { sequence: "Ctrl+D"; enabled: canvas.enabled; onActivated: window.toggleBookmark() }
     Shortcut {
         sequence: "Ctrl+G"
         enabled: canvas.enabled && canvas.sheetCount > 0
@@ -389,12 +413,12 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: canvas.selectionCount > 0
+        enabled: canvas.selectionCount > 0 || canvas.textSelected
         onActivated: canvas.clearSelection()
     }
     Shortcut {
         sequence: "Escape"
-        enabled: window.fullScreen && canvas.selectionCount === 0
+        enabled: window.fullScreen && canvas.selectionCount === 0 && !canvas.textSelected
         onActivated: window.toggleFullScreen()
     }
 
@@ -567,6 +591,7 @@ ApplicationWindow {
                                     ? pageArea.width - penBar.x + 8 : 8
                         onShowInSidebar: (path, view) => window.showInSidebar(path, view)
                         onNewPageRequested: commands.newPage()
+                        onSearchRequested: (text) => titleBar.searchFor(text)
                         onTabDragged: (path, scenePosition, dropped) => pageArea.tabDragged(paneA, path, scenePosition, dropped)
 
                         InkCanvas {
@@ -632,6 +657,7 @@ ApplicationWindow {
                                     ? width - (penBar.x - x) + 8 : 8
                         onShowInSidebar: (path, view) => window.showInSidebar(path, view)
                         onNewPageRequested: commands.newPage()
+                        onSearchRequested: (text) => titleBar.searchFor(text)
                         onTabDragged: (path, scenePosition, dropped) => pageArea.tabDragged(paneB, path, scenePosition, dropped)
 
                         InkCanvas {

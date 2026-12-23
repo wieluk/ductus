@@ -564,6 +564,18 @@
         <source>Undo</source>
         <translation>Отменить</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) deleted.</source>
+        <translation>
+            <numerusform>%n страница удалена.</numerusform>
+            <numerusform>%n страницы удалены.</numerusform>
+            <numerusform>%n страниц удалено.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Page deleted.</source>
+        <translation>Страница удалена.</translation>
+    </message>
     <message>
         <source>Download “%1” first, then try again.</source>
         <translation>Сначала скачайте «%1», затем повторите попытку.</translation>
@@ -707,6 +719,18 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Import as note pages</source>
         <translation>Импортировать как страницы заметок</translation>
+    </message>
+    <message>
+        <source>Bookmark removed.</source>
+        <translation>Закладка удалена.</translation>
+    </message>
+    <message>
+        <source>Bookmark added.</source>
+        <translation>Закладка добавлена.</translation>
+    </message>
+    <message>
+        <source>Name it</source>
+        <translation>Назвать</translation>
     </message>
     <message>
         <source>Page</source>
@@ -1190,16 +1214,56 @@ Create one with the + button, or make a folder a notebook under Folders.</source
 <context>
     <name>PagesPanel</name>
     <message>
+        <source>Remove bookmark</source>
+        <translation>Удалить закладку</translation>
+    </message>
+    <message>
+        <source>Add bookmark</source>
+        <translation>Добавить закладку</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>Повернуть влево</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>Повернуть вправо</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Переместить вверх</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Переместить вниз</translation>
+    </message>
+    <message>
+        <source>Add blank page after</source>
+        <translation>Добавить пустую страницу после</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n page(s)</source>
+        <translation>
+            <numerusform>Удалить %n страницу</numerusform>
+            <numerusform>Удалить %n страницы</numerusform>
+            <numerusform>Удалить %n страниц</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete page</source>
+        <translation>Удалить страницу</translation>
+    </message>
+    <message>
         <source>Pages</source>
         <translation>Страницы</translation>
     </message>
     <message>
-        <source>Contents</source>
-        <translation>Содержание</translation>
-    </message>
-    <message>
         <source>The PDF&apos;s table of contents</source>
         <translation>Оглавление PDF</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Закладки</translation>
     </message>
     <message>
         <source>Page %1</source>
@@ -1210,8 +1274,44 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>%1, страница %2</translation>
     </message>
     <message>
+        <source>Mark a page to find it again quickly.</source>
+        <translation>Отметьте страницу, чтобы быстро найти её снова.</translation>
+    </message>
+    <message>
+        <source>Bookmark %1</source>
+        <translation>Закладка %1</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Ещё</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Переименовать</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Убрать</translation>
+    </message>
+    <message>
+        <source>Mark page %1</source>
+        <translation>Отметить стр. %1</translation>
+    </message>
+    <message>
+        <source>Mark this place</source>
+        <translation>Отметить это место</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>Отметить это место или снять отметку (Ctrl+D)</translation>
+    </message>
+    <message>
         <source>Go to page</source>
         <translation>Перейти к странице</translation>
+    </message>
+    <message>
+        <source>Move, rotate or delete pages</source>
+        <translation>Переместить, повернуть или удалить страницы</translation>
     </message>
 </context>
 <context>
@@ -1274,6 +1374,25 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PdfTextBar</name>
+    <message>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
+        <source>Copy (Ctrl+C)</source>
+        <translation>Копировать (Ctrl+C)</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>Выделить цветом</translation>
+    </message>
+    <message>
+        <source>Search for it in all pages</source>
+        <translation>Искать на всех страницах</translation>
+    </message>
+</context>
+<context>
     <name>PenBar</name>
     <message>
         <source>Lasso</source>
@@ -1318,6 +1437,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space</source>
         <translation>Вставить место</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>Выделить текст PDF</translation>
     </message>
     <message>
         <source>Auto shapes</source>
@@ -1597,6 +1720,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Текст: щёлкните по странице, чтобы печатать; щёлкните по текстовому полю, чтобы изменить его</translation>
     </message>
     <message>
+        <source>Select the PDF&apos;s text: drag over it to copy, highlight or search for it; double-click for a word</source>
+        <translation>Выделить текст PDF: проведите по нему, чтобы скопировать, выделить цветом или найти; двойной щелчок — слово</translation>
+    </message>
+    <message>
         <source>Notes file…</source>
         <translation>Файл заметок…</translation>
     </message>
@@ -1737,6 +1864,18 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Вставить чернила или снимок экрана (Ctrl+V)</translation>
     </message>
     <message>
+        <source>Bookmark</source>
+        <translation>Закладка</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>Отметить это место или снять отметку (Ctrl+D)</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, a PDF&apos;s contents and your bookmarks (Ctrl+G goes to a page)</source>
+        <translation>Миниатюры страниц, оглавление PDF и ваши закладки (Ctrl+G — перейти к странице)</translation>
+    </message>
+    <message>
         <source>Dark pages</source>
         <translation>Тёмные страницы</translation>
     </message>
@@ -1859,10 +1998,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pages</source>
         <translation>Страницы</translation>
-    </message>
-    <message>
-        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
-        <translation>Миниатюры страниц и оглавление PDF (Ctrl+G — переход к странице)</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -2199,6 +2334,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space</source>
         <translation>Вставить место</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>Выделить текст PDF</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

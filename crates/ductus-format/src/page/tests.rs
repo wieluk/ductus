@@ -548,3 +548,26 @@ fn only_our_own_tags_reach_the_screen() {
     );
     assert_eq!(safe("ü<b ö\\"), "ü\\<b ö\\");
 }
+
+#[test]
+fn bookmarks_are_kept() {
+    let mut document = Document::with_contents(PageSettings::default(), []);
+    let bookmark = |y: f64, title: &str| ductus_core::Bookmark {
+        x: 12.5,
+        y,
+        title: title.into(),
+    };
+    document.set_bookmarks(vec![bookmark(300.0, ""), bookmark(20.0, "A <b> & \"c\"")]);
+    let page = PageFile {
+        id: crate::new_id(),
+        document,
+        pdf: None,
+        recognized: Vec::new(),
+        pictures: BTreeMap::new(),
+    };
+    let back = read_page(&write_page(&page)).unwrap();
+    assert_eq!(
+        back.document.bookmarks(),
+        [bookmark(20.0, "A <b> & \"c\""), bookmark(300.0, "")]
+    );
+}

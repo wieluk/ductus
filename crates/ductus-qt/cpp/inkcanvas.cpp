@@ -219,6 +219,8 @@ InkCanvas::Tool InkCanvas::tool() const
         return Text;
     if (m_mathTool)
         return Math;
+    if (m_selectTextTool)
+        return SelectText;
     // The engine counts on after the lasso, without text and math.
     const std::uint8_t engineTool = m_engine->tool();
     return engineTool == 4 ? Hand : engineTool == 5 ? Space : static_cast<Tool>(engineTool);
@@ -232,11 +234,17 @@ void InkCanvas::setTool(Tool tool)
         m_toolBeforeSwitch = -1;
     m_textTool = tool == Text;
     m_mathTool = tool == Math;
-    if (!m_textTool && !m_mathTool)
+    m_selectTextTool = tool == SelectText;
+    m_engine->clear_text_selection();
+    updateTextSelection();
+    if (!m_textTool && !m_mathTool && !m_selectTextTool)
         m_engine->set_tool(engineTool(tool));
     else
         clearSelection();
-    setCursor(tool == Hand ? Qt::OpenHandCursor : tool == Space ? Qt::SplitVCursor : Qt::CrossCursor);
+    setCursor(tool == Hand         ? Qt::OpenHandCursor
+              : tool == Space      ? Qt::SplitVCursor
+              : tool == SelectText ? Qt::IBeamCursor
+                                   : Qt::CrossCursor);
     Q_EMIT toolChanged();
     Q_EMIT shownToolChanged();
 }
@@ -410,6 +418,14 @@ void InkCanvas::focusSheet(int index)
     viewMoved();
 }
 
+void InkCanvas::focusBookmark(int index)
+{
+    if (index < 0)
+        return;
+    m_engine->focus_bookmark(static_cast<std::size_t>(index));
+    viewMoved();
+}
+
 void InkCanvas::cancelMath()
 {
     m_engine->cancel_math();
@@ -490,12 +506,12 @@ void InkCanvas::setFingerDrawing(bool on)
 
 bool InkCanvas::canUndo() const
 {
-    return m_engine->can_undo();
+    return m_engine->can_undo() || m_pageUndo;
 }
 
 bool InkCanvas::canRedo() const
 {
-    return m_engine->can_redo();
+    return m_engine->can_redo() || m_pageRedo;
 }
 
 qreal InkCanvas::zoom() const
@@ -505,14 +521,31 @@ qreal InkCanvas::zoom() const
 
 void InkCanvas::undo()
 {
+    if (!m_engine->can_undo() && m_pageUndo) {
+        Q_EMIT pageStepRequested(false);
+        return;
+    }
     m_engine->undo();
     afterEdit();
 }
 
 void InkCanvas::redo()
 {
+    if (!m_engine->can_redo() && m_pageRedo) {
+        Q_EMIT pageStepRequested(true);
+        return;
+    }
     m_engine->redo();
     afterEdit();
+}
+
+void InkCanvas::setPageSteps(bool undo, bool redo)
+{
+    if (undo == m_pageUndo && redo == m_pageRedo)
+        return;
+    m_pageUndo = undo;
+    m_pageRedo = redo;
+    Q_EMIT historyChanged();
 }
 
 void InkCanvas::clear()
@@ -580,6 +613,97 @@ void InkCanvas::updateSheets()
     Q_EMIT sheetsChanged();
 }
 
+void InkCanvas::updateBookmarks()
+{
+    QVariantList bookmarks;
+    for (const BookmarkRow &row : m_engine->bookmarks())
+        bookmarks << QVariantMap{
+            {QStringLiteral("title"),
+             QString::fromUtf8(row.title.data(), static_cast<qsizetype>(row.title.size()))},
+            {QStringLiteral("sheet"), int(row.sheet)}};
+    if (bookmarks == m_bookmarks)
+        return;
+    m_bookmarks = bookmarks;
+    Q_EMIT bookmarksChanged();
+}
+
+void InkCanvas::updateTextSelection()
+{
+    const rust::Vec<double> ends = m_engine->text_selection_ends();
+    const bool any = ends.size() == 8;
+    const QRectF start = any ? QRectF(ends[0], ends[1], ends[2], ends[3]) : QRectF();
+    const QRectF end = any ? QRectF(ends[4], ends[5], ends[6], ends[7]) : QRectF();
+    if (start == m_textSelectionStart && end == m_textSelectionEnd)
+        return;
+    m_textSelectionStart = start;
+    m_textSelectionEnd = end;
+    Q_EMIT textSelectionChanged();
+}
+
+/// False away from any text, where the page scrolls instead.
+bool InkCanvas::beginTextSelection(QPointF position)
+{
+    const bool again = m_textPressTime.isValid() && m_textPressTime.elapsed() < 400
+        && QLineF(position, m_textPress).length() < kTapSlop;
+    m_textPress = position;
+    m_textPressTime.start();
+    const bool on = again ? m_engine->select_word(position.x(), position.y())
+                          : m_engine->begin_text_selection(position.x(), position.y());
+    m_selectingText = on && !again;
+    updateTextSelection();
+    Q_EMIT textSelectionChanged();
+    return on;
+}
+
+void InkCanvas::moveTextSelection(QPointF position)
+{
+    m_engine->extend_text_selection(position.x(), position.y());
+    updateTextSelection();
+    repaint();
+}
+
+void InkCanvas::endTextSelection()
+{
+    m_selectingText = false;
+    Q_EMIT textSelectionChanged();
+}
+
+void InkCanvas::grabTextSelection(bool first)
+{
+    m_engine->grab_text_selection(first);
+}
+
+QString InkCanvas::selectedText() const
+{
+    const rust::String text = m_engine->selected_text();
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+void InkCanvas::highlightSelectedText(const QColor &color)
+{
+    m_engine->highlight_selected_text(color.redF(), color.greenF(), color.blueF());
+    afterEdit();
+}
+
+int InkCanvas::toggleBookmark(int sheet)
+{
+    const int added = m_engine->toggle_bookmark(sheet);
+    afterEdit();
+    return added;
+}
+
+void InkCanvas::renameBookmark(int index, const QString &title)
+{
+    m_engine->rename_bookmark(static_cast<std::size_t>(index), title.toStdString());
+    afterEdit();
+}
+
+void InkCanvas::removeBookmark(int index)
+{
+    m_engine->remove_bookmark(static_cast<std::size_t>(index));
+    afterEdit();
+}
+
 void InkCanvas::zoomBy(qreal factor)
 {
     m_engine->zoom_around(width() / 2, height() / 2, m_engine->zoom() * factor);
@@ -635,6 +759,12 @@ bool InkCanvas::replaceInk(const QString &content, bool math, const QString &str
 
 void InkCanvas::selectAll()
 {
+    if (m_selectTextTool) {
+        m_engine->select_sheet_text();
+        updateTextSelection();
+        repaint();
+        return;
+    }
     setTool(Lasso);
     m_engine->select_all();
     afterEdit();
@@ -643,6 +773,7 @@ void InkCanvas::selectAll()
 void InkCanvas::clearSelection()
 {
     m_engine->clear_selection();
+    m_engine->clear_text_selection();
     afterEdit();
 }
 
@@ -654,6 +785,10 @@ void InkCanvas::deleteSelection()
 
 void InkCanvas::copySelection()
 {
+    if (textSelected()) {
+        QGuiApplication::clipboard()->setText(selectedText());
+        return;
+    }
     m_engine->copy_selection();
     m_systemClipboardNewer = false;
 }
@@ -863,6 +998,8 @@ void InkCanvas::afterEdit()
     updateSelection();
     refreshTexts();
     updateSheets();
+    updateBookmarks();
+    updateTextSelection();
     if (m_engine->revision() != m_revision) {
         m_revision = m_engine->revision();
         Q_EMIT historyChanged();
@@ -884,9 +1021,12 @@ void InkCanvas::documentReplaced()
     m_engine->cancel_printout();
     m_printoutPoll.stop();
     m_revision = m_engine->revision();
+    m_pageUndo = m_pageRedo = false;
     updateSelection();
     refreshTexts();
     updateSheets();
+    updateBookmarks();
+    updateTextSelection();
     Q_EMIT historyChanged();
     Q_EMIT pageStyleChanged();
     Q_EMIT viewChanged();
@@ -986,6 +1126,8 @@ void InkCanvas::viewMoved()
     updateSelection();
     refreshTexts();
     updateSheets();
+    updateBookmarks();
+    updateTextSelection();
     Q_EMIT viewChanged();
     m_settleTimer.start();
     repaint();
@@ -1250,6 +1392,13 @@ void InkCanvas::tabletPress(QPointF position, const PointerSample &sample, Tool 
     }
     // Drawing ends typing in a text box.
     forceActiveFocus();
+    if (penTool == SelectText) {
+        if (!beginTextSelection(position)) {
+            m_tabletPanning = true;
+            m_lastPanPosition = position;
+        }
+        return;
+    }
     beginTap(position, penTool == Hand);
     if (m_engine->pointer_down(eraserEnd ? 1 : 0, sample, engineTool(penTool))) {
         trackHold(position);
@@ -1267,6 +1416,8 @@ void InkCanvas::tabletMove(QPointF position, const PointerSample &sample)
         m_lastPanPosition = position;
         m_engine->pan_by(delta.x(), delta.y());
         viewMoved();
+    } else if (m_selectingText) {
+        moveTextSelection(position);
     } else if (m_engine->is_drawing()) {
         m_engine->pointer_move(rust::Slice<const PointerSample>(&sample, 1));
         trackHold(position);
@@ -1283,6 +1434,8 @@ void InkCanvas::tabletRelease(QPointF position, const PointerSample &sample)
     m_tabletGrab = false;
     m_tabletPanning = false;
     stopHold();
+    if (m_selectingText)
+        endTextSelection();
     if (m_engine->is_drawing()) {
         m_engine->pointer_move(rust::Slice<const PointerSample>(&sample, 1));
         m_engine->pointer_up();
@@ -1328,6 +1481,13 @@ void InkCanvas::mousePressEvent(QMouseEvent *event)
     } else if (event->button() == Qt::LeftButton && m_mathTool) {
         const QPointF p = event->position();
         Q_EMIT mathRequested(p, static_cast<qint64>(m_engine->math_at(p.x(), p.y())));
+    } else if (event->button() == Qt::LeftButton && m_selectTextTool) {
+        forceActiveFocus();
+        if (!beginTextSelection(event->position())) {
+            m_mousePanning = true;
+            m_panButton = Qt::LeftButton;
+            m_lastPanPosition = event->position();
+        }
     } else if (event->button() == Qt::LeftButton) {
         forceActiveFocus();
         beginTap(event->position(), tool() == Hand);
@@ -1350,6 +1510,8 @@ void InkCanvas::mouseMoveEvent(QMouseEvent *event)
         m_lastPanPosition = event->position();
         m_engine->pan_by(delta.x(), delta.y());
         viewMoved();
+    } else if (m_selectingText) {
+        moveTextSelection(event->position());
     } else if (m_engine->is_drawing()) {
         const PointerSample sample = sampleAt(event->position(), event->timestamp());
         m_engine->pointer_move(rust::Slice<const PointerSample>(&sample, 1));
@@ -1365,6 +1527,8 @@ void InkCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
     if (m_mousePanning && event->button() == m_panButton) {
         m_mousePanning = false;
+    } else if (m_selectingText) {
+        endTextSelection();
     } else if (m_engine->is_drawing()) {
         stopHold();
         m_engine->pointer_up();
@@ -1464,11 +1628,11 @@ void InkCanvas::moveOneFinger(const QEventPoint &point)
         m_pinching = false;
         m_lastTouchPosition = point.position();
     } else if (point.state() == QEventPoint::Pressed) {
-        m_touchDrawing = !m_textTool && !m_mathTool && m_engine->pointer_down(3, sampleAt(point.position(), point.timestamp()), 255);
+        m_touchDrawing = !m_textTool && !m_mathTool && !m_selectTextTool && m_engine->pointer_down(3, sampleAt(point.position(), point.timestamp()), 255);
         if (m_touchDrawing)
             trackHold(point.position());
         m_lastTouchPosition = point.position();
-        m_tapCandidate = !m_touchDrawing && (m_textTool || m_mathTool || tool() == Hand);
+        m_tapCandidate = !m_touchDrawing && (m_textTool || m_mathTool || m_selectTextTool || tool() == Hand);
         m_tapStart = point.position();
         m_tapTime.start();
     } else if (m_touchDrawing) {
@@ -1508,7 +1672,12 @@ void InkCanvas::endTouch()
         Q_EMIT textRequested(p, static_cast<qint64>(m_engine->text_at(p.x(), p.y())));
     else if (m_mathTool)
         Q_EMIT mathRequested(p, static_cast<qint64>(m_engine->math_at(p.x(), p.y())));
-    else if (const auto id = static_cast<qint64>(m_engine->text_at(p.x(), p.y())))
+    else if (m_selectTextTool) {
+        // Its handles take in more than the word.
+        m_engine->select_word(p.x(), p.y());
+        updateTextSelection();
+        repaint();
+    } else if (const auto id = static_cast<qint64>(m_engine->text_at(p.x(), p.y())))
         Q_EMIT textTapped(p, id);
 }
 
@@ -1542,7 +1711,7 @@ void InkCanvas::setHoldDelay(int ms)
 
 void InkCanvas::setPenButtonTool(int which, int tool)
 {
-    tool = tool >= Pen && tool <= Space ? tool : -1;
+    tool = tool >= Pen && tool <= SelectText ? tool : -1;
     if (tool == m_penButtonTools[which])
         return;
     m_penButtonTools[which] = tool;

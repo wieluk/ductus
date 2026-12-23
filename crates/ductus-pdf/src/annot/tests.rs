@@ -4,6 +4,23 @@ use crate::{PdfFile, engine};
 use lopdf::IncrementalDocument;
 use tiny_skia::Pixmap;
 
+fn write_all(
+    pdf: &[u8],
+    ink: &[PageInk],
+    objects: &[PlacedObject],
+    lines: &[ReadLine],
+    text_layer: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let additions = Additions {
+        ink,
+        objects,
+        lines,
+        text_layer,
+        bookmarks: &[],
+    };
+    write_annotations(pdf, &additions)
+}
+
 fn stroke(points: &[(f64, f64)], tool: Tool, tilt: bool) -> Stroke {
     Stroke {
         id: StrokeId(0),
@@ -332,10 +349,7 @@ fn other_readers_show_text_formulas_and_pictures() {
     .map(|object| PlacedObject { page: 0, object });
     let pdf = make_pdf(&[(595.0, 842.0, 0)]);
     // Rendered at one pixel per document unit.
-    let page = render(
-        &write_annotations(&pdf, &[], &objects, &[], &[]).unwrap(),
-        0,
-    );
+    let page = render(&write_all(&pdf, &[], &objects, &[], &[]).unwrap(), 0);
     let count = |x0: u32, y0: u32, w: u32, h: u32, f: &dyn Fn((u8, u8, u8)) -> bool| {
         (x0..x0 + w)
             .flat_map(|x| (y0..y0 + h).map(move |y| (x, y)))
@@ -363,8 +377,8 @@ fn text_read_from_ink_stays_with_its_page() {
     assert_eq!(read_lines(&pdf).unwrap(), []);
     let lines = std::slice::from_ref(&line);
     let ink = sample_ink(1);
-    let saved = write_annotations(&pdf, &ink, &[], lines, &[]).unwrap();
+    let saved = write_all(&pdf, &ink, &[], lines, &[]).unwrap();
     assert_eq!(read_lines(&saved).unwrap(), [line]);
-    let cleared = write_annotations(&saved, &ink, &[], &[], &[]).unwrap();
+    let cleared = write_all(&saved, &ink, &[], &[], &[]).unwrap();
     assert_eq!(read_lines(&cleared).unwrap(), []);
 }

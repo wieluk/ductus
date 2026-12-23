@@ -149,8 +149,21 @@ impl PageLayout {
     }
 }
 
+/// A character of a PDF page and where it is on its sheet, in document units. Line breaks and
+/// some spaces are nowhere: their rectangles are empty.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageChar {
+    pub c: char,
+    pub rect: Rect,
+}
+
 pub trait SheetPainter {
     fn paint(&self, index: usize, sheet: Rect, pixmap: &mut Pixmap, vp: &Viewport);
+
+    /// The text of a sheet in reading order.
+    fn chars(&self, _index: usize) -> Vec<PageChar> {
+        Vec::new()
+    }
 
     /// Its table of contents: depth, title and sheet.
     fn contents(&self) -> Vec<(u8, String, usize)> {

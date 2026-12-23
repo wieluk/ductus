@@ -1,0 +1,84 @@
+# PDF pages: turned, moved, deleted and added, taking the ink along; undo reaches across them.
+size 1300 900
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 500
+click-item tab_view
+click-item pagesPanelToggle
+wait 600
+click-item sheet_1
+wait 200
+pen p=0.8 500,300 700,420
+wait 1500
+shot start
+right-click-item sheet_1
+wait 300
+shot menu
+click-item sheetTurnRight
+wait 900
+expect-text pageCount / 3
+expect-prop canvas currentSheet 1
+shot turned
+drag-item sheet_1 | sheet_0
+wait 900
+expect-prop canvas currentSheet 0
+shot moved
+right-click-item sheet_2
+wait 300
+click-item sheetDelete
+wait 900
+expect-text pageCount / 2
+expect-pdf-pages My Notebook/lecture.pdf | 2
+key Ctrl+Z
+wait 900
+expect-text pageCount / 3
+key Ctrl+Y
+wait 900
+expect-text pageCount / 2
+key Ctrl+Z
+wait 900
+# Writing after going back leaves nothing to go forward to.
+pen p=0.8 500,300 700,420
+expect-prop canvas canRedo false
+key Ctrl+Z
+key Ctrl+Z
+wait 900
+shot unmoved
+key Ctrl+Z
+wait 900
+shot unturned
+expect-prop canvas canUndo false
+click-item arrangePages
+wait 300
+click-item sheetAddBlank
+wait 900
+expect-text pageCount / 4
+shot blank
+# The same for notes over a PDF, whose earlier PDF stays for undo.
+import-pdf pages tests/fixtures/lecture.pdf
+wait 600
+pen p=0.8 500,300 700,420
+wait 200
+click-item sheet_0
+right-click-item sheet_0
+wait 300
+click-item sheetDown
+wait 900
+expect-prop canvas currentSheet 1
+shot notes
+key Ctrl+Z
+wait 900
+shot notes-back
+expect-prop canvas canUndo false
+# Several at once; the offer to undo it goes once it was undone.
+ctrl-click-item sheet_2
+shot picked
+right-click-item sheet_2
+wait 300
+click-item sheetDelete
+wait 700
+expect-text pageCount / 1
+expect-prop toast opacity 1
+click-item toastAction
+wait 900
+expect-text pageCount / 3
+expect-hidden toast

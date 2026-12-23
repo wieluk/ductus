@@ -20,6 +20,12 @@ Rectangle {
         opacity = 0
     }
 
+    /// Its action no longer fits what is open.
+    function expire(action) {
+        if (action && toast.action === action)
+            hide()
+    }
+
     property bool error: false
     property var action: null
 
@@ -67,6 +73,7 @@ Rectangle {
                 id: actionLabel
                 text: button.text
                 horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 color: toast.error ? "#ffffff" : Theme.toastAction
                 font.pixelSize: 13
                 font.weight: Font.DemiBold

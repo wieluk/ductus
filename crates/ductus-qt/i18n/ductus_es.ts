@@ -559,6 +559,17 @@
         <source>Undo</source>
         <translation>Deshacer</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) deleted.</source>
+        <translation>
+            <numerusform>%n página eliminada.</numerusform>
+            <numerusform>%n páginas eliminadas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Page deleted.</source>
+        <translation>Página eliminada.</translation>
+    </message>
     <message>
         <source>Download “%1” first, then try again.</source>
         <translation>Primero descarga «%1» y vuelve a intentarlo.</translation>
@@ -702,6 +713,18 @@ Tus cambios siguen en la página abierta. Comprueba que la carpeta existe y se p
     <message>
         <source>Import as note pages</source>
         <translation>Importar como páginas de notas</translation>
+    </message>
+    <message>
+        <source>Bookmark removed.</source>
+        <translation>Marcador quitado.</translation>
+    </message>
+    <message>
+        <source>Bookmark added.</source>
+        <translation>Marcador añadido.</translation>
+    </message>
+    <message>
+        <source>Name it</source>
+        <translation>Ponerle nombre</translation>
     </message>
     <message>
         <source>Page</source>
@@ -1185,16 +1208,55 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
 <context>
     <name>PagesPanel</name>
     <message>
+        <source>Remove bookmark</source>
+        <translation>Quitar marcador</translation>
+    </message>
+    <message>
+        <source>Add bookmark</source>
+        <translation>Añadir marcador</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>Girar a la izquierda</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>Girar a la derecha</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Subir</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Bajar</translation>
+    </message>
+    <message>
+        <source>Add blank page after</source>
+        <translation>Añadir página en blanco después</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n page(s)</source>
+        <translation>
+            <numerusform>Eliminar %n página</numerusform>
+            <numerusform>Eliminar %n páginas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete page</source>
+        <translation>Eliminar página</translation>
+    </message>
+    <message>
         <source>Pages</source>
         <translation>Páginas</translation>
     </message>
     <message>
-        <source>Contents</source>
-        <translation>Contenido</translation>
-    </message>
-    <message>
         <source>The PDF&apos;s table of contents</source>
         <translation>El índice del PDF</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Marcadores</translation>
     </message>
     <message>
         <source>Page %1</source>
@@ -1205,8 +1267,44 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <translation>%1, página %2</translation>
     </message>
     <message>
+        <source>Mark a page to find it again quickly.</source>
+        <translation>Marca una página para volver a encontrarla rápido.</translation>
+    </message>
+    <message>
+        <source>Bookmark %1</source>
+        <translation>Marcador %1</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Más</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Cambiar nombre</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Mark page %1</source>
+        <translation>Marcar página %1</translation>
+    </message>
+    <message>
+        <source>Mark this place</source>
+        <translation>Marcar este lugar</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>Marcar este lugar o quitar su marca (Ctrl+D)</translation>
+    </message>
+    <message>
         <source>Go to page</source>
         <translation>Ir a la página</translation>
+    </message>
+    <message>
+        <source>Move, rotate or delete pages</source>
+        <translation>Mover, girar o eliminar páginas</translation>
     </message>
 </context>
 <context>
@@ -1269,6 +1367,25 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
     </message>
 </context>
 <context>
+    <name>PdfTextBar</name>
+    <message>
+        <source>Copy</source>
+        <translation>Copiar</translation>
+    </message>
+    <message>
+        <source>Copy (Ctrl+C)</source>
+        <translation>Copiar (Ctrl+C)</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>Resaltar</translation>
+    </message>
+    <message>
+        <source>Search for it in all pages</source>
+        <translation>Buscarlo en todas las páginas</translation>
+    </message>
+</context>
+<context>
     <name>PenBar</name>
     <message>
         <source>Lasso</source>
@@ -1313,6 +1430,10 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
     <message>
         <source>Insert space</source>
         <translation>Insertar espacio</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>Seleccionar texto del PDF</translation>
     </message>
     <message>
         <source>Auto shapes</source>
@@ -1592,6 +1713,10 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <translation>Texto: haz clic en la página para escribir; haz clic en un cuadro de texto para editarlo</translation>
     </message>
     <message>
+        <source>Select the PDF&apos;s text: drag over it to copy, highlight or search for it; double-click for a word</source>
+        <translation>Seleccionar el texto del PDF: arrastra sobre él para copiarlo, resaltarlo o buscarlo; doble clic para una palabra</translation>
+    </message>
+    <message>
         <source>Notes file…</source>
         <translation>Archivo de notas…</translation>
     </message>
@@ -1732,6 +1857,18 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <translation>Pegar tinta o una captura de pantalla (Ctrl+V)</translation>
     </message>
     <message>
+        <source>Bookmark</source>
+        <translation>Marcador</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>Marcar este lugar o quitar su marca (Ctrl+D)</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, a PDF&apos;s contents and your bookmarks (Ctrl+G goes to a page)</source>
+        <translation>Miniaturas de las páginas, el índice de un PDF y tus marcadores (Ctrl+G va a una página)</translation>
+    </message>
+    <message>
         <source>Dark pages</source>
         <translation>Páginas oscuras</translation>
     </message>
@@ -1854,10 +1991,6 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
     <message>
         <source>Pages</source>
         <translation>Páginas</translation>
-    </message>
-    <message>
-        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
-        <translation>Miniaturas de las páginas y el índice de un PDF (Ctrl+G va a una página)</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -2194,6 +2327,10 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
     <message>
         <source>Insert space</source>
         <translation>Insertar espacio</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>Seleccionar texto del PDF</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

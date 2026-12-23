@@ -1,5 +1,5 @@
 mod annot;
-mod blank;
+mod arrange;
 mod engine;
 mod export;
 mod file;
@@ -10,14 +10,15 @@ mod pictures;
 mod testpdf;
 
 pub use annot::{
-    PageInk, PageObject, PlacedObject, ReadLine, flatten, read_ink, read_lines, read_objects,
-    strip_ductus_annotations, write_annotations,
+    Additions, PageBookmark, PageInk, PageObject, PlacedObject, ReadLine, add_bookmarks, flatten,
+    read_bookmarks, read_ink, read_lines, read_objects, strip_ductus_annotations,
+    write_annotations,
 };
-pub use blank::insert_blank_page;
+pub use arrange::arrange_pages;
 pub use engine::{engine, pdfium_status};
 pub use export::{
-    document_objects, document_strokes, export_notes, ink_by_page, math_overlay, objects_by_page,
-    page_areas, sheet_at,
+    bookmarks_by_page, document_bookmarks, document_objects, document_strokes, export_notes,
+    ink_by_page, math_overlay, objects_by_page, page_areas,
 };
 pub use file::{PdfFile, PdfPainter};
 pub use merge::{SheetSource, compose, merge};

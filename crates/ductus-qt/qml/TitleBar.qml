@@ -23,6 +23,7 @@ Rectangle {
     color: Theme.titleBar
 
     function focusSearch(page) { searchBox.focusSearch(page) }
+    function searchFor(text) { searchBox.searchFor(text) }
 
     function toggleMaximized() {
         if (window.visibility === Window.Maximized)

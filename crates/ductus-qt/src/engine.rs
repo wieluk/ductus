@@ -1,5 +1,6 @@
 use crate::ffi::qobject::{
-    ContentsRow, LineJob, PointerSample, PrintoutState, SheetPicture, TextRow, TileInfo,
+    BookmarkRow, ContentsRow, LineJob, PointerSample, PrintoutState, SheetPicture, TextRow,
+    TileInfo,
 };
 use ductus_canvas::{
     Canvas, Device, EraserMode, Fit, Ruler, Sample, TILE_SIZE, TileKey, TileLayer, ToolMode,
@@ -498,6 +499,76 @@ impl CanvasEngine {
 
     pub fn focus_sheet(&mut self, index: usize) {
         self.0.focus_sheet(index);
+    }
+
+    pub fn begin_text_selection(&mut self, x: f64, y: f64) -> bool {
+        self.0.begin_text_selection(Point::new(x, y))
+    }
+
+    pub fn extend_text_selection(&mut self, x: f64, y: f64) {
+        self.0.extend_text_selection(Point::new(x, y));
+    }
+
+    pub fn grab_text_selection(&mut self, first: bool) {
+        self.0.grab_text_selection(first);
+    }
+
+    pub fn select_word(&mut self, x: f64, y: f64) -> bool {
+        self.0.select_word(Point::new(x, y))
+    }
+
+    pub fn select_sheet_text(&mut self) {
+        self.0.select_sheet_text();
+    }
+
+    pub fn clear_text_selection(&mut self) {
+        self.0.clear_text_selection();
+    }
+
+    pub fn selected_text(&self) -> String {
+        self.0.selected_text()
+    }
+
+    pub fn text_selection_ends(&self) -> Vec<f64> {
+        let Some((first, last)) = self.0.text_selection_ends() else {
+            return Vec::new();
+        };
+        [first, last]
+            .iter()
+            .flat_map(|r| [r.x0, r.y0, r.width(), r.height()])
+            .collect()
+    }
+
+    pub fn highlight_selected_text(&mut self, r: f32, g: f32, b: f32) {
+        self.0.highlight_selected_text(Rgba::rgb(r, g, b));
+    }
+
+    pub fn bookmarks(&self) -> Vec<BookmarkRow> {
+        self.0
+            .bookmarks()
+            .into_iter()
+            .map(|(b, sheet)| BookmarkRow {
+                title: b.title.clone(),
+                sheet: sheet.map_or(-1, |s| s as i32),
+            })
+            .collect()
+    }
+
+    pub fn toggle_bookmark(&mut self, sheet: i32) -> i32 {
+        let added = self.0.toggle_bookmark(usize::try_from(sheet).ok());
+        added.map_or(-1, |i| i as i32)
+    }
+
+    pub fn rename_bookmark(&mut self, index: usize, title: &str) {
+        self.0.rename_bookmark(index, title);
+    }
+
+    pub fn remove_bookmark(&mut self, index: usize) {
+        self.0.remove_bookmark(index);
+    }
+
+    pub fn focus_bookmark(&mut self, index: usize) {
+        self.0.focus_bookmark(index);
     }
 
     pub fn clear_mark(&mut self) {

@@ -78,7 +78,7 @@ pub fn pictures_by_page(
     doc.images()
         .iter()
         .filter_map(|picture| {
-            let index = crate::export::sheet_at(&sheets, picture.y)?;
+            let index = ductus_core::sheet_at(&sheets, picture.y)?;
             let (x0, y0, _, _) = sheets[index];
             Some(PagePicture {
                 page: index,

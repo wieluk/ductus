@@ -5,7 +5,7 @@ use crate::{Error, new_id};
 use ductus_core::{Document, PageSettings, Rgba};
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,7 @@ pub const PAGE_EXTENSION: &str = "svg";
 pub const PDF_EXTENSION: &str = "pdf";
 pub const ASSETS_SUFFIX: &str = ".assets";
 const PAGE_PDF: &str = "source.pdf";
+const PAGE_PDF_STEM: &str = "source";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeKind {
@@ -869,12 +870,41 @@ impl Library {
         self.add_page(parent, name, document, Some(pdf), &[])
     }
 
-    /// Replaces the PDF a notes page is written over.
-    pub fn save_page_pdf(&self, rel: &str, file: &str, bytes: &[u8]) -> Result<(), Error> {
-        let file = plain_file(file)?;
+    /// Another PDF for the page to be written over; returns its name. The one before stays for
+    /// the page's earlier versions, whose ink belongs on its pages.
+    pub fn add_page_pdf(&self, rel: &str, bytes: &[u8]) -> Result<String, Error> {
+        let hash = ductus_core::fnv1a(bytes.iter().copied());
+        let name = format!("{PAGE_PDF_STEM}-{hash:016x}.{PDF_EXTENSION}");
         let dir = self.assets_dir(rel);
         fs::create_dir_all(&dir)?;
-        write_atomic(&dir.join(file), bytes)
+        write_atomic(&dir.join(&name), bytes)?;
+        Ok(name)
+    }
+
+    /// Removes PDFs of a page that neither the page, its versions nor `keep` need.
+    pub fn drop_unused_page_pdfs(&self, rel: &str, keep: &[String]) -> Result<(), Error> {
+        let page = self.load_page(rel)?;
+        let mut used: HashSet<String> = keep.iter().cloned().collect();
+        used.extend(page.pdf);
+        for file in self.history(&page.id)? {
+            // A version that can't be read may need any of them.
+            let version = read_page(&String::from_utf8_lossy(&fs::read(file)?))?;
+            used.extend(version.pdf);
+        }
+        let dir = self.assets_dir(rel);
+        if !dir.is_dir() {
+            return Ok(());
+        }
+        for entry in fs::read_dir(dir)?.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let ours = name.strip_prefix(PAGE_PDF_STEM).is_some_and(|rest| {
+                rest == ".pdf" || (rest.starts_with('-') && rest.ends_with(".pdf"))
+            });
+            if ours && !used.contains(&name) && entry.file_type().is_ok_and(|t| t.is_file()) {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
     }
 
     pub fn read_page_pdf(&self, rel: &str, file: &str) -> Result<Vec<u8>, Error> {

@@ -1,6 +1,6 @@
 use crate::{
-    Image, MathBox, PageKind, PageSettings, SHEET_GAP, SheetRect, Stroke, StrokeId, TextBox,
-    stack_sheets,
+    Image, MathBox, PageKind, PageSettings, SHEET_GAP, SheetEdit, SheetRect, Stroke, StrokeId,
+    TextBox, sheet_at, stack_sheets,
 };
 use std::collections::HashMap;
 
@@ -8,6 +8,7 @@ use std::collections::HashMap;
 pub const MAX_COORD: f64 = 1e6;
 pub const MAX_POINTS: usize = 100_000;
 const MAX_SHEETS: usize = 10_000;
+const MAX_BOOKMARKS: usize = 10_000;
 
 fn sane(v: f64) -> bool {
     v.is_finite() && v.abs() <= MAX_COORD
@@ -83,6 +84,49 @@ impl ItemRef<'_> {
     }
 }
 
+/// A place on the page to come back to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bookmark {
+    pub x: f64,
+    pub y: f64,
+    /// Empty until it is named; it is then called after its page number.
+    pub title: String,
+}
+
+/// How a sheet's contents move with it.
+#[derive(Clone, Copy)]
+struct SheetTurn {
+    from: SheetRect,
+    to: SheetRect,
+    /// Clockwise quarter turns.
+    turns: u8,
+}
+
+impl SheetTurn {
+    fn point(&self, x: f64, y: f64) -> (f64, f64) {
+        let (mut w, mut h) = (self.from.2, self.from.3);
+        let (mut x, mut y) = (x - self.from.0, y - self.from.1);
+        for _ in 0..self.turns {
+            (x, y) = (h - y, x);
+            (w, h) = (h, w);
+        }
+        (self.to.0 + x, self.to.1 + y)
+    }
+
+    /// The new corner of a box that isn't turned itself, kept on the sheet.
+    fn upright(&self, (x, y, w, h): SheetRect) -> (f64, f64) {
+        if self.turns == 0 {
+            return self.point(x, y);
+        }
+        let (cx, cy) = self.point(x + w / 2.0, y + h / 2.0);
+        let (left, top, width, height) = self.to;
+        (
+            (cx - w / 2.0).clamp(left, left + (width - w).max(0.0)),
+            (cy - h / 2.0).clamp(top, top + (height - h).max(0.0)),
+        )
+    }
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct Document {
     strokes: Vec<Stroke>,
@@ -92,6 +136,8 @@ pub struct Document {
     next_id: u64,
     settings: PageSettings,
     pdf_sheets: Vec<(f64, f64)>,
+    /// From the top of the page down.
+    bookmarks: Vec<Bookmark>,
     /// One stacking order for every kind of item: higher lies on top, ties go by id.
     /// Removed items keep theirs, so undo puts them back where they were.
     z: HashMap<StrokeId, i64>,
@@ -268,36 +314,91 @@ impl Document {
         Some(((self.content_bottom() / pitch).floor() as usize + 1).min(MAX_SHEETS))
     }
 
-    /// Moves everything that starts below `y` down by `dy`, making room for a new sheet.
-    pub fn shift_below(&mut self, y: f64, dy: f64) {
+    /// The PDF's sheets in a new order, each taking what is on it along; ids stay.
+    /// What is on sheets left out is removed. Ink and pictures turn with their sheet, text stays
+    /// upright. `turned` names the picture of an image after clockwise quarter turns.
+    pub fn rearrange(&mut self, edits: &[SheetEdit], mut turned: impl FnMut(&Image, u8) -> String) {
+        let old = stack_sheets(&self.pdf_sheets);
+        let sizes: Vec<(f64, f64)> = edits
+            .iter()
+            .map(|e| {
+                let (w, h) = self.pdf_sheets[e.from];
+                if e.turns % 2 == 1 { (h, w) } else { (w, h) }
+            })
+            .collect();
+        let new = stack_sheets(&sizes);
+        let mut moves: Vec<Option<SheetTurn>> = vec![None; old.len()];
+        for (edit, &to) in edits.iter().zip(&new).filter(|(e, _)| !e.blank) {
+            moves[edit.from] = Some(SheetTurn {
+                from: old[edit.from],
+                to,
+                turns: edit.turns % 4,
+            });
+        }
+        let turn_at = |y: f64| moves[sheet_at(&old, y)?];
+
         self.version += 1;
-        for stroke in &mut self.strokes {
-            let top = stroke
-                .points
-                .iter()
-                .map(|p| p.y)
-                .fold(f64::INFINITY, f64::min);
-            if top >= y {
-                for p in &mut stroke.points {
-                    p.y += dy;
+        self.pdf_sheets = sizes;
+        self.strokes.retain_mut(|stroke| {
+            let Some(turn) = stroke.points.first().and_then(|p| turn_at(p.y)) else {
+                return false;
+            };
+            for p in &mut stroke.points {
+                (p.x, p.y) = turn.point(p.x, p.y);
+                for _ in 0..turn.turns {
+                    (p.tilt_x, p.tilt_y) = (-p.tilt_y, p.tilt_x);
                 }
             }
-        }
-        for image in self.images.iter_mut().filter(|i| i.y >= y) {
-            image.y += dy;
-        }
-        for text in self.texts.iter_mut().filter(|t| t.y >= y) {
-            text.y += dy;
-        }
-        for math in self.maths.iter_mut().filter(|m| m.y >= y) {
-            math.y += dy;
-        }
+            true
+        });
+        self.images.retain_mut(|image| {
+            let Some(turn) = turn_at(image.y) else {
+                return false;
+            };
+            if turn.turns > 0 {
+                image.source = turned(image, turn.turns);
+            }
+            let (x, y) = turn.point(image.x + image.width / 2.0, image.y + image.height / 2.0);
+            if turn.turns % 2 == 1 {
+                std::mem::swap(&mut image.width, &mut image.height);
+            }
+            (image.x, image.y) = (x - image.width / 2.0, y - image.height / 2.0);
+            true
+        });
+        self.texts.retain_mut(|t| {
+            let to = turn_at(t.y).map(|turn| turn.upright((t.x, t.y, t.width, t.height)));
+            (t.x, t.y) = to.unwrap_or((t.x, t.y));
+            to.is_some()
+        });
+        self.maths.retain_mut(|m| {
+            let to = turn_at(m.y).map(|turn| turn.upright((m.x, m.y, m.width, m.height)));
+            (m.x, m.y) = to.unwrap_or((m.x, m.y));
+            to.is_some()
+        });
+        let mut bookmarks = std::mem::take(&mut self.bookmarks);
+        bookmarks.retain_mut(|b| {
+            let to = turn_at(b.y).map(|turn| turn.upright((b.x, b.y, 0.0, 0.0)));
+            (b.x, b.y) = to.unwrap_or((b.x, b.y));
+            to.is_some()
+        });
+        self.set_bookmarks(bookmarks);
     }
 
     pub fn set_pdf_sheets(&mut self, mut sizes: Vec<(f64, f64)>) {
         sizes.truncate(MAX_SHEETS);
         sizes.retain(|&(w, h)| sane_size(w) && sane_size(h) && w > 0.0 && h > 0.0);
         self.pdf_sheets = sizes;
+    }
+
+    pub fn bookmarks(&self) -> &[Bookmark] {
+        &self.bookmarks
+    }
+
+    pub fn set_bookmarks(&mut self, mut bookmarks: Vec<Bookmark>) {
+        bookmarks.retain(|b| sane(b.x) && sane(b.y));
+        bookmarks.truncate(MAX_BOOKMARKS);
+        bookmarks.sort_by(|a, b| a.y.total_cmp(&b.y));
+        self.bookmarks = bookmarks;
     }
 
     pub fn pdf_sheets(&self) -> &[(f64, f64)] {
@@ -439,6 +540,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::with_blank_after;
     use crate::{InkPoint, StrokeStyle};
 
     #[test]
@@ -496,29 +598,71 @@ mod tests {
     }
 
     #[test]
-    fn shifting_moves_only_what_starts_below() {
-        let point = |y: f64| InkPoint {
-            x: 5.0,
-            y,
-            pressure: 0.5,
-            tilt_x: 0.0,
-            tilt_y: 0.0,
-            t: 0,
-        };
-        let stroke = |y0: f64, y1: f64| Stroke {
+    fn sheets_take_what_is_on_them_along() {
+        let stroke = |x: f64, y: f64| Stroke {
             id: StrokeId(0),
             style: StrokeStyle::default(),
-            points: vec![point(y0), point(y1)],
+            points: vec![InkPoint {
+                x,
+                y,
+                pressure: 0.5,
+                tilt_x: 0.2,
+                tilt_y: 0.0,
+                t: 0,
+            }],
+        };
+        // Sheets start at 0, 224 and 448.
+        let image = Image {
+            id: StrokeId(0),
+            source: "a.png".into(),
+            x: 10.0,
+            y: 230.0,
+            width: 40.0,
+            height: 20.0,
         };
         let mut doc = Document::with_contents(
             PageSettings::default(),
-            [stroke(10.0, 50.0), stroke(120.0, 150.0)],
+            [stroke(5.0, 10.0), stroke(20.0, 234.0), stroke(30.0, 458.0)],
         )
-        .with_texts([text_at(20.0), text_at(130.0)]);
-        doc.shift_below(100.0, 500.0);
-        assert_eq!(doc.strokes()[0].points[1].y, 50.0);
-        assert_eq!(doc.strokes()[1].points[0].y, 620.0);
-        assert_eq!(doc.texts()[0].y, 20.0);
-        assert_eq!(doc.texts()[1].y, 630.0);
+        .with_images([image])
+        .with_texts([text_at(228.0), text_at(460.0)]);
+        doc.set_pdf_sheets(vec![(300.0, 200.0); 3]);
+        doc.set_bookmarks(
+            [(0.0, "one"), (448.0, "three")]
+                .map(|(y, title)| Bookmark {
+                    x: 0.0,
+                    y,
+                    title: title.into(),
+                })
+                .into(),
+        );
+        let mut edits = with_blank_after(3, 1);
+        // The third, a blank one, then the second turned clockwise.
+        edits = vec![edits[3], edits[2], edits[1]];
+        edits[2].turns = 1;
+        doc.rearrange(&edits, |image, turns| format!("{turns}{}", image.source));
+        assert_eq!(
+            doc.pdf_sheets(),
+            [(300.0, 200.0), (300.0, 200.0), (200.0, 300.0)]
+        );
+        let marks: Vec<_> = doc.bookmarks().iter().map(|b| (b.y, &*b.title)).collect();
+        assert_eq!(marks, [(0.0, "three")]);
+        let at = |i: usize| {
+            let p = doc.strokes()[i].points[0];
+            (p.x, p.y, p.tilt_x, p.tilt_y)
+        };
+        assert_eq!(doc.strokes().len(), 2);
+        // 20,10 on a sheet 200 high is 190,20 once turned; the narrower sheet is centred.
+        assert_eq!(at(0), (50.0 + 190.0, 448.0 + 20.0, 0.0, 0.2));
+        assert_eq!(at(1), (30.0, 10.0, 0.2, 0.0));
+        let image = &doc.images()[0];
+        assert_eq!(image.source, "1a.png");
+        assert_eq!(
+            (image.x, image.y, image.width, image.height),
+            (50.0 + 174.0, 448.0 + 10.0, 20.0, 40.0)
+        );
+        // Text stays upright, on its sheet.
+        let texts: Vec<_> = doc.texts().iter().map(|t| (t.x, t.y)).collect();
+        assert_eq!(texts, [(50.0 + 100.0, 448.0 + 50.0), (10.0, 12.0)]);
     }
 }

@@ -87,6 +87,20 @@ pub mod qobject {
 
     /// An entry of a PDF's table of contents.
     #[derive(Debug, Default)]
+    /// `sheet` -1: the page has none.
+    struct BookmarkRow {
+        title: String,
+        sheet: i32,
+    }
+
+    /// A page of a PDF being arranged: which it was, how many quarter turns clockwise it gets,
+    /// and whether it is a new empty one of that size.
+    struct SheetMove {
+        from: u32,
+        turns: u8,
+        blank: bool,
+    }
+
     struct ContentsRow {
         depth: u32,
         title: String,
@@ -399,12 +413,17 @@ pub mod qobject {
         /// The open page and the one in the other half of a split view trade places.
         fn swap_open(self: &mut LibraryHandle);
         fn parked_page(self: &LibraryHandle) -> String;
-        /// After the PDF page at `view_y`; reload the page afterwards.
-        fn insert_blank_sheet(
+        /// The open page's PDF with these pages, in this order; reload the page afterwards.
+        fn arrange_sheets(
             self: &mut LibraryHandle,
             canvas: &CanvasEngine,
-            view_y: f64,
+            sheets: Vec<SheetMove>,
         ) -> Result<()>;
+        /// Goes back one `arrange_sheets`, or forward again; reload the page afterwards.
+        fn undo_sheets(self: &mut LibraryHandle, redo: bool) -> Result<()>;
+        fn can_undo_sheets(self: &LibraryHandle) -> bool;
+        fn can_redo_sheets(self: &LibraryHandle) -> bool;
+        fn drop_sheet_redo(self: &mut LibraryHandle);
         /// Queues the open page's unread lines; their images are drawn on the recognizer's thread.
         fn queue_recognition(
             self: &LibraryHandle,
@@ -535,6 +554,24 @@ pub mod qobject {
         fn has_selection_drag(self: &CanvasEngine) -> bool;
         fn focus_rect(self: &mut CanvasEngine, x: f64, y: f64, w: f64, h: f64);
         fn focus_sheet(self: &mut CanvasEngine, index: usize);
+        /// Selecting the PDF's text, from places on the screen; false away from any text.
+        fn begin_text_selection(self: &mut CanvasEngine, x: f64, y: f64) -> bool;
+        fn extend_text_selection(self: &mut CanvasEngine, x: f64, y: f64);
+        fn grab_text_selection(self: &mut CanvasEngine, first: bool);
+        fn select_word(self: &mut CanvasEngine, x: f64, y: f64) -> bool;
+        fn select_sheet_text(self: &mut CanvasEngine);
+        fn clear_text_selection(self: &mut CanvasEngine);
+        fn selected_text(self: &CanvasEngine) -> String;
+        /// The first and the last selected line on the screen: x, y, width and height each.
+        fn text_selection_ends(self: &CanvasEngine) -> Vec<f64>;
+        fn highlight_selected_text(self: &mut CanvasEngine, r: f32, g: f32, b: f32);
+        fn bookmarks(self: &CanvasEngine) -> Vec<BookmarkRow>;
+        /// Marks a sheet or takes its mark away; -1 is the place in view. Returns the new
+        /// bookmark's index, or -1.
+        fn toggle_bookmark(self: &mut CanvasEngine, sheet: i32) -> i32;
+        fn rename_bookmark(self: &mut CanvasEngine, index: usize, title: &str);
+        fn remove_bookmark(self: &mut CanvasEngine, index: usize);
+        fn focus_bookmark(self: &mut CanvasEngine, index: usize);
         fn clear_mark(self: &mut CanvasEngine);
         fn begin_math(
             self: &mut CanvasEngine,

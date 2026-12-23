@@ -171,9 +171,9 @@ public:
         } else if (cmd == u"mouse") {
             // `mouse x,y x,y`: a left-button drag between two window points.
             mouseDrag(parsePoint(args.value(0)).toPoint(), parsePoint(args.value(1)).toPoint());
-        } else if (cmd == u"click-item" || cmd == u"right-click-item") {
-            const Qt::MouseButton button = cmd == u"click-item" ? Qt::LeftButton : Qt::RightButton;
-            if (!clickItem(rest, button))
+        } else if (cmd == u"click-item" || cmd == u"right-click-item" || cmd == u"ctrl-click-item") {
+            const Qt::MouseButton button = cmd == u"right-click-item" ? Qt::RightButton : Qt::LeftButton;
+            if (!clickItem(rest, button, cmd == u"ctrl-click-item" ? Qt::ControlModifier : Qt::NoModifier))
                 return fail(QStringLiteral("no visible item named ") + rest);
         } else if (cmd == u"pen-tap") {
             QQuickItem *item = findItem(m_window->contentItem(), rest);
@@ -244,8 +244,12 @@ public:
                 return fail(QStringLiteral("export-folder failed"));
         } else if (cmd == u"expect-pdf-pages") {
             // Counts page objects: enough for files Ductus wrote itself.
-            const QString path = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/')
+            QString path = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/')
                 + rest.section(QLatin1Char('|'), 0, 0).trimmed();
+            // `folder/*.pdf` is the newest of them.
+            if (const QFileInfo info(path); info.fileName().contains(QLatin1Char('*')))
+                path = info.path() + QLatin1Char('/')
+                    + info.dir().entryList({info.fileName()}, QDir::Files, QDir::Time).value(0);
             const int expected = rest.section(QLatin1Char('|'), 1).trimmed().toInt();
             int pages = -1;
             for (int tries = 0; tries < 50 && pages != expected; ++tries) {
@@ -255,7 +259,13 @@ public:
                 if (!file.open(QIODevice::ReadOnly))
                     continue;
                 static const QRegularExpression page(QStringLiteral("/Type\\s*/Page(?![s\\w])"));
-                pages = int(QString::fromLatin1(file.readAll()).count(page));
+                const QString text = QString::fromLatin1(file.readAll());
+                pages = int(text.count(page));
+                // A page written on is in the file twice; the page tree Ductus writes has the count.
+                static const QRegularExpression tree(
+                    QStringLiteral("/Type\\s*/Pages\\s*/Kids\\s*\\[[^\\]]*\\]\\s*/Count (\\d+)"));
+                for (const auto &m : tree.globalMatch(text))
+                    pages = m.captured(1).toInt();
             }
             if (pages != expected)
                 return fail(QStringLiteral("%1 has %2 pages, expected %3").arg(path).arg(pages).arg(expected));
@@ -280,6 +290,10 @@ public:
             if (!ok)
                 return fail(cmd + QStringLiteral(": ") + rest);
             QTest::qWait(100);
+        } else if (cmd == u"expect-clipboard") {
+            const QString text = QGuiApplication::clipboard()->text();
+            if (text != rest)
+                return fail(QStringLiteral("the clipboard holds \"%1\"").arg(text));
         } else if (cmd == u"clipboard-image") {
             const QImage image(rest);
             if (image.isNull())
@@ -585,14 +599,14 @@ private:
         }
     }
 
-    bool clickItem(const QString &name, Qt::MouseButton button)
+    bool clickItem(const QString &name, Qt::MouseButton button, Qt::KeyboardModifiers modifiers = {})
     {
         QQuickItem *item = findItem(m_window->contentItem(), name);
         if (!item)
             return false;
         reveal(item);
         const QPointF center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
-        QTest::mouseClick(m_window, button, {}, center.toPoint());
+        QTest::mouseClick(m_window, button, modifiers, center.toPoint());
         QTest::qWait(60);
         return true;
     }

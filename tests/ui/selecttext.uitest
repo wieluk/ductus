@@ -1,0 +1,46 @@
+# Selecting a PDF's text: with the pen, a double click and a finger; copied, highlighted, searched for.
+size 1300 900
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 700
+click-item tab_draw
+click-item toolSelectText
+wait 100
+pen p=0.6 524,255 640,257
+wait 200
+expect-prop canvas textSelected true
+shot selected
+key Ctrl+C
+expect-clipboard Lecture 3
+# Away from the text nothing is selected.
+click 900,600
+expect-prop canvas textSelected false
+click 575,255
+click 575,255
+wait 100
+key Ctrl+C
+expect-clipboard Lecture
+key Escape
+expect-prop canvas textSelected false
+# A finger takes the word, and the handle takes in the rest.
+wait 700
+touch 575,255
+wait 200
+expect-prop canvas textSelected true
+shot word
+mouse 605,277 650,279
+wait 100
+shot handle
+key Ctrl+C
+expect-clipboard Lecture 3
+click-item pdfTextHighlight1
+wait 200
+expect-prop canvas textSelected false
+expect-prop canvas canUndo true
+shot highlighted
+wait 1000
+key Ctrl+A
+wait 100
+expect-prop canvas textSelected true
+click-item pdfTextSearch
+wait 500
+shot search

@@ -4,9 +4,9 @@ use crate::Error;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use ductus_core::{
-    Document, Image, InkPoint, Item, ItemRef, LinePattern, MathBox, Orientation, PageBackground,
-    PageKind, PageSettings, PaperSize, PatternStyle, Rgba, Stroke, StrokeId, StrokeStyle, TextBox,
-    Tool, UNITS_PER_MM,
+    Bookmark, Document, Image, InkPoint, Item, ItemRef, LinePattern, MathBox, Orientation,
+    PageBackground, PageKind, PageSettings, PaperSize, PatternStyle, Rgba, Stroke, StrokeId,
+    StrokeStyle, TextBox, Tool, UNITS_PER_MM,
 };
 use kurbo::{BezPath, PathEl, Rect};
 use quick_xml::NsReader;
@@ -827,6 +827,20 @@ pub fn write_page(page: &PageFile) -> String {
         }
         svg.push_str("</g>\n");
     }
+    if !doc.bookmarks().is_empty() {
+        svg.push_str(r#"<g dx:layer="bookmarks">"#);
+        for b in doc.bookmarks() {
+            write!(
+                svg,
+                r#"<g dx:bookmark="{}" dx:x="{}" dx:y="{}"/>"#,
+                escape_attr(&b.title),
+                num(b.x, 2),
+                num(b.y, 2)
+            )
+            .unwrap();
+        }
+        svg.push_str("</g>\n");
+    }
     svg.push_str("</svg>\n");
     svg
 }
@@ -911,6 +925,7 @@ pub fn read_page(svg: &str) -> Result<PageFile, Error> {
     // In file order, which is the stacking order.
     let mut items = Vec::new();
     let mut recognized = Vec::new();
+    let mut bookmarks = Vec::new();
     let mut pictures = BTreeMap::new();
     let mut saw_root = false;
     let mut pdf = None;
@@ -1043,6 +1058,14 @@ pub fn read_page(svg: &str) -> Result<PageFile, Error> {
                     lang: dx.get("lang").cloned(),
                 });
             }
+            "g" if dx.contains_key("bookmark") => {
+                let number = |key: &str| dx.get(key).and_then(|v| v.parse::<f64>().ok());
+                if let (Some(title), Some(x), Some(y)) =
+                    (dx.get("bookmark").cloned(), number("x"), number("y"))
+                {
+                    bookmarks.push(Bookmark { x, y, title });
+                }
+            }
             "g" => {
                 let Some(source) = dx.get("src") else {
                     continue;
@@ -1132,6 +1155,7 @@ pub fn read_page(svg: &str) -> Result<PageFile, Error> {
     };
     let mut document = Document::with_items(PageSettings { kind, background }, items);
     document.set_pdf_sheets(pdf_sheets);
+    document.set_bookmarks(bookmarks);
     Ok(PageFile {
         id: id.unwrap_or_else(crate::new_id),
         document,

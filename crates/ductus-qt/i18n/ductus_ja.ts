@@ -554,6 +554,16 @@
         <source>Undo</source>
         <translation>元に戻す</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) deleted.</source>
+        <translation>
+            <numerusform>%n ページを削除しました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Page deleted.</source>
+        <translation>ページを削除しました。</translation>
+    </message>
     <message>
         <source>Download “%1” first, then try again.</source>
         <translation>まず「%1」をダウンロードしてから、もう一度お試しください。</translation>
@@ -697,6 +707,18 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Import as note pages</source>
         <translation>ノートページとして取り込む</translation>
+    </message>
+    <message>
+        <source>Bookmark removed.</source>
+        <translation>ブックマークを削除しました。</translation>
+    </message>
+    <message>
+        <source>Bookmark added.</source>
+        <translation>ブックマークを追加しました。</translation>
+    </message>
+    <message>
+        <source>Name it</source>
+        <translation>名前を付ける</translation>
     </message>
     <message>
         <source>Page</source>
@@ -1180,16 +1202,54 @@ Create one with the + button, or make a folder a notebook under Folders.</source
 <context>
     <name>PagesPanel</name>
     <message>
+        <source>Remove bookmark</source>
+        <translation>ブックマークを削除</translation>
+    </message>
+    <message>
+        <source>Add bookmark</source>
+        <translation>ブックマークを追加</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>左に回転</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>右に回転</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上へ移動</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下へ移動</translation>
+    </message>
+    <message>
+        <source>Add blank page after</source>
+        <translation>後ろに空白ページを追加</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n page(s)</source>
+        <translation>
+            <numerusform>%n ページを削除</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete page</source>
+        <translation>ページを削除</translation>
+    </message>
+    <message>
         <source>Pages</source>
         <translation>ページ</translation>
     </message>
     <message>
-        <source>Contents</source>
-        <translation>目次</translation>
-    </message>
-    <message>
         <source>The PDF&apos;s table of contents</source>
         <translation>PDFの目次</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>ブックマーク</translation>
     </message>
     <message>
         <source>Page %1</source>
@@ -1200,8 +1260,44 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>%1、%2ページ</translation>
     </message>
     <message>
+        <source>Mark a page to find it again quickly.</source>
+        <translation>ページに印を付けると、すぐに見つけられます。</translation>
+    </message>
+    <message>
+        <source>Bookmark %1</source>
+        <translation>ブックマーク %1</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>その他</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>名前を変更</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Mark page %1</source>
+        <translation>%1 ページに印を付ける</translation>
+    </message>
+    <message>
+        <source>Mark this place</source>
+        <translation>この場所に印を付ける</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>この場所にブックマークを付ける、または外す (Ctrl+D)</translation>
+    </message>
+    <message>
         <source>Go to page</source>
         <translation>ページへ移動</translation>
+    </message>
+    <message>
+        <source>Move, rotate or delete pages</source>
+        <translation>ページを移動、回転、削除</translation>
     </message>
 </context>
 <context>
@@ -1264,6 +1360,25 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PdfTextBar</name>
+    <message>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Copy (Ctrl+C)</source>
+        <translation>コピー（Ctrl+C）</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>ハイライト</translation>
+    </message>
+    <message>
+        <source>Search for it in all pages</source>
+        <translation>すべてのページで検索</translation>
+    </message>
+</context>
+<context>
     <name>PenBar</name>
     <message>
         <source>Lasso</source>
@@ -1308,6 +1423,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space</source>
         <translation>スペースを挿入</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>PDF のテキストを選択</translation>
     </message>
     <message>
         <source>Auto shapes</source>
@@ -1587,6 +1706,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>テキスト：ページをクリックして入力、テキストボックスをクリックして編集</translation>
     </message>
     <message>
+        <source>Select the PDF&apos;s text: drag over it to copy, highlight or search for it; double-click for a word</source>
+        <translation>PDF のテキストを選択: ドラッグしてコピー、ハイライト、検索。ダブルクリックで単語を選択</translation>
+    </message>
+    <message>
         <source>Notes file…</source>
         <translation>ノートファイル…</translation>
     </message>
@@ -1727,6 +1850,18 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>インクまたはスクリーンショットを貼り付け（Ctrl+V）</translation>
     </message>
     <message>
+        <source>Bookmark</source>
+        <translation>ブックマーク</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>この場所にブックマークを付ける、または外す (Ctrl+D)</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, a PDF&apos;s contents and your bookmarks (Ctrl+G goes to a page)</source>
+        <translation>ページの縮小表示、PDF の目次、ブックマーク (Ctrl+G でページへ移動)</translation>
+    </message>
+    <message>
         <source>Dark pages</source>
         <translation>暗いページ</translation>
     </message>
@@ -1849,10 +1984,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pages</source>
         <translation>ページ</translation>
-    </message>
-    <message>
-        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
-        <translation>ページのサムネイルとPDFの目次（Ctrl+Gでページへ移動）</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -2189,6 +2320,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space</source>
         <translation>スペースを挿入</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>PDF のテキストを選択</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

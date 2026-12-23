@@ -118,6 +118,14 @@ class InkCanvas : public QQuickItem
     /// 0 on an endless page.
     Q_PROPERTY(int sheetCount READ sheetCount NOTIFY sheetsChanged)
     /// The sheet in the middle of the view, from 0; -1 without sheets.
+    /// Selected text of the PDF, and its first and last line in this item's coordinates.
+    Q_PROPERTY(bool textSelected READ textSelected NOTIFY textSelectionChanged)
+    Q_PROPERTY(QRectF textSelectionStart READ textSelectionStart NOTIFY textSelectionChanged)
+    Q_PROPERTY(QRectF textSelectionEnd READ textSelectionEnd NOTIFY textSelectionChanged)
+    /// It is being dragged over the text right now.
+    Q_PROPERTY(bool selectingText READ selectingText NOTIFY textSelectionChanged)
+    /// { title, sheet } each, in page order; `sheet` is -1 on an endless page.
+    Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY bookmarksChanged)
     Q_PROPERTY(int currentSheet READ currentSheet NOTIFY sheetsChanged)
     /// The straightedge (see setRuler) is out.
     Q_PROPERTY(bool rulerVisible READ rulerVisible WRITE setRulerVisible NOTIFY rulerVisibleChanged)
@@ -168,7 +176,7 @@ class InkCanvas : public QQuickItem
 
 public:
     /// Text and Math aren't engine tools: they place boxes.
-    enum Tool { Pen, Highlighter, Eraser, Lasso, Text, Math, Hand, Space };
+    enum Tool { Pen, Highlighter, Eraser, Lasso, Text, Math, Hand, Space, SelectText };
     Q_ENUM(Tool)
 
     explicit InkCanvas(QQuickItem *parent = nullptr);
@@ -196,6 +204,11 @@ public:
     void setFit(int fit);
     int sheetCount() const { return m_sheetCount; }
     int currentSheet() const { return m_currentSheet; }
+    QVariantList bookmarks() const { return m_bookmarks; }
+    bool textSelected() const { return !m_textSelectionStart.isNull(); }
+    QRectF textSelectionStart() const { return m_textSelectionStart; }
+    QRectF textSelectionEnd() const { return m_textSelectionEnd; }
+    bool selectingText() const { return m_selectingText; }
     bool rulerVisible() const { return m_rulerVisible; }
     void setRulerVisible(bool on);
     int touchMode() const { return m_touchMode; }
@@ -308,12 +321,27 @@ public:
     Q_INVOKABLE void cancelMath();
     void focusDocRect(const QRectF &rect);
     Q_INVOKABLE void focusSheet(int index);
+    Q_INVOKABLE QString selectedText() const;
+    Q_INVOKABLE void highlightSelectedText(const QColor &color);
+    /// Takes hold of one end of the selected text; the next call moves it.
+    Q_INVOKABLE void grabTextSelection(bool first);
+    Q_INVOKABLE void moveTextSelection(QPointF position);
+    /// Marks a sheet or takes its mark away; -1 is the place in view. Returns the new bookmark's
+    /// index, or -1.
+    Q_INVOKABLE int toggleBookmark(int sheet = -1);
+    Q_INVOKABLE void renameBookmark(int index, const QString &title);
+    Q_INVOKABLE void removeBookmark(int index);
+    Q_INVOKABLE void focusBookmark(int index);
     /// The PDF's table of contents: { depth, title, sheet } each.
     Q_INVOKABLE QVariantList contents() const;
     /// The straightedge, in this item's coordinates; `length` 0 when it is put away.
     Q_INVOKABLE void setRuler(QPointF center, qreal degrees, qreal length, qreal width);
 
+    /// Changes to the page beyond the ink, such as moved PDF pages, are undone once the ink's are.
+    void setPageSteps(bool undo, bool redo);
+
 Q_SIGNALS:
+    void pageStepRequested(bool redo);
     /// The page changed on screen: its InkLayer items repaint too.
     void repainted();
     void bandsChanged();
@@ -328,6 +356,8 @@ Q_SIGNALS:
     void viewChanged();
     void fitChanged();
     void sheetsChanged();
+    void bookmarksChanged();
+    void textSelectionChanged();
     void rulerVisibleChanged();
     /// What the pen reports, on or off the page: position in the scene, pressure (0 to 1), tilt in
     /// degrees, `button` 0 none, 1, 2 or 3 for the eraser end, and whether the tip touches.
@@ -407,6 +437,10 @@ private:
     bool insertFromMime(const QMimeData *mime, QPointF at);
     void viewMoved();
     void updateSheets();
+    void updateBookmarks();
+    void updateTextSelection();
+    bool beginTextSelection(QPointF position);
+    void endTextSelection();
     void showPenTip(QPointF position);
     void hidePenTip();
     void hideCursor(bool hide);
@@ -456,6 +490,15 @@ private:
     bool m_rulerVisible = false;
     int m_fit = 0;
     int m_sheetCount = 0;
+    QVariantList m_bookmarks;
+    QRectF m_textSelectionStart;
+    QRectF m_textSelectionEnd;
+    bool m_selectingText = false;
+    /// The last press on PDF text: a second one there selects the word.
+    QPointF m_textPress;
+    QElapsedTimer m_textPressTime;
+    bool m_pageUndo = false;
+    bool m_pageRedo = false;
     int m_currentSheet = -1;
     /// Pen button, second pen button, eraser end.
     std::array<int, 3> m_penButtonTools{Eraser, Eraser, Eraser};
@@ -480,6 +523,7 @@ private:
     QPointF m_holdAnchor;
     bool m_textTool = false;
     bool m_mathTool = false;
+    bool m_selectTextTool = false;
     QRectF m_mathDraftRect;
     TextBoxModel m_texts;
     /// The system clipboard changed after our last ink copy.

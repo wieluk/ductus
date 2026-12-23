@@ -7,6 +7,7 @@ AbstractButton {
 
     property color swatch
     property bool selected: false
+    property string tip: swatch.toString()
 
     implicitWidth: 28
     implicitHeight: 28
@@ -19,7 +20,7 @@ AbstractButton {
     onHoveredChanged: if (!hovered) tipDismissed = false
     ToolTip.visible: hovered && !tipDismissed
     ToolTip.delay: 600
-    ToolTip.text: swatch.toString()
+    ToolTip.text: tip
 
     contentItem: Item {}
     background: Item {

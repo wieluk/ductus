@@ -14,10 +14,12 @@ const KEY_TILT: &str = "DuctusTilt";
 const KEY_TOOL: &str = "DuctusTool";
 const KEY_WIDTH: &str = "DuctusWidth";
 const KEY_LINE: &str = "DuctusLine";
-const KEY_BASE: &str = "DuctusBase";
+pub(crate) const KEY_BASE: &str = "DuctusBase";
 
+mod bookmarks;
 mod lines;
 mod objects;
+pub use bookmarks::{PageBookmark, add_bookmarks, read_bookmarks};
 pub use lines::{ReadLine, read_lines};
 pub use objects::{PageObject, PlacedObject, read_objects};
 
@@ -462,19 +464,34 @@ fn add_annotation(
 }
 
 pub(crate) fn write_ink(bytes: &[u8], ink: &[PageInk]) -> Result<Vec<u8>, Error> {
-    write_annotations(bytes, ink, &[], &[], &[])
+    let additions = Additions {
+        ink,
+        ..Additions::default()
+    };
+    write_annotations(bytes, &additions)
 }
 
-/// Our ink, text boxes, formulas, pictures and the text read from ink replace the ones saved before, in one update.
-/// `text_layer` is a PDF with a page per page of this one and the text boxes laid out on it;
-/// without it they are set in plain Helvetica.
-pub fn write_annotations(
-    bytes: &[u8],
-    ink: &[PageInk],
-    objects: &[PlacedObject],
-    lines: &[ReadLine],
-    text_layer: &[u8],
-) -> Result<Vec<u8>, Error> {
+/// What is written into a PDF.
+#[derive(Default)]
+pub struct Additions<'a> {
+    pub ink: &'a [PageInk],
+    pub objects: &'a [PlacedObject],
+    pub lines: &'a [ReadLine],
+    pub bookmarks: &'a [PageBookmark],
+    /// A PDF with a page per page of this one and the text boxes laid out on it;
+    /// without it they are set in plain Helvetica.
+    pub text_layer: &'a [u8],
+}
+
+/// They replace the ones saved before, in one update.
+pub fn write_annotations(bytes: &[u8], additions: &Additions) -> Result<Vec<u8>, Error> {
+    let &Additions {
+        ink,
+        objects,
+        lines,
+        bookmarks,
+        text_layer,
+    } = additions;
     let base_len = base_length(bytes);
     let base = &bytes[..base_len];
     let mut inc = IncrementalDocument::load_from(base)?;
@@ -530,6 +547,7 @@ pub fn write_annotations(
         dict.set("Annots", Object::Array(annots));
         lines::set_lines(dict, &new_lines);
     }
+    bookmarks::set_bookmarks(&mut inc, &prev, bookmarks)?;
     inc.new_document
         .trailer
         .set(KEY_BASE, Object::Integer(base_len as i64));
@@ -542,7 +560,7 @@ pub fn write_annotations(
 pub fn strip_ductus_annotations(bytes: &[u8]) -> Result<Vec<u8>, Error> {
     let mut doc = Document::load_mem(bytes)?;
     let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
-    let mut changed = false;
+    let mut changed = bookmarks::strip_bookmarks(&mut doc)?;
     for page in pages {
         let existing = page_annotations(&doc, page);
         if !existing.iter().any(is_ours) {

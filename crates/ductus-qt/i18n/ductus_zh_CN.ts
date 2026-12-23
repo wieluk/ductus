@@ -554,6 +554,16 @@
         <source>Undo</source>
         <translation>撤销</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) deleted.</source>
+        <translation>
+            <numerusform>已删除 %n 页。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Page deleted.</source>
+        <translation>页面已删除。</translation>
+    </message>
     <message>
         <source>Download “%1” first, then try again.</source>
         <translation>请先下载“%1”，然后再试。</translation>
@@ -697,6 +707,18 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Import as note pages</source>
         <translation>作为笔记页面导入</translation>
+    </message>
+    <message>
+        <source>Bookmark removed.</source>
+        <translation>书签已移除。</translation>
+    </message>
+    <message>
+        <source>Bookmark added.</source>
+        <translation>书签已添加。</translation>
+    </message>
+    <message>
+        <source>Name it</source>
+        <translation>命名</translation>
     </message>
     <message>
         <source>Page</source>
@@ -1180,16 +1202,54 @@ Create one with the + button, or make a folder a notebook under Folders.</source
 <context>
     <name>PagesPanel</name>
     <message>
+        <source>Remove bookmark</source>
+        <translation>移除书签</translation>
+    </message>
+    <message>
+        <source>Add bookmark</source>
+        <translation>添加书签</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>向左旋转</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>向右旋转</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <source>Add blank page after</source>
+        <translation>在后面添加空白页</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n page(s)</source>
+        <translation>
+            <numerusform>删除 %n 页</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete page</source>
+        <translation>删除页面</translation>
+    </message>
+    <message>
         <source>Pages</source>
         <translation>页面</translation>
     </message>
     <message>
-        <source>Contents</source>
-        <translation>目录</translation>
-    </message>
-    <message>
         <source>The PDF&apos;s table of contents</source>
         <translation>PDF 的目录</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>书签</translation>
     </message>
     <message>
         <source>Page %1</source>
@@ -1200,8 +1260,44 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>%1，第 %2 页</translation>
     </message>
     <message>
+        <source>Mark a page to find it again quickly.</source>
+        <translation>标记页面以便快速找到。</translation>
+    </message>
+    <message>
+        <source>Bookmark %1</source>
+        <translation>书签 %1</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Mark page %1</source>
+        <translation>标记第 %1 页</translation>
+    </message>
+    <message>
+        <source>Mark this place</source>
+        <translation>标记此处</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>标记此处或移除标记 (Ctrl+D)</translation>
+    </message>
+    <message>
         <source>Go to page</source>
         <translation>转到页面</translation>
+    </message>
+    <message>
+        <source>Move, rotate or delete pages</source>
+        <translation>移动、旋转或删除页面</translation>
     </message>
 </context>
 <context>
@@ -1264,6 +1360,25 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PdfTextBar</name>
+    <message>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Copy (Ctrl+C)</source>
+        <translation>复制（Ctrl+C）</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>高亮</translation>
+    </message>
+    <message>
+        <source>Search for it in all pages</source>
+        <translation>在所有页面中搜索</translation>
+    </message>
+</context>
+<context>
     <name>PenBar</name>
     <message>
         <source>Lasso</source>
@@ -1308,6 +1423,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space</source>
         <translation>插入空白</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>选择 PDF 文字</translation>
     </message>
     <message>
         <source>Auto shapes</source>
@@ -1587,6 +1706,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>文字：点击页面输入；点击文本框可编辑</translation>
     </message>
     <message>
+        <source>Select the PDF&apos;s text: drag over it to copy, highlight or search for it; double-click for a word</source>
+        <translation>选择 PDF 文字：拖过文字即可复制、高亮或搜索；双击选择一个词</translation>
+    </message>
+    <message>
         <source>Notes file…</source>
         <translation>笔记文件…</translation>
     </message>
@@ -1727,6 +1850,18 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>粘贴笔迹或屏幕截图（Ctrl+V）</translation>
     </message>
     <message>
+        <source>Bookmark</source>
+        <translation>书签</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>标记此处或移除标记 (Ctrl+D)</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, a PDF&apos;s contents and your bookmarks (Ctrl+G goes to a page)</source>
+        <translation>页面缩略图、PDF 目录和您的书签（Ctrl+G 转到页面）</translation>
+    </message>
+    <message>
         <source>Dark pages</source>
         <translation>深色页面</translation>
     </message>
@@ -1849,10 +1984,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pages</source>
         <translation>页面</translation>
-    </message>
-    <message>
-        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
-        <translation>页面缩略图和 PDF 目录（Ctrl+G 转到页面）</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -2189,6 +2320,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert space</source>
         <translation>插入空白</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>选择 PDF 文字</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

@@ -6,7 +6,7 @@ use crate::saver::Saver;
 use ductus_core::{Document, Item, PageKind, PageSettings, Rgba};
 use ductus_format::library::pdf_stem;
 use ductus_format::{Filter, Library, Node, NodeKind, PageFile};
-use ductus_pdf::{PdfFile, PdfPainter};
+use ductus_pdf::{Additions, PdfFile, PdfPainter};
 use std::collections::HashSet;
 use std::path::Path;
 use std::rc::Rc;
@@ -150,7 +150,7 @@ fn lines_for_pdf(
         .iter()
         .filter_map(|line| {
             let read = recognized.iter().find(|r| r.key == line.key)?;
-            let page = ductus_pdf::sheet_at(&sheets, line.rect.y0)?;
+            let page = ductus_core::sheet_at(&sheets, line.rect.y0)?;
             let (x0, y0, _, _) = sheets[page];
             Some(ductus_pdf::ReadLine {
                 page,
@@ -205,10 +205,14 @@ fn lines_from_pdf(
         .collect()
 }
 
+mod sheets;
+use sheets::SheetHistory;
+
 struct OpenPage {
     disk: DiskVersion,
     path: String,
     kind: OpenKind,
+    sheets: SheetHistory,
 }
 
 struct TreeView<'a> {
@@ -231,6 +235,8 @@ pub struct LibraryHandle {
     open: Option<OpenPage>,
     /// The page in the other half of a side-by-side view; `swap_open` makes it the open one.
     parked: Option<OpenPage>,
+    /// For the page about to be loaded again after its sheets changed.
+    next_sheets: SheetHistory,
 }
 
 type Result<T> = std::result::Result<T, ductus_format::Error>;
@@ -246,6 +252,7 @@ pub fn open_library(root: &str, data_dir: &str) -> Result<Box<LibraryHandle>> {
         conflict: Arc::default(),
         open: None,
         parked: None,
+        next_sheets: SheetHistory::default(),
     }))
 }
 
@@ -835,11 +842,13 @@ impl LibraryHandle {
     pub fn load_into(&mut self, path: &str, canvas: &mut CanvasEngine) -> Result<()> {
         // Opening another page needn't wait for the one just left to be written.
         self.saver.wait_for(path);
+        let sheets = std::mem::take(&mut self.next_sheets);
         if is_pdf_path(path) {
             let (bytes, disk) = DiskVersion::read(&self.library.abs(path))?;
             let ink = ductus_pdf::read_ink(&bytes).map_err(pdf_error)?;
             let placed = ductus_pdf::read_objects(&bytes).map_err(pdf_error)?;
             let lines = ductus_pdf::read_lines(&bytes).map_err(pdf_error)?;
+            let bookmarks = ductus_pdf::read_bookmarks(&bytes).map_err(pdf_error)?;
             // pdfium shows the PDF without our ink and objects, which the canvas draws.
             let display = ductus_pdf::strip_ductus_annotations(&bytes).map_err(pdf_error)?;
             let file = open_pdf(display)?;
@@ -869,6 +878,7 @@ impl LibraryHandle {
                 },
                 items,
             );
+            doc.set_bookmarks(ductus_pdf::document_bookmarks(&sizes, bookmarks));
             doc.set_pdf_sheets(sizes);
             let c = canvas.canvas_mut();
             c.set_sheet_painter(Some(Box::new(PdfPainter(file))));
@@ -877,6 +887,7 @@ impl LibraryHandle {
                 path: path.to_owned(),
                 kind: OpenKind::Pdf { recognized },
                 disk,
+                sheets,
             });
             // Parsing the PDF and dropping the previous page freed a lot.
             ductus_core::release_freed_memory();
@@ -905,6 +916,7 @@ impl LibraryHandle {
         self.open = Some(OpenPage {
             path: path.to_owned(),
             disk,
+            sheets,
             kind: OpenKind::Svg {
                 id: page.id,
                 pdf: page.pdf,
@@ -978,17 +990,19 @@ impl LibraryHandle {
                 let ink = ductus_pdf::ink_by_page(&doc);
                 let save = self.library.prepare_pdf_save(&path);
                 let text_layer = text_layer.to_vec();
+                let sheets = ductus_core::stack_sheets(doc.pdf_sheets());
                 self.saver.queue(&path, edited, move || {
                     let current = std::fs::read(save.path())?;
                     let lines = lines_for_pdf(&doc, &recognized);
-                    let updated = ductus_pdf::write_annotations(
-                        &current,
-                        &ink,
-                        &objects,
-                        &lines,
-                        &text_layer,
-                    )
-                    .map_err(pdf_error)?;
+                    let additions = Additions {
+                        ink: &ink,
+                        objects: &objects,
+                        lines: &lines,
+                        bookmarks: &ductus_pdf::bookmarks_by_page(&doc, &sheets),
+                        text_layer: &text_layer,
+                    };
+                    let updated =
+                        ductus_pdf::write_annotations(&current, &additions).map_err(pdf_error)?;
                     disk.write(&save, &updated, edited, &conflict)?;
                     // Rewriting the PDF parsed all of it.
                     drop((current, updated));
@@ -996,49 +1010,6 @@ impl LibraryHandle {
                     Ok(())
                 });
                 Ok(())
-            }
-        }
-    }
-
-    /// A blank page after the PDF page at `view_y`; notes below move down with their pages.
-    /// Reload the page afterwards.
-    pub fn insert_blank_sheet(&mut self, canvas: &CanvasEngine, view_y: f64) -> Result<()> {
-        let Some(open) = &self.open else {
-            return Ok(());
-        };
-        let path = open.path.clone();
-        let kind = match &open.kind {
-            OpenKind::Pdf { .. } => None,
-            OpenKind::Svg {
-                pdf: Some(name), ..
-            } => Some(name.clone()),
-            OpenKind::Svg { pdf: None, .. } => {
-                return Err(ductus_format::Error::Invalid(
-                    "Only pages with a PDF get blank PDF pages.".into(),
-                ));
-            }
-        };
-        // The controller flushed the current page before changing its structure.
-        let doc = canvas.canvas().document();
-        let sizes = doc.pdf_sheets().to_vec();
-        let sheets = ductus_core::stack_sheets(&sizes);
-        let after = sheets.iter().rposition(|s| s.1 <= view_y).unwrap_or(0);
-        match kind {
-            None => {
-                let bytes = self.lib().read_pdf(&path)?;
-                let updated = ductus_pdf::insert_blank_page(&bytes, after).map_err(pdf_error)?;
-                self.lib_mut().save_pdf(&path, &updated)
-            }
-            Some(name) => {
-                let bytes = self.lib().read_page_pdf(&path, &name)?;
-                let updated = ductus_pdf::insert_blank_page(&bytes, after).map_err(pdf_error)?;
-                let mut page = self.lib().load_page(&path)?;
-                if let Some(&(_, y, _, h)) = sheets.get(after) {
-                    page.document
-                        .shift_below(y + h, sizes[after].1 + ductus_core::SHEET_GAP);
-                }
-                self.lib().save_page_pdf(&path, &name, &updated)?;
-                self.lib_mut().save_page(&path, &page)
             }
         }
     }
@@ -1224,10 +1195,22 @@ impl LibraryHandle {
                 bytes = ductus_pdf::overlay_pages(&bytes, &maths).map_err(pdf_error)?;
             }
         }
-        if overlay.is_empty() {
+        if !overlay.is_empty() {
+            bytes = ductus_pdf::overlay_pages(&bytes, overlay).map_err(pdf_error)?;
+        }
+        let doc = canvas.canvas().document();
+        if doc.bookmarks().is_empty() {
             return Ok(bytes);
         }
-        ductus_pdf::overlay_pages(&bytes, overlay).map_err(pdf_error)
+        let areas: Vec<_> = self
+            .export_areas(canvas)
+            .as_chunks()
+            .0
+            .iter()
+            .map(|&[x, y, w, h]| (x, y, w, h))
+            .collect();
+        ductus_pdf::add_bookmarks(&bytes, &ductus_pdf::bookmarks_by_page(doc, &areas))
+            .map_err(pdf_error)
     }
 
     fn flattened(&self, canvas: &CanvasEngine) -> Result<Vec<u8>> {

@@ -353,8 +353,7 @@ fn trash_restores_entries_where_they_were() {
         .unwrap();
     lib.create_page("Math", "Series", PageSettings::default())
         .unwrap();
-    lib.save_page_pdf("Math/Limits", "source.pdf", b"pdf")
-        .unwrap();
+    let pdf = lib.add_page_pdf("Math/Limits", b"pdf").unwrap();
 
     let id = lib.delete("Math/Limits").unwrap();
     let trash = lib.trash().unwrap();
@@ -375,10 +374,7 @@ fn trash_restores_entries_where_they_were() {
         ["Limits", "Series"],
         "back in its place"
     );
-    assert_eq!(
-        lib.read_page_pdf("Math/Limits", "source.pdf").unwrap(),
-        b"pdf"
-    );
+    assert_eq!(lib.read_page_pdf("Math/Limits", &pdf).unwrap(), b"pdf");
     assert!(lib.trash().unwrap().is_empty());
 
     // Its folder is gone and its name is taken again: both are dealt with.
@@ -521,4 +517,34 @@ impl Library {
             children: self.scan("", true)?,
         })
     }
+}
+
+#[test]
+fn a_pages_pdfs_stay_while_its_versions_need_them() {
+    let (_d, mut lib) = lib();
+    let rel = lib
+        .create_pdf_page("", "Slides", b"first", vec![(300.0, 200.0)])
+        .unwrap();
+    let mut page = lib.load_page(&rel).unwrap();
+    lib.keep_version(&rel).unwrap();
+    page.pdf = Some(lib.add_page_pdf(&rel, b"second").unwrap());
+    lib.save_page(&rel, &page).unwrap();
+    let unused = lib.add_page_pdf(&rel, b"third").unwrap();
+    let undone = lib.add_page_pdf(&rel, b"fourth").unwrap();
+    lib.drop_unused_page_pdfs(&rel, std::slice::from_ref(&undone))
+        .unwrap();
+    assert!(lib.read_page_pdf(&rel, &unused).is_err());
+    for (name, bytes) in [
+        ("source.pdf", &b"first"[..]),
+        (page.pdf.as_ref().unwrap(), b"second"),
+        (&undone, b"fourth"),
+    ] {
+        assert_eq!(lib.read_page_pdf(&rel, name).unwrap(), bytes);
+    }
+    let saved = lib.versions(&rel).unwrap()[0].saved;
+    lib.restore_version(&rel, saved).unwrap();
+    assert_eq!(
+        lib.load_page(&rel).unwrap().pdf.as_deref(),
+        Some("source.pdf")
+    );
 }

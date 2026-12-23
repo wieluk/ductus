@@ -1,4 +1,4 @@
-use crate::{Document, Image, MathBox, PageSettings, Stroke, StrokeId, TextBox};
+use crate::{Bookmark, Document, Image, MathBox, PageSettings, Stroke, StrokeId, TextBox};
 
 #[derive(Debug, Clone)]
 pub enum Command {
@@ -43,6 +43,10 @@ pub enum Command {
         before: Vec<(StrokeId, i64)>,
         after: Vec<(StrokeId, i64)>,
     },
+    SetBookmarks {
+        before: Vec<Bookmark>,
+        after: Vec<Bookmark>,
+    },
     Batch(Vec<Command>),
 }
 
@@ -65,6 +69,11 @@ impl Command {
     pub fn set_settings(doc: &Document, new: PageSettings) -> Option<Command> {
         let old = *doc.settings();
         (old != new).then_some(Command::SetSettings { old, new })
+    }
+
+    pub fn set_bookmarks(doc: &Document, after: Vec<Bookmark>) -> Option<Command> {
+        let before = doc.bookmarks().to_vec();
+        (before != after).then_some(Command::SetBookmarks { before, after })
     }
 
     pub fn split(doc: &Document, id: StrokeId, pieces: Vec<Stroke>) -> Option<Command> {
@@ -176,6 +185,7 @@ impl Command {
             }
             Command::ReplaceMaths { after, .. } => doc.replace_maths(after),
             Command::Restack { after, .. } => doc.set_z(after),
+            Command::SetBookmarks { after, .. } => doc.set_bookmarks(after.clone()),
             Command::Batch(commands) => commands.iter().for_each(|c| c.apply(doc)),
         }
     }
@@ -242,6 +252,7 @@ impl Command {
             }
             Command::ReplaceMaths { before, .. } => doc.replace_maths(before),
             Command::Restack { before, .. } => doc.set_z(before),
+            Command::SetBookmarks { before, .. } => doc.set_bookmarks(before.clone()),
             Command::Batch(commands) => commands.iter().rev().for_each(|c| c.revert(doc)),
         }
     }

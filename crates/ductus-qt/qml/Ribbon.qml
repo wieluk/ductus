@@ -132,6 +132,16 @@ Rectangle {
             checked: ribbon.canvas.shownTool === InkCanvas.Text
             onClicked: ribbon.canvas.tool = InkCanvas.Text
         }
+        RibbonButton {
+            objectName: "toolSelectText"
+            // Only a PDF has text to select.
+            visible: ribbon.canvas.pageKind === "pdf" || checked
+            iconName: "select-text"
+            tip: qsTr("Select the PDF's text: drag over it to copy, highlight or search for it; double-click for a word")
+            checkable: true
+            checked: ribbon.canvas.shownTool === InkCanvas.SelectText
+            onClicked: ribbon.canvas.tool = InkCanvas.SelectText
+        }
     }
 
     component PatternButton: RibbonButton {
@@ -503,6 +513,20 @@ Rectangle {
                     enabled: ribbon.canvas.enabled
                     onClicked: ribbon.canvas.tool = InkCanvas.Math
                 }
+                Separator {}
+                RibbonButton {
+                    objectName: "insertBookmark"
+                    readonly property bool set: ribbon.canvas.bookmarks.some(b => b.sheet >= 0 && b.sheet === ribbon.canvas.currentSheet)
+                    iconName: set ? "bookmark-set" : "bookmark"
+                    text: qsTr("Bookmark")
+                    tip: qsTr("Mark this place, or remove its mark (Ctrl+D)")
+                    checkable: true
+                    // Clicking would otherwise replace the binding.
+                    onToggled: checked = Qt.binding(() => set)
+                    checked: set
+                    enabled: ribbon.canvas.enabled
+                    onClicked: ribbon.window.toggleBookmark()
+                }
                 Item { Layout.fillWidth: true }
             }
 
@@ -629,9 +653,9 @@ Rectangle {
                     objectName: "pagesPanelToggle"
                     iconName: "pages"
                     text: qsTr("Pages")
-                    tip: qsTr("Small pictures of the pages, and a PDF's contents (Ctrl+G goes to a page)")
+                    tip: qsTr("Small pictures of the pages, a PDF's contents and your bookmarks (Ctrl+G goes to a page)")
                     checkable: true
-                    enabled: ribbon.canvas.sheetCount > 0
+                    enabled: ribbon.canvas.sheetCount > 0 || ribbon.canvas.bookmarks.length > 0
                     checked: enabled && ribbon.window.pagesPanelVisible
                     onClicked: ribbon.window.pagesPanelVisible = checked
                 }

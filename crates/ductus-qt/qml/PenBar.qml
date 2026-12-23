@@ -33,6 +33,7 @@ Rectangle {
         { tool: "space", icon: "space", label: qsTr("Insert space") },
         { tool: "text", icon: "text", label: qsTr("Text") },
         { tool: "math", icon: "math", label: qsTr("Math") },
+        { tool: "selectText", icon: "select-text", label: qsTr("Select PDF text") },
         { tool: "screenshot", icon: "screenshot", label: qsTr("Screenshot") },
         { tool: "picture", icon: "image", label: qsTr("Picture…") },
         { tool: "paste", icon: "paste", label: qsTr("Paste") },
@@ -111,6 +112,7 @@ Rectangle {
         case "space": return canvas.shownTool === InkCanvas.Space
         case "text": return canvas.shownTool === InkCanvas.Text
         case "math": return canvas.shownTool === InkCanvas.Math
+        case "selectText": return canvas.shownTool === InkCanvas.SelectText
         case "shapes": return canvas.shapeAssist
         case "ruler": return canvas.rulerVisible
         case "touch": return canvas.touchMode === 2
@@ -126,6 +128,7 @@ Rectangle {
         case "space": canvas.tool = InkCanvas.Space; break
         case "text": canvas.tool = InkCanvas.Text; break
         case "math": canvas.tool = InkCanvas.Math; break
+        case "selectText": canvas.tool = InkCanvas.SelectText; break
         case "screenshot": screenshotRequested(); break
         case "picture": pictureRequested(); break
         case "paste": canvas.paste(); break

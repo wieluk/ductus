@@ -46,7 +46,7 @@ expect-pdf-pages My Notebook/lecture.pdf | 4
 click-item row_My Notebook/lecture 2
 click-item tab_page
 click-item insertBlankPage
-expect-pdf-pages My Notebook/lecture 2.assets/source.pdf | 4
+expect-pdf-pages My Notebook/lecture 2.assets/*.pdf | 4
 # A whole notebook in one PDF: the notes page and both lectures (4 pages each now); the open
 # page stays open.
 export-folder My Notebook | notebook.pdf

@@ -1,6 +1,7 @@
 use crate::Error;
 use ductus_core::{
-    Document, PageKind, PatternStyle, Rgba, SHEET_GAP, Tool, UNITS_PER_MM, UNITS_PER_POINT,
+    Bookmark, Document, PageKind, PatternStyle, Rgba, SheetRect, Tool, UNITS_PER_MM,
+    UNITS_PER_POINT,
 };
 use kurbo::{BezPath, PathEl, Point, Rect, Shape};
 use lopdf::content::{Content, Operation};
@@ -295,7 +296,7 @@ pub fn ink_by_page(doc: &Document) -> Vec<crate::PageInk> {
         .iter()
         .filter_map(|stroke| {
             let first = stroke.points.first()?;
-            let index = sheet_at(&sheets, first.y)?;
+            let index = ductus_core::sheet_at(&sheets, first.y)?;
             let (x0, y0, _, _) = sheets[index];
             let mut local = stroke.clone();
             for p in &mut local.points {
@@ -308,14 +309,6 @@ pub fn ink_by_page(doc: &Document) -> Vec<crate::PageInk> {
             })
         })
         .collect()
-}
-
-/// The sheet a thing starting at `y` belongs to, like ink: the gap below a sheet still counts.
-pub fn sheet_at(sheets: &[(f64, f64, f64, f64)], y: f64) -> Option<usize> {
-    sheets
-        .iter()
-        .position(|&(_, top, _, h)| y < top + h + SHEET_GAP / 2.0)
-        .or(sheets.len().checked_sub(1))
 }
 
 /// Text boxes, formulas and pictures of a PDF written in place, by page in page units.
@@ -335,7 +328,7 @@ pub fn objects_by_page(
         .chain(maths)
         .chain(pictures)
         .filter_map(|object| {
-            let page = sheet_at(&sheets, object.rect().y0)?;
+            let page = ductus_core::sheet_at(&sheets, object.rect().y0)?;
             let (x0, y0, _, _) = sheets[page];
             Some(crate::PlacedObject {
                 page,
@@ -356,6 +349,39 @@ pub fn document_objects(
         .filter_map(|p| {
             let &(x0, y0, _, _) = sheets.get(p.page)?;
             Some(p.object.moved(x0, y0))
+        })
+        .collect()
+}
+
+/// `areas` are the pages of the PDF as they lie on the document.
+pub fn bookmarks_by_page(doc: &Document, areas: &[SheetRect]) -> Vec<crate::PageBookmark> {
+    doc.bookmarks()
+        .iter()
+        .filter_map(|b| {
+            let page = ductus_core::sheet_at(areas, b.y)?;
+            Some(crate::PageBookmark {
+                page,
+                y: b.y - areas[page].1,
+                title: b.title.clone(),
+            })
+        })
+        .collect()
+}
+
+pub fn document_bookmarks(
+    sizes: &[(f64, f64)],
+    bookmarks: Vec<crate::PageBookmark>,
+) -> Vec<Bookmark> {
+    let sheets = ductus_core::stack_sheets(sizes);
+    bookmarks
+        .into_iter()
+        .filter_map(|b| {
+            let &(x, y, _, _) = sheets.get(b.page)?;
+            Some(Bookmark {
+                x,
+                y: y + b.y,
+                title: b.title,
+            })
         })
         .collect()
 }
@@ -381,7 +407,7 @@ pub fn document_strokes(
 mod tests {
     use super::*;
     use ductus_core::{
-        InkPoint, Orientation, PageSettings, PaperSize, Stroke, StrokeId, StrokeStyle,
+        InkPoint, Orientation, PageSettings, PaperSize, SHEET_GAP, Stroke, StrokeId, StrokeStyle,
     };
 
     fn stroke(y: f64) -> Stroke {

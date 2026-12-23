@@ -438,6 +438,9 @@ void AppController::hookCanvas(InkCanvas *canvas)
         if (canvas == m_canvas)
             onCanvasEdited();
     });
+    // Not from within the canvas's own undo, as this loads another document into it.
+    connect(canvas, &InkCanvas::pageStepRequested, this,
+            [this, canvas](bool redo) { stepPages(canvas, redo); }, Qt::QueuedConnection);
 }
 
 QString AppController::otherPage() const
@@ -821,17 +824,62 @@ void AppController::followMove(const QString &from, const QString &to)
 
 void AppController::insertBlankPage()
 {
+    if (!m_canvas)
+        return;
+    QVariantList pages;
+    const int current = qMax(0, m_canvas->currentSheet());
+    for (int i = 0; i < m_canvas->sheetCount(); ++i) {
+        pages.append(QVariantMap{{QStringLiteral("from"), i}});
+        if (i == current)
+            pages.append(QVariantMap{{QStringLiteral("from"), i}, {QStringLiteral("blank"), true}});
+    }
+    if (arrangePages(pages))
+        Q_EMIT notice(tr("Blank page added."));
+}
+
+bool AppController::arrangePages(const QVariantList &pages)
+{
+    rust::Vec<SheetMove> sheets;
+    for (const QVariant &page : pages) {
+        const QVariantMap p = page.toMap();
+        sheets.push_back({static_cast<std::uint32_t>(p.value(QStringLiteral("from")).toInt()),
+                          static_cast<std::uint8_t>(p.value(QStringLiteral("turns")).toInt() & 3),
+                          p.value(QStringLiteral("blank")).toBool()});
+    }
+    return changePages([&] { (*m_library)->arrange_sheets(m_canvas->engine(), std::move(sheets)); });
+}
+
+void AppController::stepPages(InkCanvas *canvas, bool redo)
+{
+    activate(canvas);
+    if (canvas == m_canvas)
+        changePages([&] { (*m_library)->undo_sheets(redo); });
+}
+
+/// Around a change to the open page's file: saved before, loaded again after.
+bool AppController::changePages(const std::function<void()> &change)
+{
     const QString page = currentPage();
     if (!m_library || !m_canvas || page.isEmpty())
-        return;
-    if (!flushPage())
-        return;
-    const double viewY = m_canvas->toDoc(QPointF(m_canvas->width() / 2, m_canvas->height() / 2)).y();
-    if (!attempt([&] { (*m_library)->insert_blank_sheet(m_canvas->engine(), viewY); }))
-        return;
+        return false;
+    m_canvas->finishTextEditing();
+    if (!flushPage() || !attempt(change))
+        return false;
     openPage(page);
+    // Text boxes of a PDF are laid out by the canvas, for other readers.
+    if (page.endsWith(QLatin1String(".pdf"), Qt::CaseInsensitive) && !textOverlay().isEmpty()) {
+        setDirty(true);
+        queueSave();
+    }
     refreshIndex();
-    Q_EMIT notice(tr("Blank page added."));
+    updatePageSteps();
+    return true;
+}
+
+void AppController::updatePageSteps()
+{
+    if (m_canvas && m_library)
+        m_canvas->setPageSteps((*m_library)->can_undo_sheets(), (*m_library)->can_redo_sheets());
 }
 
 void AppController::refreshTree()
@@ -1578,6 +1626,10 @@ void AppController::onCanvasEdited()
     if (!m_canvas || m_canvas->revision() == m_savedRevision)
         return;
     setDirty(true);
+    if (m_library && (*m_library)->can_redo_sheets()) {
+        (*m_library)->drop_sheet_redo();
+        updatePageSteps();
+    }
     // Writing on a preview keeps its tab.
     keepTab(currentPage());
     if (autosaveDelay() > 0) {

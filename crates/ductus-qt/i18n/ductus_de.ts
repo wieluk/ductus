@@ -559,6 +559,17 @@
         <source>Undo</source>
         <translation>Rückgängig</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) deleted.</source>
+        <translation>
+            <numerusform>%n Seite gelöscht.</numerusform>
+            <numerusform>%n Seiten gelöscht.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Page deleted.</source>
+        <translation>Seite gelöscht.</translation>
+    </message>
     <message>
         <source>Download “%1” first, then try again.</source>
         <translation>Lade zuerst „%1“ herunter und versuche es dann noch einmal.</translation>
@@ -702,6 +713,18 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
     <message>
         <source>Import as note pages</source>
         <translation>Als Notizseiten importieren</translation>
+    </message>
+    <message>
+        <source>Bookmark removed.</source>
+        <translation>Lesezeichen entfernt.</translation>
+    </message>
+    <message>
+        <source>Bookmark added.</source>
+        <translation>Lesezeichen gesetzt.</translation>
+    </message>
+    <message>
+        <source>Name it</source>
+        <translation>Benennen</translation>
     </message>
     <message>
         <source>Page</source>
@@ -1185,16 +1208,55 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
 <context>
     <name>PagesPanel</name>
     <message>
+        <source>Remove bookmark</source>
+        <translation>Lesezeichen entfernen</translation>
+    </message>
+    <message>
+        <source>Add bookmark</source>
+        <translation>Lesezeichen setzen</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>Nach links drehen</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>Nach rechts drehen</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Nach oben verschieben</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Nach unten verschieben</translation>
+    </message>
+    <message>
+        <source>Add blank page after</source>
+        <translation>Leere Seite danach einfügen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n page(s)</source>
+        <translation>
+            <numerusform>%n Seite löschen</numerusform>
+            <numerusform>%n Seiten löschen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Delete page</source>
+        <translation>Seite löschen</translation>
+    </message>
+    <message>
         <source>Pages</source>
         <translation>Seiten</translation>
     </message>
     <message>
-        <source>Contents</source>
-        <translation>Inhalt</translation>
-    </message>
-    <message>
         <source>The PDF&apos;s table of contents</source>
         <translation>Das Inhaltsverzeichnis der PDF</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Lesezeichen</translation>
     </message>
     <message>
         <source>Page %1</source>
@@ -1205,8 +1267,44 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>%1, Seite %2</translation>
     </message>
     <message>
+        <source>Mark a page to find it again quickly.</source>
+        <translation>Markiere eine Seite, um sie schnell wiederzufinden.</translation>
+    </message>
+    <message>
+        <source>Bookmark %1</source>
+        <translation>Lesezeichen %1</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mehr</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Umbenennen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Mark page %1</source>
+        <translation>Seite %1 markieren</translation>
+    </message>
+    <message>
+        <source>Mark this place</source>
+        <translation>Diese Stelle markieren</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>Diese Stelle markieren oder die Markierung entfernen (Strg+D)</translation>
+    </message>
+    <message>
         <source>Go to page</source>
         <translation>Gehe zu Seite</translation>
+    </message>
+    <message>
+        <source>Move, rotate or delete pages</source>
+        <translation>Seiten verschieben, drehen oder löschen</translation>
     </message>
 </context>
 <context>
@@ -1269,6 +1367,25 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     </message>
 </context>
 <context>
+    <name>PdfTextBar</name>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>Copy (Ctrl+C)</source>
+        <translation>Kopieren (Strg+C)</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>Markieren</translation>
+    </message>
+    <message>
+        <source>Search for it in all pages</source>
+        <translation>In allen Seiten danach suchen</translation>
+    </message>
+</context>
+<context>
     <name>PenBar</name>
     <message>
         <source>Lasso</source>
@@ -1313,6 +1430,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Insert space</source>
         <translation>Platz einfügen</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>PDF-Text auswählen</translation>
     </message>
     <message>
         <source>Auto shapes</source>
@@ -1592,6 +1713,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Text: auf die Seite klicken, um zu tippen; auf ein Textfeld klicken, um es zu bearbeiten</translation>
     </message>
     <message>
+        <source>Select the PDF&apos;s text: drag over it to copy, highlight or search for it; double-click for a word</source>
+        <translation>Text der PDF auswählen: darüberziehen, um ihn zu kopieren, zu markieren oder zu suchen; Doppelklick für ein Wort</translation>
+    </message>
+    <message>
         <source>Notes file…</source>
         <translation>Notizdatei…</translation>
     </message>
@@ -1732,6 +1857,18 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Tinte oder Bildschirmfoto einfügen (Strg+V)</translation>
     </message>
     <message>
+        <source>Bookmark</source>
+        <translation>Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Mark this place, or remove its mark (Ctrl+D)</source>
+        <translation>Diese Stelle markieren oder die Markierung entfernen (Strg+D)</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, a PDF&apos;s contents and your bookmarks (Ctrl+G goes to a page)</source>
+        <translation>Kleine Bilder der Seiten, das Inhaltsverzeichnis einer PDF und deine Lesezeichen (Strg+G springt zu einer Seite)</translation>
+    </message>
+    <message>
         <source>Dark pages</source>
         <translation>Dunkle Seiten</translation>
     </message>
@@ -1854,10 +1991,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Pages</source>
         <translation>Seiten</translation>
-    </message>
-    <message>
-        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
-        <translation>Kleine Bilder der Seiten und der Inhalt einer PDF (Strg+G springt zu einer Seite)</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -2194,6 +2327,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Insert space</source>
         <translation>Platz einfügen</translation>
+    </message>
+    <message>
+        <source>Select PDF text</source>
+        <translation>PDF-Text auswählen</translation>
     </message>
     <message>
         <source>How hard you press for a bold line. Off keeps every line the same width.</source>

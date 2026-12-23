@@ -27,6 +27,7 @@ fn main() {
         QmlFile::from("qml/Toast.qml"),
         QmlFile::from("qml/AppDialog.qml"),
         QmlFile::from("qml/SettingsDialog.qml"),
+        QmlFile::from("qml/PdfTextBar.qml"),
         QmlFile::from("qml/PenBar.qml"),
         QmlFile::from("qml/SelectionBar.qml"),
         QmlFile::from("qml/TextLayer.qml"),

@@ -34,6 +34,14 @@ Item {
         run()
     }
 
+    /// In all pages: names alone would hardly hold it.
+    function searchFor(text) {
+        scope = "all"
+        field.text = text.replace(/\s+/g, " ")
+        field.forceActiveFocus()
+        run()
+    }
+
     function setScope(key) {
         scope = key
         if (key !== "page")

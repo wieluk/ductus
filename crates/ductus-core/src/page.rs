@@ -87,6 +87,49 @@ pub fn stack_sheets(sizes: &[(f64, f64)]) -> Vec<SheetRect> {
         .collect()
 }
 
+/// The sheet a thing starting at `y` belongs to: the gap below a sheet still counts.
+pub fn sheet_at(sheets: &[SheetRect], y: f64) -> Option<usize> {
+    sheets
+        .iter()
+        .position(|&(_, top, _, h)| y < top + h + SHEET_GAP / 2.0)
+        .or(sheets.len().checked_sub(1))
+}
+
+/// Where a sheet comes from when a PDF's pages are moved, turned, deleted or added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SheetEdit {
+    /// The sheet it was before; a blank one is only as large as that sheet.
+    pub from: usize,
+    /// Clockwise quarter turns.
+    pub turns: u8,
+    pub blank: bool,
+}
+
+impl SheetEdit {
+    pub fn keep(from: usize) -> Self {
+        Self {
+            from,
+            turns: 0,
+            blank: false,
+        }
+    }
+}
+
+/// Every sheet stays, and an empty one follows sheet `after`.
+pub fn with_blank_after(count: usize, after: usize) -> Vec<SheetEdit> {
+    let mut edits: Vec<SheetEdit> = (0..count).map(SheetEdit::keep).collect();
+    if let Some(&like) = edits.get(after) {
+        edits.insert(
+            after + 1,
+            SheetEdit {
+                blank: true,
+                ..like
+            },
+        );
+    }
+    edits
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PatternStyle {
     Blank,
