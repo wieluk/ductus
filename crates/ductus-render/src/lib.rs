@@ -5,10 +5,10 @@ pub use dark::{dark_color, darken, darken_area, kept_color};
 use ductus_core::{
     Document, InkPoint, PageKind, PageSettings, PatternStyle, Rgba, Stroke, StrokeStyle, Tool,
 };
-use kurbo::{PathEl, Point, Rect};
+use kurbo::{Affine, PathEl, Point, Rect};
 use tiny_skia::{
-    Color, FillRule, FilterQuality, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Shader,
-    Transform,
+    Color, FillRule, FilterQuality, Mask, Paint, Path, PathBuilder, Pattern, Pixmap, PixmapPaint,
+    Shader, SpreadMode, Transform,
 };
 
 /// Highlights go beneath ink so they never dull it.
@@ -490,15 +490,18 @@ impl Picture {
     }
 }
 
+/// The picture in `rect`, which is then turned.
 pub fn render_picture(
     pixmap: &mut Pixmap,
     vp: &Viewport,
     picture: &Picture,
     rect: Rect,
+    turn: Affine,
     clip: Option<&Mask>,
 ) {
     let area = vp.doc_rect(pixmap.width(), pixmap.height());
-    if !rect.overlaps(area) || rect.width() <= 0.0 || rect.height() <= 0.0 {
+    if !turn.transform_rect_bbox(rect).overlaps(area) || rect.width() <= 0.0 || rect.height() <= 0.0
+    {
         return;
     }
     // The smallest copy that still has at least one pixel per device pixel.
@@ -509,24 +512,32 @@ pub fn render_picture(
         .rev()
         .find(|l| f64::from(l.width()) >= target)
         .unwrap_or(&picture.levels[0]);
+    let (width, height) = (level.width() as f32, level.height() as f32);
+    let Some(whole) = tiny_skia::Rect::from_xywh(0.0, 0.0, width, height) else {
+        return;
+    };
+    let [a, b, c, d, x, y] = turn.as_coeffs().map(|v| v as f32);
     let transform = vp
         .transform()
+        .pre_concat(Transform::from_row(a, b, c, d, x, y))
         .pre_translate(rect.x0 as f32, rect.y0 as f32)
         .pre_scale(
             (rect.width() / f64::from(level.width())) as f32,
             (rect.height() / f64::from(level.height())) as f32,
         );
-    pixmap.draw_pixmap(
-        0,
-        0,
-        level.as_ref(),
-        &PixmapPaint {
-            quality: FilterQuality::Bicubic,
-            ..PixmapPaint::default()
-        },
-        transform,
-        clip,
-    );
+    let paint = Paint {
+        shader: Pattern::new(
+            level.as_ref(),
+            SpreadMode::Pad,
+            FilterQuality::Bicubic,
+            1.0,
+            Transform::identity(),
+        ),
+        // Slanted edges would be jagged.
+        anti_alias: turn != Affine::IDENTITY,
+        ..Paint::default()
+    };
+    pixmap.fill_rect(whole, &paint, transform, clip);
 }
 
 pub fn render_handle(pixmap: &mut Pixmap, vp: &Viewport, at: Point, color: Rgba) {

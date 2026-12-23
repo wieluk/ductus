@@ -244,6 +244,7 @@ impl Flow {
             y: self.y,
             width,
             height,
+            angle: 0.0,
             scale: BODY_PT * POINT / TextBox::FONT_SIZE,
         }));
         self.y += height + GAP;
@@ -435,6 +436,7 @@ impl Builder {
             y,
             width,
             height,
+            angle: 0.0,
         }));
         Some(height)
     }
@@ -528,6 +530,7 @@ fn math_box(latex: &str, (x, y): (f64, f64), size: f64) -> Option<MathBox> {
         y,
         width: rendered.width * POINT * scale,
         height: rendered.height * POINT * scale,
+        angle: 0.0,
         scale,
         color: Rgba::BLACK,
     })

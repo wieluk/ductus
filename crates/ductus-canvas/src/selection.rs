@@ -1,7 +1,9 @@
 use crate::math::math_paths;
 use crate::{Canvas, Gesture, PASTE_OFFSET, SELECTION_COLOR, TileLayer, ToolMode, union};
-use ductus_core::{Command, Image, Item, ItemRef, PageKind, Png, Rgba, Stroke, StrokeId, Tool};
-use ductus_ink::item_rect;
+use ductus_core::{
+    Command, Image, Item, ItemRef, PageKind, Png, Rgba, Stroke, StrokeId, Tool, sane_angle,
+};
+use ductus_ink::{item_box, item_rect};
 use ductus_render::{Picture, StrokePath, Viewport};
 use kurbo::{Affine, Point, Rect, Vec2};
 use std::cell::OnceCell;
@@ -67,33 +69,59 @@ fn inside(polygon: &[Point], p: Point) -> bool {
 }
 
 pub(crate) fn transformed(item: ItemRef, t: Affine) -> Item {
-    let rect = match item {
-        ItemRef::Stroke(_) => Rect::ZERO,
-        _ => {
-            let rect = item_rect(item);
-            upright(t, rect).transform_rect_bbox(rect)
-        }
-    };
-    let place = |x: &mut f64, y: &mut f64, width: &mut f64, height: &mut f64| {
-        (*x, *y, *width, *height) = (rect.x0, rect.y0, rect.width(), rect.height());
-    };
     let mut out = item.to_item();
+    let [a, b, c, d, dx, dy] = t.as_coeffs();
+    if [a, b, c, d] == [1.0, 0.0, 0.0, 1.0] {
+        return out.moved(dx, dy);
+    }
+    let scale = scale_of(t);
+    let place = |x: &mut f64, y: &mut f64, w: &mut f64, h: &mut f64, angle: &mut f64| {
+        let center = t * Point::new(*x + *w / 2.0, *y + *h / 2.0);
+        (*w, *h) = (*w * scale, *h * scale);
+        (*x, *y) = (center.x - *w / 2.0, center.y - *h / 2.0);
+        // A flipped box leans the other way; what it shows can't be mirrored.
+        *angle = sane_angle(if t.determinant() < 0.0 {
+            -*angle
+        } else {
+            *angle + b.atan2(a).to_degrees()
+        });
+    };
     match &mut out {
         Item::Stroke(s) => {
             for p in &mut s.points {
                 let q = t * Point::new(p.x, p.y);
                 (p.x, p.y) = (q.x, q.y);
             }
-            s.style.width *= scale_of(t);
+            s.style.width *= scale;
         }
-        Item::Image(i) => place(&mut i.x, &mut i.y, &mut i.width, &mut i.height),
+        Item::Image(i) => {
+            place(
+                &mut i.x,
+                &mut i.y,
+                &mut i.width,
+                &mut i.height,
+                &mut i.angle,
+            );
+        }
         Item::Text(b) => {
-            place(&mut b.x, &mut b.y, &mut b.width, &mut b.height);
-            b.scale *= scale_of(t);
+            place(
+                &mut b.x,
+                &mut b.y,
+                &mut b.width,
+                &mut b.height,
+                &mut b.angle,
+            );
+            b.scale *= scale;
         }
         Item::Math(m) => {
-            place(&mut m.x, &mut m.y, &mut m.width, &mut m.height);
-            m.scale *= scale_of(t);
+            place(
+                &mut m.x,
+                &mut m.y,
+                &mut m.width,
+                &mut m.height,
+                &mut m.angle,
+            );
+            m.scale *= scale;
         }
     }
     out
@@ -107,18 +135,6 @@ pub(crate) fn corners(r: Rect) -> [Point; 4] {
         Point::new(r.x1, r.y1),
         Point::new(r.x0, r.y1),
     ]
-}
-
-/// Boxes can't be stored turned: under a rotation they move along but stay upright.
-fn upright(t: Affine, rect: Rect) -> Affine {
-    let [a, b, c, d, ..] = t.as_coeffs();
-    if b.abs() < 1e-9 && c.abs() < 1e-9 && a > 0.0 && d > 0.0 {
-        return t;
-    }
-    let center = rect.center();
-    Affine::translate((t * center).to_vec2())
-        * Affine::scale(scale_of(t))
-        * Affine::translate(-center.to_vec2())
 }
 
 pub(crate) fn around(center: Vec2, t: Affine) -> Affine {
@@ -343,6 +359,7 @@ impl Canvas {
             Gesture::RotatingSelection {
                 center: bounds.center(),
                 start: at,
+                from: self.lone_angle(),
             }
         } else if let Some(i) = corners.iter().position(|&c| near(c)) {
             Gesture::ScalingSelection {
@@ -357,6 +374,15 @@ impl Canvas {
         // The selection moves from the base layer to the overlay.
         self.tiles.invalidate(TileLayer::Base, bounds);
         Some(gesture)
+    }
+
+    /// How far a single selected box is turned already.
+    fn lone_angle(&self) -> f64 {
+        let mut selected = self.selected().filter_map(|i| i.placement());
+        match (self.selection.len(), selected.next()) {
+            (1, Some((_, angle))) => angle,
+            _ => 0.0,
+        }
     }
 
     pub(crate) fn finish_lasso(&mut self, points: &[Point]) {
@@ -384,7 +410,8 @@ impl Canvas {
             ItemRef::Math(_) => TAP_REACH / self.view.zoom,
             _ => 0.0,
         };
-        item_rect(item).inflate(slack, slack).contains(at)
+        let (rect, turn) = item_box(item);
+        rect.inflate(slack, slack).contains(turn.inverse() * at)
     }
 
     /// The topmost item there.
@@ -397,7 +424,7 @@ impl Canvas {
     }
 
     /// What the hand picks up: everything but ink, which it would otherwise grab when panning.
-    fn object_at(&self, at: Point) -> Option<StrokeId> {
+    pub(crate) fn object_at(&self, at: Point) -> Option<StrokeId> {
         self.topmost(|i| self.box_covers(i, at))
     }
 
@@ -446,14 +473,14 @@ impl Canvas {
         self.redraw_overlay();
     }
 
-    /// Flipping or turning changes something: ink turns, or several items trade places.
-    /// Pictures and boxes stay upright, so one alone stays as it is.
-    pub fn selection_turns(&self) -> bool {
+    /// Flipping changes something: ink is mirrored, or several items trade places.
+    /// A picture or box alone can't be stored mirrored.
+    pub fn selection_flips(&self) -> bool {
         self.selected_strokes().next().is_some() || self.selection.len() > 1
     }
 
     pub fn flip_selection(&mut self, horizontal: bool) {
-        if !self.selection_turns() {
+        if !self.selection_flips() {
             return;
         }
         let Some(bounds) = self.selection_bounds() else {
@@ -465,9 +492,6 @@ impl Canvas {
     }
 
     pub fn rotate_selection(&mut self, quarter_turns: i32) {
-        if !self.selection_turns() {
-            return;
-        }
         let Some(bounds) = self.selection_bounds() else {
             return;
         };
@@ -663,6 +687,7 @@ impl Canvas {
                 y: y.round(),
                 width,
                 height,
+                angle: 0.0,
             }));
             y += height + PICTURE_GAP * fit;
         }
@@ -698,8 +723,8 @@ impl Canvas {
     ) {
         let picture = self.pictures.get(&image.source);
         if let Some(picture) = picture.and_then(|p| p.picture(self.dark_pages)) {
-            let rect = item_rect(ItemRef::Image(image));
-            ductus_render::render_picture(pixmap, vp, picture, rect, clip);
+            let (rect, turn) = item_box(ItemRef::Image(image));
+            ductus_render::render_picture(pixmap, vp, picture, rect, turn, clip);
         }
     }
 

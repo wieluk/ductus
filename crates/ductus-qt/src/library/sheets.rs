@@ -3,9 +3,9 @@
 use super::{LibraryHandle, OpenKind, OpenPage, Result, is_pdf_path, pdf_error, place, write_pdf};
 use crate::engine::CanvasEngine;
 use crate::ffi::qobject::SheetMove;
-use ductus_core::{Document, Image, Png, SheetEdit};
+use ductus_core::{Document, SheetEdit};
 use ductus_format::{Error, RecognizedLine};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 /// Undo keeps at most this much of earlier files; the page's versions reach further back.
 const MAX_KEPT: usize = 150 << 20;
@@ -38,43 +38,6 @@ impl SheetHistory {
         let steps = self.undo.iter().chain(&self.redo);
         steps.filter_map(|s| s.pdf.clone()).collect()
     }
-}
-
-/// A PNG after clockwise quarter turns.
-fn turned_png(png: &[u8], turns: u8) -> Option<Png> {
-    let mut pixmap = tiny_skia::Pixmap::decode_png(png).ok()?;
-    for _ in 0..turns % 4 {
-        let (w, h) = (pixmap.width() as usize, pixmap.height() as usize);
-        let mut next = tiny_skia::Pixmap::new(pixmap.height(), pixmap.width())?;
-        let to = next.pixels_mut();
-        for (i, &pixel) in pixmap.pixels().iter().enumerate() {
-            let (x, y) = (i % w, i / w);
-            to[x * h + (h - 1 - y)] = pixel;
-        }
-        pixmap = next;
-    }
-    Some(pixmap.encode_png().ok()?.into())
-}
-
-/// Arranges the document and returns the pictures that were turned with their sheets.
-fn arrange(
-    doc: &mut Document,
-    edits: &[SheetEdit],
-    picture: &dyn Fn(&str) -> Option<Png>,
-) -> BTreeMap<String, Png> {
-    let mut pictures = BTreeMap::new();
-    doc.rearrange(edits, |image: &Image, turns| {
-        let turned = picture(&image.source).and_then(|png| turned_png(&png, turns));
-        match turned {
-            Some(png) => {
-                let name = ductus_core::picture_name(&png);
-                pictures.insert(name.clone(), png);
-                name
-            }
-            None => image.source.clone(),
-        }
-    });
-    pictures
 }
 
 /// Lines that only moved keep the text read from them.
@@ -164,8 +127,7 @@ impl LibraryHandle {
             OpenKind::Pdf { .. } => {
                 let mut after = doc.clone();
                 let picture = |name: &str| canvas.canvas().picture_bytes(name);
-                let pictures = arrange(&mut after, edits, &picture);
-                let picture = |name: &str| pictures.get(name).cloned().or_else(|| picture(name));
+                after.rearrange(edits);
                 let recognized = moved_lines(doc, &after, &open.recognized);
                 let file = self.library.read_pdf(path)?;
                 let arranged = ductus_pdf::read_saved(file.clone())
@@ -181,16 +143,7 @@ impl LibraryHandle {
                 let mut page = ductus_format::read_page(&String::from_utf8_lossy(&file))?;
                 page.document.set_pdf_sheets(doc.pdf_sheets().to_vec());
                 let before = page.document.clone();
-                let old = page.pictures.clone();
-                let turned = arrange(&mut page.document, edits, &|name| old.get(name).cloned());
-                page.pictures.extend(turned);
-                let used: HashSet<&str> = page
-                    .document
-                    .images()
-                    .iter()
-                    .map(|i| i.source.as_str())
-                    .collect();
-                page.pictures.retain(|name, _| used.contains(name.as_str()));
+                page.document.rearrange(edits);
                 page.recognized = moved_lines(&before, &page.document, &page.recognized);
                 let source = self.library.read_page_pdf(path, name)?;
                 let arranged = ductus_pdf::arrange_pages(&source, edits).map_err(pdf_error)?;
@@ -281,19 +234,6 @@ mod tests {
     use ductus_core::{InkPoint, PageSettings, Stroke, StrokeId, StrokeStyle, with_blank_after};
 
     #[test]
-    fn pictures_turn_clockwise() {
-        let mut pixmap = tiny_skia::Pixmap::new(2, 1).unwrap();
-        let red = tiny_skia::PremultipliedColorU8::from_rgba(255, 0, 0, 255).unwrap();
-        pixmap.pixels_mut()[0] = red;
-        let turned = turned_png(&pixmap.encode_png().unwrap(), 1).unwrap();
-        let turned = tiny_skia::Pixmap::decode_png(&turned).unwrap();
-        assert_eq!((turned.width(), turned.height()), (1, 2));
-        assert_eq!(turned.pixels()[0], red);
-        let back = turned_png(&turned.encode_png().unwrap(), 3).unwrap();
-        assert_eq!(tiny_skia::Pixmap::decode_png(&back).unwrap(), pixmap);
-    }
-
-    #[test]
     fn read_lines_move_with_their_sheet() {
         let word = |y: f64| Stroke {
             id: StrokeId(0),
@@ -319,11 +259,11 @@ mod tests {
         let mut after = before.clone();
         let mut edits = with_blank_after(2, 0);
         edits[2].turns = 1;
-        after.rearrange(&edits[1..], |i, _| i.source.clone());
+        after.rearrange(&edits[1..]);
         // The first sheet is gone and the second turned.
         assert!(moved_lines(&before, &after, &recognized).is_empty());
         let mut after = before.clone();
-        after.rearrange(&with_blank_after(2, 0), |i, _| i.source.clone());
+        after.rearrange(&with_blank_after(2, 0));
         let moved = moved_lines(&before, &after, &recognized);
         let at: Vec<_> = moved.iter().map(|l| (l.text.as_str(), l.rect.1)).collect();
         assert_eq!(

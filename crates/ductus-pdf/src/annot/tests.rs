@@ -1,7 +1,7 @@
 use super::*;
 use crate::PdfFile;
 use crate::testpdf::make_pdf;
-use ductus_core::Item;
+use ductus_core::{Item, Png};
 use tiny_skia::Pixmap;
 
 fn write_all(
@@ -281,6 +281,98 @@ fn a_second_overlay_keeps_the_first() {
 }
 
 #[test]
+fn turned_objects_come_back_and_show_turned() {
+    if !pdfium_or_skip() {
+        return;
+    }
+    use ductus_core::{Document, Image, MathBox, TextBox};
+    let mut red = Pixmap::new(4, 4).unwrap();
+    red.fill(tiny_skia::Color::from_rgba8(220, 20, 20, 255));
+    let red = Png::from(red.encode_png().unwrap());
+    let id = StrokeId(0);
+    let picture = Image {
+        id,
+        source: "img.png".into(),
+        x: 100.0,
+        y: 300.0,
+        width: 200.0,
+        height: 40.0,
+        angle: 90.0,
+    };
+    let text = TextBox {
+        id,
+        markdown: "MMMMMMMMMMMM".into(),
+        x: 400.0,
+        y: 300.0,
+        width: 200.0,
+        height: 20.0,
+        angle: 90.0,
+        scale: 1.0,
+    };
+    let mut math = MathBox {
+        id,
+        source: r"\frac{a+b+c+d+e}{1}".into(),
+        syntax: "latex".into(),
+        x: 60.0,
+        y: 700.0,
+        width: 0.0,
+        height: 0.0,
+        angle: -90.0,
+        scale: 3.0,
+        color: Rgba::rgb(0.1, 0.2, 0.9),
+    };
+    (math.width, math.height) = ductus_math::size(&math).unwrap();
+    let items: [Item; 3] = [picture.into(), text.into(), math.into()];
+    let shows = |page: &Pixmap, area: kurbo::Rect, f: fn((u8, u8, u8)) -> bool| {
+        let area = area.inset(-2.0);
+        let mut pixels = (area.x0 as u32..area.x1 as u32)
+            .flat_map(|x| (area.y0 as u32..area.y1 as u32).map(move |y| (x, y)));
+        pixels.any(|(x, y)| f(rgb(page, x, y)))
+    };
+    let red_ink = |(r, g, b): (u8, u8, u8)| r > 180 && g < 80 && b < 80;
+    let dark = |(r, g, b): (u8, u8, u8)| r < 120 && g < 120 && b < 120;
+    let blue = |(r, _, b): (u8, u8, u8)| b > 150 && r < 120;
+    // The upper quarter of what they cover now, which was empty before the turn.
+    let upper = |item: &Item| {
+        let r = ductus_ink::item_rect(item.as_ref());
+        kurbo::Rect::new(r.x0, r.y0, r.x1, r.y0 + r.height() / 4.0)
+    };
+    // Pages turned by their viewer as well.
+    for turn in [0, 90] {
+        let pdf = make_pdf(&[(800.0, 900.0, turn)]);
+        let objects = items.clone().map(|item| PlacedObject {
+            page: 0,
+            png: match &item {
+                Item::Image(_) => red.clone(),
+                _ => Default::default(),
+            },
+            item,
+        });
+        let saved = write_all(&pdf, &[], &objects, &[], &[]).unwrap();
+        let angle = |o: &PlacedObject| o.item.as_ref().placement().map(|(_, angle)| angle);
+        let back = read_saved(saved.clone()).unwrap().0.objects;
+        assert_eq!(back[..2], objects[..2]);
+        assert_eq!(angle(&back[2]), Some(-90.0));
+        let page = render(&saved, 0);
+        assert!(shows(&page, upper(&items[0]), red_ink), "picture, {turn}");
+        assert!(!shows(
+            &page,
+            kurbo::Rect::new(100.0, 300.0, 170.0, 340.0),
+            red_ink
+        ));
+        assert!(shows(&page, upper(&items[1]), dark), "text, {turn}");
+        assert!(shows(&page, upper(&items[2]), blue), "formula, {turn}");
+    }
+    let doc = Document::with_items(Default::default(), items.clone());
+    let image = |_: &str| crate::PdfImage::from_png(&red);
+    let area = crate::page_areas(&doc)[0];
+    let page = render(&crate::export_notes(&doc, &image).unwrap(), 0);
+    let on_page = |item: &Item| upper(item) - area.origin().to_vec2();
+    assert!(shows(&page, on_page(&items[0]), red_ink));
+    assert!(shows(&page, on_page(&items[2]), blue));
+}
+
+#[test]
 fn other_readers_show_text_formulas_and_pictures() {
     if !pdfium_or_skip() {
         return;
@@ -296,6 +388,7 @@ fn other_readers_show_text_formulas_and_pictures() {
         y: 500.0,
         width: 0.0,
         height: 0.0,
+        angle: 0.0,
         scale: 3.0,
         color: Rgba::rgb(0.1, 0.2, 0.9),
     };
@@ -308,6 +401,7 @@ fn other_readers_show_text_formulas_and_pictures() {
             y: 60.0,
             width: 120.0,
             height: 120.0,
+            angle: 0.0,
         }),
         Item::Text(TextBox {
             id: StrokeId(0),
@@ -316,6 +410,7 @@ fn other_readers_show_text_formulas_and_pictures() {
             y: 300.0,
             width: 400.0,
             height: 50.0,
+            angle: 0.0,
             scale: 1.0,
         }),
         Item::Math(math),

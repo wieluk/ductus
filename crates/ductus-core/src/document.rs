@@ -26,6 +26,16 @@ fn sane_scale(scale: f64) -> f64 {
     }
 }
 
+/// Within -180 (left out) to 180 degrees.
+pub fn sane_angle(degrees: f64) -> f64 {
+    if !degrees.is_finite() {
+        return 0.0;
+    }
+    // Rounded, so a turn and back is none.
+    let turn = ((degrees * 1e6).round() / 1e6).rem_euclid(360.0);
+    if turn > 180.0 { turn - 360.0 } else { turn }
+}
+
 /// Anything on a page, owned.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
@@ -94,12 +104,17 @@ impl Item {
                 };
                 !s.points.is_empty()
             }
-            Item::Image(i) => boxed(i.x, i.y, i.width, i.height),
+            Item::Image(i) => {
+                i.angle = sane_angle(i.angle);
+                boxed(i.x, i.y, i.width, i.height)
+            }
             Item::Text(t) => {
+                t.angle = sane_angle(t.angle);
                 t.scale = sane_scale(t.scale);
                 boxed(t.x, t.y, t.width, t.height)
             }
             Item::Math(m) => {
+                m.angle = sane_angle(m.angle);
                 m.scale = sane_scale(m.scale);
                 boxed(m.x, m.y, m.width, m.height)
             }
@@ -116,6 +131,42 @@ impl ItemRef<'_> {
             ItemRef::Text(t) => t.id,
             ItemRef::Math(m) => m.id,
         }
+    }
+
+    /// The box of anything but ink before it is turned, and its clockwise degrees.
+    pub fn placement(&self) -> Option<(SheetRect, f64)> {
+        Some(match self {
+            ItemRef::Stroke(_) => return None,
+            ItemRef::Image(i) => ((i.x, i.y, i.width, i.height), i.angle),
+            ItemRef::Text(t) => ((t.x, t.y, t.width, t.height), t.angle),
+            ItemRef::Math(m) => ((m.x, m.y, m.width, m.height), m.angle),
+        })
+    }
+
+    /// The bounds of anything but ink as it lies turned.
+    pub fn area(&self) -> Option<SheetRect> {
+        let ((x, y, w, h), angle) = self.placement()?;
+        if angle == 0.0 {
+            return Some((x, y, w, h));
+        }
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let (sin, cos) = (sin.abs(), cos.abs());
+        let (width, height) = (w * cos + h * sin, w * sin + h * cos);
+        let (left, top) = (x + (w - width) / 2.0, y + (h - height) / 2.0);
+        Some((left, top, width, height))
+    }
+
+    /// The sheet an item belongs to: a stroke starts on it, anything else has its middle there,
+    /// however it is turned.
+    pub fn sheet(&self, sheets: &[SheetRect]) -> Option<usize> {
+        let y = match self {
+            ItemRef::Stroke(s) => s.points.first()?.y,
+            _ => {
+                let ((_, y, _, h), _) = self.placement()?;
+                y + h / 2.0
+            }
+        };
+        sheet_at(sheets, y)
     }
 
     pub fn to_item(self) -> Item {
@@ -330,9 +381,7 @@ impl Document {
         self.strokes
             .iter()
             .flat_map(|s| s.points.iter().map(move |p| p.y + s.style.width / 2.0))
-            .chain(self.images.iter().map(|i| i.y + i.height))
-            .chain(self.texts.iter().map(|t| t.y + t.height))
-            .chain(self.maths.iter().map(|m| m.y + m.height))
+            .chain(self.unordered().filter_map(|i| i.area()).map(|a| a.1 + a.3))
             .fold(0.0, f64::max)
     }
 
@@ -343,9 +392,9 @@ impl Document {
     }
 
     /// The PDF's sheets in a new order, each taking what is on it along; ids stay.
-    /// What is on sheets left out is removed. Ink and pictures turn with their sheet, text stays
-    /// upright. `turned` names the picture of an image after clockwise quarter turns.
-    pub fn rearrange(&mut self, edits: &[SheetEdit], mut turned: impl FnMut(&Image, u8) -> String) {
+    /// What is on sheets left out is removed. Ink and pictures turn with their sheet; text and
+    /// formulas stay as they are, to be read.
+    pub fn rearrange(&mut self, edits: &[SheetEdit]) {
         let old = stack_sheets(&self.pdf_sheets);
         let sizes: Vec<(f64, f64)> = edits
             .iter()
@@ -364,11 +413,12 @@ impl Document {
             });
         }
         let turn_at = |y: f64| moves[sheet_at(&old, y)?];
+        let turn_of = |item: ItemRef| moves[item.sheet(&old)?];
 
         self.version += 1;
         self.pdf_sheets = sizes;
         self.strokes.retain_mut(|stroke| {
-            let Some(turn) = stroke.points.first().and_then(|p| turn_at(p.y)) else {
+            let Some(turn) = turn_of(ItemRef::Stroke(stroke)) else {
                 return false;
             };
             for p in &mut stroke.points {
@@ -380,32 +430,31 @@ impl Document {
             true
         });
         self.images.retain_mut(|image| {
-            let Some(turn) = turn_at(image.y) else {
+            let Some(turn) = turn_of(ItemRef::Image(image)) else {
                 return false;
             };
-            if turn.turns > 0 {
-                image.source = turned(image, turn.turns);
-            }
-            let (x, y) = turn.point(image.x + image.width / 2.0, image.y + image.height / 2.0);
-            if turn.turns % 2 == 1 {
-                std::mem::swap(&mut image.width, &mut image.height);
-            }
-            (image.x, image.y) = (x - image.width / 2.0, y - image.height / 2.0);
+            let (w, h) = (image.width / 2.0, image.height / 2.0);
+            let (x, y) = turn.point(image.x + w, image.y + h);
+            (image.x, image.y) = (x - w, y - h);
+            image.angle = sane_angle(image.angle + 90.0 * f64::from(turn.turns));
             true
         });
-        let settle = |x: &mut f64, y: &mut f64, w: f64, h: f64| {
-            let turn = turn_at(*y);
+        let settle = |turn: Option<SheetTurn>, x: &mut f64, y: &mut f64, w: f64, h: f64| {
             if let Some(turn) = turn {
                 (*x, *y) = turn.upright((*x, *y, w, h));
             }
             turn.is_some()
         };
-        self.texts
-            .retain_mut(|t| settle(&mut t.x, &mut t.y, t.width, t.height));
-        self.maths
-            .retain_mut(|m| settle(&mut m.x, &mut m.y, m.width, m.height));
+        self.texts.retain_mut(|t| {
+            let turn = turn_of(ItemRef::Text(t));
+            settle(turn, &mut t.x, &mut t.y, t.width, t.height)
+        });
+        self.maths.retain_mut(|m| {
+            let turn = turn_of(ItemRef::Math(m));
+            settle(turn, &mut m.x, &mut m.y, m.width, m.height)
+        });
         let mut bookmarks = std::mem::take(&mut self.bookmarks);
-        bookmarks.retain_mut(|b| settle(&mut b.x, &mut b.y, 0.0, 0.0));
+        bookmarks.retain_mut(|b| settle(turn_at(b.y), &mut b.x, &mut b.y, 0.0, 0.0));
         self.set_bookmarks(bookmarks);
     }
 
@@ -552,6 +601,31 @@ mod tests {
         assert!(doc.settings().background.spacing >= crate::UNITS_PER_MM);
     }
 
+    #[test]
+    fn a_turned_picture_stays_with_the_sheet_its_middle_is_on() {
+        // Upright it starts on the second sheet; turned it reaches 40 into the first.
+        let picture = |angle: f64| Image {
+            id: StrokeId(0),
+            source: "a.png".into(),
+            x: 100.0,
+            y: 228.0,
+            width: 120.0,
+            height: 40.0,
+            angle,
+        };
+        for angle in [0.0, 45.0, 90.0] {
+            let mut doc =
+                Document::with_contents(PageSettings::default(), []).with([picture(angle)]);
+            doc.set_pdf_sheets(vec![(300.0, 200.0); 2]);
+            let mut without_second = doc.clone();
+            without_second.rearrange(&[SheetEdit::keep(0)]);
+            assert!(without_second.images().is_empty(), "{angle}");
+            doc.rearrange(&[SheetEdit::keep(1)]);
+            assert_eq!(doc.images().len(), 1, "{angle}");
+            assert_eq!(doc.images()[0].y, 4.0);
+        }
+    }
+
     fn text_at(y: f64) -> TextBox {
         TextBox {
             id: StrokeId(0),
@@ -560,6 +634,7 @@ mod tests {
             y,
             width: 100.0,
             height: 20.0,
+            angle: 0.0,
             scale: 1.0,
         }
     }
@@ -586,6 +661,7 @@ mod tests {
             y: 230.0,
             width: 40.0,
             height: 20.0,
+            angle: 0.0,
         };
         let mut doc = Document::with_contents(
             PageSettings::default(),
@@ -607,7 +683,7 @@ mod tests {
         // The third, a blank one, then the second turned clockwise.
         edits = vec![edits[3], edits[2], edits[1]];
         edits[2].turns = 1;
-        doc.rearrange(&edits, |image, turns| format!("{turns}{}", image.source));
+        doc.rearrange(&edits);
         assert_eq!(
             doc.pdf_sheets(),
             [(300.0, 200.0), (300.0, 200.0), (200.0, 300.0)]
@@ -623,11 +699,13 @@ mod tests {
         assert_eq!(at(0), (50.0 + 190.0, 448.0 + 20.0, 0.0, 0.2));
         assert_eq!(at(1), (30.0, 10.0, 0.2, 0.0));
         let image = &doc.images()[0];
-        assert_eq!(image.source, "1a.png");
-        assert_eq!(
-            (image.x, image.y, image.width, image.height),
-            (50.0 + 174.0, 448.0 + 10.0, 20.0, 40.0)
-        );
+        assert_eq!(image.angle, 90.0);
+        assert_eq!((image.width, image.height), (40.0, 20.0));
+        let (x, y, w, h) = ItemRef::Image(image).area().unwrap();
+        let expected = [50.0 + 174.0, 448.0 + 10.0, 20.0, 40.0];
+        for (is, should) in [x, y, w, h].into_iter().zip(expected) {
+            assert!((is - should).abs() < 1e-9, "{is} is not {should}");
+        }
         // Text stays upright, on its sheet.
         let texts: Vec<_> = doc.texts().iter().map(|t| (t.x, t.y)).collect();
         assert_eq!(texts, [(50.0 + 100.0, 448.0 + 50.0), (10.0, 12.0)]);

@@ -1,8 +1,8 @@
 use crate::Error;
-use crate::content::{draw, image_in};
+use crate::content::{draw, picture_at};
 use crate::tree::{PageGeometry, PageParts, compressed, page_ids, saved};
 use ductus_core::{Document, ItemRef};
-use kurbo::{Rect, Vec2};
+use kurbo::Affine;
 use lopdf::{Dictionary, ObjectId, dictionary};
 
 pub struct PdfImage {
@@ -53,7 +53,8 @@ impl PdfImage {
 
 pub struct PagePicture {
     pub page: usize,
-    pub rect: Rect,
+    /// From a unit square with y up to the page, in document units.
+    pub at: Affine,
     pub image: PdfImage,
 }
 
@@ -65,11 +66,11 @@ pub fn pictures_by_page(
     doc.images()
         .iter()
         .filter_map(|picture| {
-            let page = ductus_core::sheet_at(&sheets, picture.y)?;
+            let page = ItemRef::Image(picture).sheet(&sheets)?;
             let (x, y, _, _) = sheets[page];
             Some(PagePicture {
                 page,
-                rect: ductus_ink::item_rect(ItemRef::Image(picture)) - Vec2::new(x, y),
+                at: Affine::translate((-x, -y)) * picture_at(picture),
                 image: image(&picture.source)?,
             })
         })
@@ -90,7 +91,7 @@ pub(crate) fn add_to_pdf(bytes: &[u8], mut pictures: Vec<PagePicture>) -> Result
         let mut content = String::new();
         for picture in on_page {
             let name = parts.add("DxIm", picture.image.add_to(&mut pdf));
-            draw(&mut content, &name, to_user * image_in(picture.rect));
+            draw(&mut content, &name, to_user * picture.at);
         }
         parts.draw(&mut pdf, Dictionary::new(), &content);
         parts.write(pdf.get_dictionary_mut(page)?);

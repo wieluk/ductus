@@ -3,7 +3,7 @@
 use crate::Canvas;
 use crate::selection::transformed;
 use ductus_core::{Command, Item, ItemRef, StrokeId, TextBox};
-use ductus_ink::item_rect;
+use ductus_ink::{growth_shift, item_box};
 use kurbo::{Point, Rect};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -12,11 +12,24 @@ use std::collections::HashSet;
 pub struct TextView {
     pub id: StrokeId,
     pub markdown: String,
+    /// Before its turn, of clockwise degrees about its centre.
     pub screen: Rect,
+    pub angle: f64,
     pub scale: f64,
     pub selected: bool,
     /// Where the box lies among the canvas bands: band n is at 2n, boxes between.
     pub z: f64,
+}
+
+/// Its first line stays where it is, however it is turned.
+fn with_height(text: &TextBox, height: f64) -> TextBox {
+    let shift = growth_shift(text.angle, 0.0, height - text.height);
+    TextBox {
+        x: text.x + shift.x,
+        y: text.y + shift.y,
+        height,
+        ..text.clone()
+    }
 }
 
 impl Canvas {
@@ -42,6 +55,7 @@ impl Canvas {
             y,
             width,
             height,
+            angle: 0.0,
             scale: 1.0,
         };
         let id = text.id;
@@ -61,8 +75,7 @@ impl Canvas {
         } else {
             let after = TextBox {
                 markdown: markdown.to_owned(),
-                height,
-                ..before.clone()
+                ..with_height(&before, height)
             };
             Some(Command::Replace {
                 before: vec![before.into()],
@@ -91,10 +104,7 @@ impl Canvas {
         if let Some(text) = self.doc.text(id)
             && (text.height - height).abs() >= 0.5
         {
-            let updated = TextBox {
-                height,
-                ..text.clone()
-            };
+            let updated = with_height(text, height);
             self.doc.replace(&[updated.into()]);
             self.redraw_overlay();
         }
@@ -120,7 +130,8 @@ impl Canvas {
                 TextView {
                     id: t.id,
                     markdown: t.markdown.clone(),
-                    screen: self.view.to_screen_rect(item_rect(ItemRef::Text(&t))),
+                    screen: self.view.to_screen_rect(item_box(ItemRef::Text(&t)).0),
+                    angle: t.angle,
                     scale: self.view.zoom * t.scale,
                     selected: selected && self.spacing_line().is_none(),
                     z: z.get(&t.id).copied().unwrap_or(1.0),

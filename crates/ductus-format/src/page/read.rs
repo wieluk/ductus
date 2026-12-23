@@ -146,6 +146,7 @@ impl Attributes {
             y: self.number("y"),
             width: self.number("width"),
             height: self.number("height"),
+            angle: self.number("angle"),
             scale: self.scale(),
             color: self.color("svg:fill").unwrap_or(Rgba::BLACK),
         })
@@ -160,6 +161,7 @@ impl Attributes {
             y,
             width,
             height,
+            angle: self.number("angle"),
             scale: self.scale(),
         })
     }
@@ -173,6 +175,7 @@ impl Attributes {
             y,
             width,
             height,
+            angle: self.number("angle"),
         })
     }
 

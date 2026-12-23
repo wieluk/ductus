@@ -9,6 +9,7 @@ use ductus_core::{
     Document, Image, InkPoint, ItemRef, LinePattern, MathBox, Orientation, PageBackground,
     PageKind, PatternStyle, STAFF_PERIOD, Stroke, TextBox, Tool, UNITS_PER_MM,
 };
+use ductus_ink::item_box;
 use kurbo::Rect;
 use std::fmt::{self, Write as _};
 
@@ -36,6 +37,33 @@ impl fmt::Display for Place {
         let (x, y, w, h) = (self.0.x0, self.0.y0, self.0.width(), self.0.height());
         let (x, y, w, h) = (n2(x), n2(y), n2(w), n2(h));
         write!(f, r#"x="{x}" y="{y}" width="{w}" height="{h}""#)
+    }
+}
+
+/// ` dx:angle="…"`, or nothing.
+struct Angle(f64);
+
+impl fmt::Display for Angle {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self.0 {
+            0.0 => Ok(()),
+            angle => write!(f, r#" dx:angle="{}""#, n3(angle)),
+        }
+    }
+}
+
+/// Where a box is and how it is turned, for other viewers as well.
+struct Turned(Rect, f64);
+
+impl fmt::Display for Turned {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let Self(rect, angle) = *self;
+        Place(rect).fmt(f)?;
+        if angle != 0.0 {
+            let (a, x, y) = (n3(angle), n2(rect.center().x), n2(rect.center().y));
+            write!(f, r#" transform="rotate({a} {x} {y})""#)?;
+        }
+        Angle(angle).fmt(f)
     }
 }
 
@@ -181,7 +209,7 @@ fn push_strokes(svg: &mut String, strokes: &[&Stroke]) -> fmt::Result {
 fn push_math(svg: &mut String, math: &MathBox) -> fmt::Result {
     write!(
         svg,
-        r#"<g dx:math="{}" dx:src="{}" dx:x="{}" dx:y="{}" dx:width="{}" dx:height="{}" dx:scale="{}" fill="{}">"#,
+        r#"<g dx:math="{}" dx:src="{}" dx:x="{}" dx:y="{}" dx:width="{}" dx:height="{}" dx:scale="{}"{} fill="{}">"#,
         escape(&math.syntax),
         escape(&math.source),
         n2(math.x),
@@ -189,6 +217,7 @@ fn push_math(svg: &mut String, math: &MathBox) -> fmt::Result {
         n2(math.width),
         n2(math.height),
         n3(math.scale),
+        Angle(math.angle),
         math.color.to_hex()
     )?;
     for (path, _) in ductus_math::outlines(math) {
@@ -204,7 +233,7 @@ fn push_text(svg: &mut String, text: &TextBox) -> fmt::Result {
     writeln!(
         svg,
         r#"<foreignObject {} dx:text="{}" dx:scale="{}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-family:sans-serif;font-size:{}px;line-height:1.3">{}</div></foreignObject>"#,
-        Place(ductus_ink::item_rect(ItemRef::Text(text))),
+        Turned(item_box(ItemRef::Text(text)).0, text.angle),
         escape(&text.markdown),
         n3(text.scale),
         n2(TextBox::FONT_SIZE * text.scale),
@@ -225,7 +254,7 @@ fn push_image(svg: &mut String, image: &Image, page: &PageFile) -> fmt::Result {
         svg,
         r#"" dx:src="{}" {} preserveAspectRatio="none"/>"#,
         escape(&image.source),
-        Place(ductus_ink::item_rect(ItemRef::Image(image)))
+        Turned(item_box(ItemRef::Image(image)).0, image.angle)
     )
 }
 

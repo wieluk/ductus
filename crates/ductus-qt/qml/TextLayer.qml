@@ -159,10 +159,9 @@ Item {
             if (id > 0 && (overlay.tick(position, id) || overlay.follow(position, id, false)))
                 return
             if (id > 0) {
-                overlay.edit(id, box => {
-                    const p = box.edit.mapFromItem(overlay.canvas, position)
-                    box.edit.cursorPosition = box.edit.positionAt(p.x, p.y)
-                })
+                // Before a turned box is put upright.
+                const p = overlay.boxOf(id)?.edit.mapFromItem(overlay.canvas, position)
+                overlay.edit(id, box => box.edit.cursorPosition = box.edit.positionAt(p.x, p.y))
             } else {
                 overlay.beginNew(position)
             }
@@ -260,6 +259,7 @@ Item {
             required property real boxY
             required property real boxWidth
             required property real boxHeight
+            required property real boxAngle
             required property real zoomScale
             required property real docScale
             readonly property bool editing: overlay.editingId === box.textId
@@ -272,6 +272,8 @@ Item {
             y: boxY
             width: boxWidth
             height: editing ? edit.contentHeight * zoomScale : boxHeight
+            // Upright to type in.
+            rotation: editing ? 0 : boxAngle
 
             EditFrame { visible: box.editing }
 

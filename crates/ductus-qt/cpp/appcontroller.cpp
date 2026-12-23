@@ -2516,7 +2516,7 @@ QByteArray AppController::textOverlay(const CanvasEngine &engine)
         painter.translate(-area.topLeft());
         painter.setClipRect(area);
         for (const TextRow &t : texts) {
-            if (QRectF(t.x, t.y, t.width, t.height).intersects(area))
+            if (textBounds(t).intersects(area))
                 paintTextBox(painter, t);
         }
         painter.restore();

@@ -24,7 +24,8 @@ impl Canvas {
                 Kind::Stroke => e.rect.center().y,
                 _ => e.rect.y0,
             };
-            if !on_sheet(y) {
+            // Turned, a thing may reach over the edge of its sheet.
+            if !on_sheet(e.rect.center().y) {
                 continue;
             }
             if y >= at.y {

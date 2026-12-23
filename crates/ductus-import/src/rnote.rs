@@ -266,18 +266,23 @@ impl Converter {
 
     fn text(&self, v: &Value) -> Option<TextBox> {
         let text = v["text"].as_str().filter(|t| !t.trim().is_empty())?;
-        let at = affine(v).unwrap_or_default().translation();
+        let place = affine(v).unwrap_or_default();
+        let (at, angle) = (place.translation(), crate::degrees(place));
         let style = &v["text_style"];
         let size = style["font_size"].as_f64().unwrap_or(32.0);
         let (width, height) = text_size(text, size);
-        let width = style["max_width"].as_f64().unwrap_or(width) + 8.0;
+        let width = (style["max_width"].as_f64().unwrap_or(width) + 8.0) * self.k;
+        let height = height * self.k + 8.0;
+        // Rnote turns text about its first corner.
+        let shift = ductus_ink::growth_shift(angle, width, height);
         Some(TextBox {
             id: StrokeId(0),
             markdown: plain_markdown(text),
-            x: at.x * self.k,
-            y: at.y * self.k,
-            width: width * self.k,
-            height: height * self.k + 8.0,
+            x: at.x * self.k + shift.x,
+            y: at.y * self.k + shift.y,
+            width,
+            height,
+            angle,
             scale: size * self.k / TextBox::FONT_SIZE,
         })
     }
@@ -298,12 +303,13 @@ impl Converter {
             }
         }
         let rgba = image::RgbaImage::from_raw(size("pixel_width")?, size("pixel_height")?, data)?;
-        self.place(&encode_png(&rgba.into())?, rectangle(&v["rectangle"])?)
+        let (rect, angle) = rectangle(&v["rectangle"])?;
+        self.place(&encode_png(&rgba.into())?, rect, angle)
     }
 
     fn vector(&mut self, v: &Value) -> Option<Image> {
         use resvg::{tiny_skia, usvg};
-        let rect = rectangle(&v["rectangle"])?;
+        let (rect, angle) = rectangle(&v["rectangle"])?;
         // Only pictures inside the file: a link could name any file on this computer.
         let mut resolvers = usvg::Resolvers::default();
         resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
@@ -318,10 +324,10 @@ impl Converter {
         );
         let scale = tiny_skia::Transform::from_scale(sx, sy);
         resvg::render(&tree, scale, &mut pixmap.as_mut());
-        self.place(&pixmap.encode_png().ok()?, rect)
+        self.place(&pixmap.encode_png().ok()?, rect, angle)
     }
 
-    fn place(&mut self, png: &[u8], rect: Rect) -> Option<Image> {
+    fn place(&mut self, png: &[u8], rect: Rect, angle: f64) -> Option<Image> {
         Some(Image {
             id: StrokeId(0),
             source: self.pictures.add(png)?,
@@ -329,6 +335,7 @@ impl Converter {
             y: rect.y0 * self.k,
             width: rect.width() * self.k,
             height: rect.height() * self.k,
+            angle,
         })
     }
 }
@@ -378,9 +385,9 @@ fn cuboid(v: &Value) -> Option<Rect> {
     Some(Rect::new(-half.x, -half.y, half.x, half.y))
 }
 
-/// The bounds of a rotated rectangle.
-fn rectangle(v: &Value) -> Option<Rect> {
-    Some(affine(v)?.transform_rect_bbox(cuboid(v)?))
+/// A rectangle before its turn, and the turn in degrees.
+fn rectangle(v: &Value) -> Option<(Rect, f64)> {
+    Some(crate::placed(affine(v)?, cuboid(v)?))
 }
 
 /// A shape as the lines that draw it.

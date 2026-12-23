@@ -79,6 +79,8 @@ pub mod qobject {
         y: f64,
         width: f64,
         height: f64,
+        /// Clockwise degrees about the centre.
+        angle: f64,
         scale: f64,
         selected: bool,
         /// Stacking among the layers: layer n is at 2n.
@@ -658,7 +660,7 @@ pub mod qobject {
         fn to_doc(self: &CanvasEngine, x: f64, y: f64) -> Vec<f64>;
         fn texts_of_page(self: &CanvasEngine) -> Vec<TextRow>;
         fn selection_has_ink(self: &CanvasEngine) -> bool;
-        fn selection_turns(self: &CanvasEngine) -> bool;
+        fn selection_flips(self: &CanvasEngine) -> bool;
         fn selection_rect(self: &CanvasEngine) -> Vec<f64>;
         fn clear_selection(self: &mut CanvasEngine);
         fn select_all(self: &mut CanvasEngine);

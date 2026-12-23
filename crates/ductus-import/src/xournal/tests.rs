@@ -142,9 +142,21 @@ fn a_missing_pdf_leaves_blank_pages_and_a_warning() {
 
 #[test]
 fn latex_becomes_editable_math() {
-    let math = formula("$x^2$", (10.0, 10.0, 30.0, 20.0)).unwrap();
+    let math = formula("$x^2$", (10.0, 10.0, 30.0, 20.0), 0.0).unwrap();
     assert_eq!(math.syntax, "latex");
     assert!((math.height - 20.0 * K).abs() < 0.01);
+}
+
+#[test]
+fn a_matrix_places_and_turns_a_picture() {
+    // A quarter turn clockwise, twice the size; its first corner ends up at the top right.
+    let (natural, turn) = (
+        kurbo::Rect::new(0.0, 0.0, 30.0, 10.0),
+        Affine::new([0.0, 2.0, -2.0, 0.0, 100.0, 50.0]),
+    );
+    let (rect, angle) = crate::placed(turn, natural);
+    assert_eq!(angle, 90.0);
+    assert_eq!(rect, kurbo::Rect::new(60.0, 70.0, 120.0, 90.0));
 }
 
 #[test]

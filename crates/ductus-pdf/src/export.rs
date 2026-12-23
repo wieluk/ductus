@@ -1,4 +1,4 @@
-use crate::content::{draw, fill, image_in, op, rect, rgb};
+use crate::content::{draw, fill, op, picture_at, rect, rgb};
 use crate::tree::{compressed, page, with_pages};
 use crate::{Error, PageBookmark, PageInk, PdfImage, PlacedObject};
 use ductus_core::{
@@ -129,8 +129,7 @@ impl Page {
     ) -> Dictionary {
         let mut xobjects = Dictionary::new();
         for (i, picture) in doc.images().iter().enumerate() {
-            let r = item_rect(ItemRef::Image(picture));
-            if !r.overlaps(self.area) {
+            if !item_rect(ItemRef::Image(picture)).overlaps(self.area) {
                 continue;
             }
             let Some(pixels) = image(&picture.source) else {
@@ -138,7 +137,7 @@ impl Page {
             };
             let name = format!("DxIm{i}");
             xobjects.set(name.as_str(), pixels.add_to(pdf));
-            draw(&mut self.content, &name, self.to_page * image_in(r));
+            draw(&mut self.content, &name, self.to_page * picture_at(picture));
         }
         xobjects
     }
@@ -231,7 +230,7 @@ pub fn ink_by_page(doc: &Document) -> Vec<PageInk> {
     doc.strokes()
         .iter()
         .filter_map(|stroke| {
-            let page = sheet_at(&sheets, stroke.points.first()?.y)?;
+            let page = ItemRef::Stroke(stroke).sheet(&sheets)?;
             let mut stroke = stroke.clone();
             stroke.shift(-sheets[page].0, -sheets[page].1);
             Some(PageInk { page, stroke })
@@ -249,7 +248,7 @@ pub fn objects_by_page(doc: &Document, picture: &dyn Fn(&str) -> Option<Png>) ->
                 ItemRef::Image(i) => picture(&i.source)?,
                 _ => Png::default(),
             };
-            let page = sheet_at(&sheets, item_rect(item).y0)?;
+            let page = item.sheet(&sheets)?;
             Some(PlacedObject {
                 page,
                 item: item.to_item().moved(-sheets[page].0, -sheets[page].1),
@@ -360,6 +359,27 @@ mod tests {
             panic!("a stroke")
         };
         assert!((second.points[0].y - (600.0 + SHEET_GAP + 50.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_turned_picture_is_saved_on_the_page_that_shows_it() {
+        let picture = ductus_core::Image {
+            id: StrokeId(0),
+            source: "a.png".into(),
+            x: 100.0,
+            y: 600.0 + SHEET_GAP + 4.0,
+            width: 200.0,
+            height: 50.0,
+            angle: 90.0,
+        };
+        let mut doc = Document::with_contents(PageSettings::default(), []).with([picture]);
+        doc.set_pdf_sheets(vec![(800.0, 600.0); 2]);
+        let objects = objects_by_page(&doc, &|_| Some(Png::default()));
+        assert_eq!(objects.iter().map(|o| o.page).collect::<Vec<_>>(), [1]);
+        let png = tiny_skia::Pixmap::new(1, 1).unwrap().encode_png().unwrap();
+        let image = |_: &str| PdfImage::from_png(&png);
+        let pictures = crate::pictures::pictures_by_page(&doc, &image);
+        assert_eq!(pictures.iter().map(|p| p.page).collect::<Vec<_>>(), [1]);
     }
 
     #[test]

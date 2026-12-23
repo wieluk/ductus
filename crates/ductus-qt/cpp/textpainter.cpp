@@ -9,6 +9,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTransform>
 #include <QUrl>
 
 namespace {
@@ -53,6 +54,18 @@ void restyle(QTextDocument &doc, bool darkPage)
         cursor.mergeCharFormat(part.shown);
     }
 }
+
+QTransform turn(const TextRow &text)
+{
+    const QPointF center(text.x + text.width / 2, text.y + text.height / 2);
+    return QTransform().translate(center.x(), center.y()).rotate(text.angle).translate(-center.x(), -center.y());
+}
+}
+
+QRectF textBounds(const TextRow &text)
+{
+    const QRectF box(text.x, text.y, text.width, text.height);
+    return turn(text).mapRect(box);
 }
 
 void paintTextBox(QPainter &painter, const TextRow &text, bool darkPage)
@@ -66,6 +79,7 @@ void paintTextBox(QPainter &painter, const TextRow &text, bool darkPage)
     restyle(doc, darkPage);
     doc.setTextWidth(text.width / text.scale);
     painter.save();
+    painter.setTransform(turn(text), true);
     painter.translate(text.x, text.y);
     painter.scale(text.scale, text.scale);
     doc.drawContents(&painter);

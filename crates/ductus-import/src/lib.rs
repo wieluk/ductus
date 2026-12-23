@@ -8,6 +8,7 @@ mod xournal;
 
 use ductus_core::{Document, InkPoint, Png, Rgba, Stroke, StrokeId, StrokeStyle};
 use ductus_format::{Error, Library, escape_markdown};
+use kurbo::{Affine, Rect};
 use std::path::Path;
 
 /// File extensions that can be imported, lower case.
@@ -288,6 +289,23 @@ fn resample(points: impl Iterator<Item = InkPoint>) -> Vec<InkPoint> {
     }
     out.extend(kept.last());
     out
+}
+
+/// Clockwise; a mirrored one can't be shown as such and counts as straight.
+fn degrees(t: Affine) -> f64 {
+    let [a, b, ..] = t.as_coeffs();
+    match t.determinant() > 0.0 {
+        true => b.atan2(a).to_degrees(),
+        false => 0.0,
+    }
+}
+
+/// A box a matrix places, before its turn, and the turn in degrees.
+fn placed(t: Affine, natural: Rect) -> (Rect, f64) {
+    let [a, b, c, d, ..] = t.as_coeffs();
+    let size = (natural.width() * a.hypot(b), natural.height() * c.hypot(d));
+    let rect = Rect::from_center_size(t * natural.center(), size);
+    (rect, degrees(t))
 }
 
 /// Escapes a line start that would begin a list, a numbered list or a heading underline.

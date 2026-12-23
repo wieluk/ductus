@@ -1,7 +1,7 @@
 use crate::selection::corners;
 use crate::{Canvas, TileLayer};
 use ductus_core::{Command, Item, ItemRef, MathBox, Rgba, StrokeId};
-use ductus_ink::item_rect;
+use ductus_ink::{growth_shift, item_box, item_rect};
 use ductus_render::{StrokePath, Viewport};
 use kurbo::{Point, Rect};
 use std::collections::HashSet;
@@ -27,8 +27,9 @@ fn at_least(r: Rect, size: f64) -> Rect {
 /// A formula with mistakes keeps its previous size.
 pub(crate) fn measured(mut math: MathBox) -> MathBox {
     if let Some((w, h)) = ductus_math::size(&math) {
-        math.width = w;
-        math.height = h;
+        let shift = growth_shift(math.angle, w - math.width, h - math.height);
+        (math.x, math.y) = (math.x + shift.x, math.y + shift.y);
+        (math.width, math.height) = (w, h);
     }
     math
 }
@@ -58,6 +59,7 @@ impl Canvas {
                 y: at.y,
                 width: 0.0,
                 height: 0.0,
+                angle: 0.0,
                 // A bit larger than body text, to sit well with handwriting.
                 scale: NEW_FORMULA_SCALE,
                 color,
@@ -163,8 +165,9 @@ impl Canvas {
         if let Some(draft) = &self.math_draft {
             let paths = math_paths(&draft.math);
             ductus_render::render_strokes(pixmap, vp, paths.iter(), None);
-            let r = at_least(math_rect(&draft.math).inflate(4.0, 4.0), 24.0);
-            ductus_render::render_guide(pixmap, vp, &corners(r), true, crate::SELECTION_COLOR);
+            let (r, turn) = item_box(ItemRef::Math(&draft.math));
+            let frame = corners(at_least(r.inflate(4.0, 4.0), 24.0)).map(|c| turn * c);
+            ductus_render::render_guide(pixmap, vp, &frame, true, crate::SELECTION_COLOR);
         }
     }
 

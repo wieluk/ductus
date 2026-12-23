@@ -128,7 +128,7 @@ pub(crate) fn styled(
     settings
 }
 
-fn text_row(id: StrokeId, markdown: &str, rect: Rect, scale: f64) -> TextRow {
+fn text_row(id: StrokeId, markdown: &str, rect: Rect, angle: f64, scale: f64) -> TextRow {
     TextRow {
         id: id.0,
         markdown: ductus_format::safe_markdown(markdown),
@@ -136,6 +136,7 @@ fn text_row(id: StrokeId, markdown: &str, rect: Rect, scale: f64) -> TextRow {
         y: rect.y0,
         width: rect.width(),
         height: rect.height(),
+        angle,
         scale,
         ..TextRow::default()
     }
@@ -176,7 +177,7 @@ impl CanvasEngine {
         selection_count() -> usize;
         selected_text() -> String;
         selection_has_ink() -> bool;
-        selection_turns() -> bool;
+        selection_flips() -> bool;
         can_paste() -> bool;
         finger_draws() -> bool;
         can_undo() -> bool;
@@ -447,7 +448,7 @@ impl CanvasEngine {
         let row = |t: TextView| TextRow {
             selected: t.selected,
             z: t.z,
-            ..text_row(t.id, &t.markdown, t.screen, t.scale)
+            ..text_row(t.id, &t.markdown, t.screen, t.angle, t.scale)
         };
         views.map(row).collect()
     }
@@ -455,8 +456,8 @@ impl CanvasEngine {
     pub fn texts_of_page(&self) -> Vec<TextRow> {
         let texts = self.0.document().texts().iter();
         let row = |t: &TextBox| {
-            let rect = ductus_ink::item_rect(ItemRef::Text(t));
-            text_row(t.id, &t.markdown, rect, t.scale)
+            let (rect, _) = ductus_ink::item_box(ItemRef::Text(t));
+            text_row(t.id, &t.markdown, rect, t.angle, t.scale)
         };
         texts.map(row).collect()
     }

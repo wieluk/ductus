@@ -10,6 +10,7 @@ use ductus_core::{
 };
 use ductus_format::Error;
 use ductus_ink::pressure_for;
+use kurbo::Affine;
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::collections::HashMap;
@@ -198,8 +199,8 @@ impl Parser<'_> {
                 Some(text(attrs, content, markdown).into())
             }
             "image" => self.contents(content).and_then(|bytes| {
-                let rect = placement(attrs, pixel_size(&bytes))?;
-                self.place(&bytes, rect).map(Into::into)
+                let (rect, angle) = placement(attrs, pixel_size(&bytes))?;
+                self.place(&bytes, rect, angle).map(Into::into)
             }),
             "teximage" => {
                 let math = self.formula(attrs, content);
@@ -215,9 +216,9 @@ impl Parser<'_> {
     fn formula(&mut self, attrs: &Attrs, content: &str) -> Option<Item> {
         let bytes = self.contents(content).unwrap_or_default();
         let natural = ductus_pdf::first_page_size(&bytes).or_else(|| pixel_size(&bytes));
-        let rect = placement(attrs, natural)?;
-        let math = formula(attrs.get("text").unwrap_or_default(), rect).map(Item::Math);
-        math.or_else(|| self.place(&bytes, rect).map(Item::Image))
+        let (rect, angle) = placement(attrs, natural)?;
+        let math = formula(attrs.get("text").unwrap_or_default(), rect, angle).map(Item::Math);
+        math.or_else(|| self.place(&bytes, rect, angle).map(Item::Image))
     }
 
     fn background(&mut self, attrs: &Attrs) {
@@ -268,6 +269,7 @@ impl Parser<'_> {
                             y: 0.0,
                             width,
                             height,
+                            angle: 0.0,
                         })
                 };
                 if let Some(image) = backdrop {
@@ -337,7 +339,7 @@ impl Parser<'_> {
         base64::engine::general_purpose::STANDARD.decode(data).ok()
     }
 
-    fn place(&mut self, bytes: &[u8], (x, y, w, h): Rect) -> Option<Image> {
+    fn place(&mut self, bytes: &[u8], (x, y, w, h): Rect, angle: f64) -> Option<Image> {
         Some(Image {
             id: StrokeId(0),
             source: self.pictures.add(bytes)?,
@@ -345,6 +347,7 @@ impl Parser<'_> {
             y: y * K,
             width: w * K,
             height: h * K,
+            angle,
         })
     }
 }
@@ -359,19 +362,16 @@ fn numbers(s: &str) -> Vec<f64> {
 }
 
 /// Version 4 gives the corners; version 5 a matrix applied to the natural size.
-/// Ductus doesn't turn pictures, so a turned one keeps its size, centred where it was.
-fn placement(attrs: &Attrs, natural: Option<(f64, f64)>) -> Option<Rect> {
+/// The box before its turn, and the turn in degrees.
+fn placement(attrs: &Attrs, natural: Option<(f64, f64)>) -> Option<(Rect, f64)> {
     let corners = ["left", "top", "right", "bottom"].map(|key| attrs.number(key));
     if let [Some(l), Some(t), Some(r), Some(b)] = corners {
-        return Some((l.min(r), t.min(b), (r - l).abs(), (b - t).abs()));
+        return Some(((l.min(r), t.min(b), (r - l).abs(), (b - t).abs()), 0.0));
     }
-    let [a, b, c, d, tx, ty] = attrs.numbers("matrix")[..] else {
-        return None;
-    };
+    let matrix = <[f64; 6]>::try_from(attrs.numbers("matrix")).ok()?;
     let (w, h) = natural?;
-    let (cx, cy) = ((a * w + c * h) / 2.0 + tx, (b * w + d * h) / 2.0 + ty);
-    let (sw, sh) = (a.hypot(b) * w, c.hypot(d) * h);
-    Some((cx - sw / 2.0, cy - sh / 2.0, sw, sh))
+    let (r, angle) = crate::placed(Affine::new(matrix), kurbo::Rect::new(0.0, 0.0, w, h));
+    Some(((r.x0, r.y0, r.width(), r.height()), angle))
 }
 
 fn leading_number(s: &str) -> Option<usize> {
@@ -482,12 +482,13 @@ fn text(attrs: &Attrs, content: &str, markdown: String) -> TextBox {
         y: y * K - pad / 2.0,
         width: width * K + pad,
         height: height * K + pad,
+        angle: 0.0,
         scale: size * K / TextBox::FONT_SIZE,
     }
 }
 
 /// The formula as Ductus math, sized to the picture Xournal rendered.
-fn formula(source: &str, (x, y, _, h): Rect) -> Option<MathBox> {
+fn formula(source: &str, (x, y, _, h): Rect, angle: f64) -> Option<MathBox> {
     let rendered =
         ductus_math::render(source, ductus_math::Syntax::Latex, ductus_math::BODY_SIZE).ok()?;
     let scale = h / rendered.height.max(0.01);
@@ -499,6 +500,7 @@ fn formula(source: &str, (x, y, _, h): Rect) -> Option<MathBox> {
         y: y * K,
         width: rendered.width * scale * K,
         height: rendered.height * scale * K,
+        angle,
         scale,
         color: Rgba::BLACK,
     })

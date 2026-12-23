@@ -38,6 +38,7 @@ impl Canvas {
                 y: bounds.y0,
                 width: 0.0,
                 height: 0.0,
+                angle: 0.0,
                 scale: 1.0,
                 color: self.pen.color,
             });
@@ -57,6 +58,7 @@ impl Canvas {
                 y: bounds.y0,
                 width: bounds.width().max(160.0),
                 height: lines * TextBox::FONT_SIZE * 1.5,
+                angle: 0.0,
                 scale: 1.0,
             }
             .into()

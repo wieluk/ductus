@@ -567,7 +567,7 @@ fn moves_stay_on_the_sheets_of_paper_pages() {
 }
 
 #[test]
-fn the_rotation_grip_turns_ink_and_keeps_boxes_upright() {
+fn the_rotation_grip_turns_ink_and_boxes() {
     let mut c = canvas();
     draw_wave(&mut c, 60.0, 200.0, 80.0);
     c.add_text(60.0, 130.0, 100.0, 30.0, "Note").unwrap();
@@ -587,12 +587,10 @@ fn the_rotation_grip_turns_ink_and_keeps_boxes_upright() {
         "the ink turned"
     );
     let text = &c.document().texts()[0];
-    assert_eq!(
-        (text.width, text.height),
-        (100.0, 30.0),
-        "the box stays upright"
-    );
+    assert_eq!((text.width, text.height), (100.0, 30.0));
+    assert_eq!(text.angle, -90.0, "the text turned with it");
     c.undo();
+    assert_eq!(c.document().texts()[0].angle, 0.0);
     assert_eq!(c.document().strokes()[0].points[0].x, b0.x);
 }
 
@@ -770,15 +768,73 @@ fn paste_lands_in_view_when_the_copy_is_out_of_it() {
     );
 }
 
-#[test]
-fn a_lone_picture_does_not_flip_or_turn() {
+/// A red picture of 160 by 40 around the middle of the page, selected.
+fn with_wide_picture() -> Canvas {
     let mut c = canvas();
-    assert!(c.insert_picture(png(60, 40, tiny_skia::Color::BLACK), None));
+    let red = tiny_skia::Color::from_rgba8(255, 0, 0, 255);
+    assert!(c.insert_picture(png(160, 40, red), None));
+    c
+}
+
+#[test]
+fn a_lone_picture_turns_but_does_not_flip() {
+    let mut c = with_wide_picture();
+    let before = c.document().images()[0].clone();
     let revision = c.revision();
-    assert!(!c.selection_turns());
+    assert!(!c.selection_flips());
     c.flip_selection(true);
-    c.rotate_selection(1);
     assert_eq!(c.revision(), revision, "no empty undo steps");
+
+    let middle = Point::new(before.x + 80.0, before.y + 20.0);
+    let (beside, below) = (middle + Vec2::new(60.0, 0.0), middle + Vec2::new(0.0, 60.0));
+    let red = |c: &mut Canvas, at: Point| {
+        let p = c.view.to_screen(at);
+        c.clear_selection();
+        red_in(&shot(c), p.x as u32, p.y as u32)
+    };
+    c.rotate_selection(1);
+    assert_eq!(c.document().images()[0].angle, 90.0);
+    let id = Some(before.id);
+    assert_eq!((c.object_at(beside), c.object_at(below)), (None, id));
+    assert_eq!((red(&mut c, beside), red(&mut c, below)), (false, true));
+    c.select_all();
+    c.rotate_selection(-1);
+    assert_eq!(c.document().images()[0], before, "a turn and back is none");
+    assert_eq!((red(&mut c, beside), red(&mut c, below)), (true, false));
+    c.undo();
+    assert_eq!(c.document().images()[0].angle, 90.0);
+}
+
+#[test]
+fn a_slanted_picture_snaps_straight_again() {
+    let mut c = with_wide_picture();
+    let turn_grip = |c: &mut Canvas, degrees: f64| {
+        let frame = c.selection_screen_rect().unwrap();
+        let center = frame.center();
+        let arm = Vec2::new(0.0, frame.height() / 2.0 + 26.0 - 6.0);
+        let to = center + (kurbo::Affine::rotate(degrees.to_radians()) * arm.to_point()).to_vec2();
+        drag(c, (center.x, center.y + arm.y), (to.x, to.y));
+        c.document().images()[0].angle
+    };
+    let slanted = turn_grip(&mut c, 37.0);
+    assert!((slanted - 37.0).abs() < 1.0, "{slanted}");
+    assert_eq!(turn_grip(&mut c, -36.0), 0.0);
+}
+
+#[test]
+fn a_turned_text_keeps_its_first_line_in_place_as_it_grows() {
+    let mut c = canvas();
+    let id = c.add_text(60.0, 60.0, 100.0, 20.0, "Note").unwrap();
+    c.select_all();
+    c.rotate_selection(1);
+    let corner = |c: &Canvas| {
+        let (rect, turn) =
+            ductus_ink::item_box(ductus_core::ItemRef::Text(&c.document().texts()[0]));
+        turn * rect.origin()
+    };
+    let before = corner(&c);
+    assert!(c.set_text(id, "Note\n\nand more", 60.0));
+    assert!((corner(&c) - before).hypot() < 1e-9);
 }
 
 impl Canvas {

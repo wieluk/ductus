@@ -1,6 +1,6 @@
 //! Content streams, written as text.
 
-use ductus_core::Rgba;
+use ductus_core::{Image, ItemRef, Rgba};
 use kurbo::{Affine, BezPath, PathEl, Point, Rect};
 use std::fmt::Write as _;
 
@@ -71,9 +71,10 @@ pub(crate) fn draw(out: &mut String, name: &str, at: Affine) {
     let _ = writeln!(out, "/{name} Do\nQ");
 }
 
-/// Puts an image, a unit square with y up, where `rect` is, with y down.
-pub(crate) fn image_in(rect: Rect) -> Affine {
-    Affine::new([rect.width(), 0.0, 0.0, -rect.height(), rect.x0, rect.y1])
+/// Puts an image, a unit square with y up, where the picture lies, with y down.
+pub(crate) fn picture_at(picture: &Image) -> Affine {
+    let (rect, turn) = ductus_ink::item_box(ItemRef::Image(picture));
+    turn * Affine::new([rect.width(), 0.0, 0.0, -rect.height(), rect.x0, rect.y1])
 }
 
 #[cfg(test)]

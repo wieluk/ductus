@@ -1,20 +1,38 @@
 use crate::outline::{lerp, radius_at};
-use ductus_core::{InkPoint, ItemRef, Stroke};
-use kurbo::{Line, ParamCurveNearest, Point, Rect};
+use ductus_core::{InkPoint, ItemRef, SheetRect, Stroke};
+use kurbo::{Affine, Line, ParamCurveNearest, Point, Rect, Vec2};
 
 pub fn bounds(stroke: &Stroke) -> Rect {
     let half = stroke.style.width / 2.0;
     points_bounds(&stroke.points).map_or(Rect::ZERO, |r| r.inflate(half, half))
 }
 
-pub fn item_rect(item: ItemRef) -> Rect {
-    let (x, y, width, height) = match item {
-        ItemRef::Stroke(s) => return bounds(s),
-        ItemRef::Image(i) => (i.x, i.y, i.width, i.height),
-        ItemRef::Text(t) => (t.x, t.y, t.width, t.height),
-        ItemRef::Math(m) => (m.x, m.y, m.width, m.height),
-    };
+fn rect((x, y, width, height): SheetRect) -> Rect {
     Rect::new(x, y, x + width, y + height)
+}
+
+/// The bounds of an item as it lies turned.
+pub fn item_rect(item: ItemRef) -> Rect {
+    match item {
+        ItemRef::Stroke(s) => bounds(s),
+        _ => item.area().map_or(Rect::ZERO, rect),
+    }
+}
+
+/// An item's box before it is turned, and its turn; ink has none.
+pub fn item_box(item: ItemRef) -> (Rect, Affine) {
+    let Some((place, angle)) = item.placement() else {
+        return (item_rect(item), Affine::IDENTITY);
+    };
+    let rect = rect(place);
+    let turn = Affine::rotate_about(angle.to_radians(), rect.center());
+    (rect, turn)
+}
+
+/// What a turned box moves by when it grows, for its first corner to stay in place.
+pub fn growth_shift(angle: f64, width: f64, height: f64) -> Vec2 {
+    let half = Vec2::new(width, height) / 2.0;
+    (Affine::rotate(angle.to_radians()) * half.to_point()).to_vec2() - half
 }
 
 pub fn points_bounds(points: &[InkPoint]) -> Option<Rect> {

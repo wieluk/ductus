@@ -22,6 +22,7 @@ fn write_page(lib: &mut Library, rel: &str, text: &str, recognized: &str) {
         y: 20.0,
         width: 200.0,
         height: 40.0,
+        angle: 0.0,
         scale: 1.0,
     }]);
     page.recognized = vec![RecognizedLine {

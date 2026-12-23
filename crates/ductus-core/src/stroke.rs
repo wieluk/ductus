@@ -117,6 +117,8 @@ pub struct Image {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+    /// Clockwise degrees about its centre; the box is the one before it.
+    pub angle: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -127,6 +129,7 @@ pub struct TextBox {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+    pub angle: f64,
     pub scale: f64,
 }
 
@@ -154,6 +157,7 @@ pub struct MathBox {
     /// Stored so selecting and sizing the page needn't lay the formula out.
     pub width: f64,
     pub height: f64,
+    pub angle: f64,
     pub scale: f64,
     pub color: Rgba,
 }

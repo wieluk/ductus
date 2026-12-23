@@ -181,12 +181,16 @@ pub fn size(math: &MathBox) -> Option<(f64, f64)> {
     Some((f.width * k, f.height * k))
 }
 
+/// As they lie on the page, turned.
 pub fn outlines(math: &MathBox) -> Vec<(BezPath, Rgba)> {
     let (formula, mistake) = drawn(math);
     let Ok(f) = formula.as_ref() else {
         return Vec::new();
     };
-    let m = Affine::translate((math.x, math.y)) * Affine::scale(UNITS_PER_POINT * math.scale);
+    let center = Point::new(math.x + math.width / 2.0, math.y + math.height / 2.0);
+    let m = Affine::rotate_about(math.angle.to_radians(), center)
+        * Affine::translate((math.x, math.y))
+        * Affine::scale(UNITS_PER_POINT * math.scale);
     f.shapes
         .iter()
         .map(|path| (m * path, mistake.unwrap_or(math.color)))
@@ -425,6 +429,7 @@ mod tests {
             y: 0.0,
             width: 0.0,
             height: 0.0,
+            angle: 0.0,
             scale: 1.0,
             color: Rgba::BLACK,
         };

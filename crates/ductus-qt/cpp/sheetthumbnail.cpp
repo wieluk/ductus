@@ -149,7 +149,7 @@ void SheetThumbnail::render()
     painter.translate(-sheet.topLeft());
     painter.setPen(m_canvas->textColor());
     for (const TextRow &text : engine.texts_of_page())
-        if (QRectF(text.x, text.y, text.width, text.height).intersects(sheet))
+        if (textBounds(text).intersects(sheet))
             paintTextBox(painter, text, m_canvas->darkPages());
     m_state = state;
     m_generation = m_canvas->documentGeneration();

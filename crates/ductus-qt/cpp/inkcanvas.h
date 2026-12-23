@@ -58,6 +58,8 @@ public:
         qint64 id = 0;
         QString markdown;
         QRectF box;
+        /// Clockwise degrees about its centre.
+        double angle = 0;
         double zoomScale = 1;
         double docScale = 1;
         bool selected = false;
@@ -65,7 +67,7 @@ public:
         double stack = 1;
         bool operator==(const Row &o) const
         {
-            return id == o.id && markdown == o.markdown && box == o.box
+            return id == o.id && markdown == o.markdown && box == o.box && angle == o.angle
                 && zoomScale == o.zoomScale && docScale == o.docScale && selected == o.selected
                 && stack == o.stack;
         }
@@ -137,7 +139,7 @@ class InkCanvas : public QQuickItem
     Q_PROPERTY(QRectF mathDraftRect READ mathDraftRect NOTIFY mathDraftChanged)
     Q_PROPERTY(bool selectionHasInk READ selectionHasInk NOTIFY selectionChanged)
     /// Flipping or rotating would change something.
-    Q_PROPERTY(bool selectionTurns READ selectionTurns NOTIFY selectionChanged)
+    Q_PROPERTY(bool selectionFlips READ selectionFlips NOTIFY selectionChanged)
     Q_PROPERTY(QRectF selectionRect READ selectionRect NOTIFY selectionChanged)
     Q_PROPERTY(int holdDelay READ holdDelay WRITE setHoldDelay NOTIFY inputSettingsChanged)
     /// One finger scrolls (0), only two do (1), or touch does nothing on the page (2).
@@ -261,7 +263,7 @@ public:
     void updatePenTip(QQuickWindow *win, LayerNodes &nodes);
     QRectF mathDraftRect() const { return m_mathDraftRect; }
     bool selectionHasInk() const { return m_selectionHasInk; }
-    bool selectionTurns() const { return m_selectionTurns; }
+    bool selectionFlips() const { return m_selectionFlips; }
     QRectF selectionRect() const { return m_selectionRect; }
 
     CanvasEngine &engine() { return *m_engine; }
@@ -528,7 +530,7 @@ private:
     bool m_systemClipboardNewer = true;
     int m_selectionCount = 0;
     bool m_selectionHasInk = false;
-    bool m_selectionTurns = false;
+    bool m_selectionFlips = false;
     QTimer m_printoutPoll;
     QString m_printoutName;
     QRectF m_selectionRect;

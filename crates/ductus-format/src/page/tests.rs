@@ -268,6 +268,7 @@ fn pictures_are_inside_the_page_and_other_renderers_show_them() {
         y: 400.0,
         width: 320.5,
         height: 180.0,
+        angle: 0.0,
     }]);
     page.pictures
         .insert("img-0123.png".into(), png.clone().into());
@@ -326,6 +327,7 @@ fn stacking_order_survives_saving() {
         y: 0.0,
         width: 100.0,
         height: 20.0,
+        angle: 0.0,
         scale: 1.0,
     });
     let picture = Item::Image(Image {
@@ -335,6 +337,7 @@ fn stacking_order_survives_saving() {
         y: 0.0,
         width: 50.0,
         height: 50.0,
+        angle: 0.0,
     });
     let mut page = sample_page(PageSettings::default());
     page.document = Document::with_items(
@@ -357,6 +360,69 @@ fn stacking_order_survives_saving() {
 }
 
 #[test]
+fn turned_boxes_round_trip_and_other_renderers_turn_them() {
+    let mut red = resvg::tiny_skia::Pixmap::new(4, 4).unwrap();
+    red.fill(resvg::tiny_skia::Color::from_rgba8(220, 20, 20, 255));
+    let id = StrokeId(0);
+    let picture = Image {
+        id,
+        source: "img-1.png".into(),
+        x: 100.0,
+        y: 300.0,
+        width: 200.0,
+        height: 40.0,
+        angle: 90.0,
+    };
+    let text = TextBox {
+        id,
+        markdown: "note".into(),
+        x: 10.0,
+        y: 20.0,
+        width: 100.0,
+        height: 20.0,
+        angle: -12.5,
+        scale: 1.0,
+    };
+    let math = MathBox {
+        id,
+        source: "x".into(),
+        syntax: "latex".into(),
+        x: 300.0,
+        y: 20.0,
+        width: 10.0,
+        height: 8.0,
+        angle: 45.0,
+        scale: 1.0,
+        color: Rgba::rgb(0.0, 0.0, 0.0),
+    };
+    let mut page = sample_page(PageSettings::default());
+    page.document = Document::with_items(
+        PageSettings::default(),
+        [picture.into(), text.into(), math.into()],
+    );
+    page.pictures
+        .insert("img-1.png".into(), red.encode_png().unwrap().into());
+    let svg = write_page(&page);
+    let back = read_page(&svg).unwrap();
+    assert_eq!(back.document.items(), page.document.items());
+
+    let tree =
+        resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &Default::default())
+            .unwrap();
+    let size = tree.size().to_int_size();
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height()).unwrap();
+    let identity = resvg::tiny_skia::Transform::identity();
+    resvg::render(&tree, identity, &mut pixmap.as_mut());
+    let bounds = page_area(&svg);
+    let red_at = |x: f64, y: f64| {
+        let c = pixmap.pixel((x - bounds.0) as u32, (y - bounds.1) as u32);
+        c.is_some_and(|c| c.red() > 200 && c.green() < 60)
+    };
+    assert!(red_at(200.0, 250.0) && red_at(200.0, 400.0));
+    assert!(!red_at(120.0, 320.0));
+}
+
+#[test]
 fn text_boxes_round_trip_and_show_as_html() {
     let mut page = sample_page(PageSettings::default());
     let markdown = "# Limits\n\nA **sequence** converges & <b>stays</b>.\n\n- one\n- two\n";
@@ -367,6 +433,7 @@ fn text_boxes_round_trip_and_show_as_html() {
         y: 300.0,
         width: 320.0,
         height: 120.5,
+        angle: 0.0,
         scale: 1.5,
     }]);
     let svg = write_page(&page);
@@ -397,6 +464,7 @@ fn formulas_round_trip_as_vector_paths() {
         y: 500.0,
         width: 120.0,
         height: 40.0,
+        angle: 0.0,
         scale: 1.5,
         color: Rgba::rgb(0.12, 0.31, 0.82),
     }]);

@@ -5,14 +5,14 @@
 use super::lines::parse_box;
 use super::{color_object, color_of, page_annotations};
 use crate::PdfImage;
-use crate::content::{draw, fill, image_in, numbers};
+use crate::content::{draw, fill, numbers, picture_at};
 use crate::overlay::PageForm;
 use crate::tree::{
     PageGeometry, PageParts, dictionary_at, number_at, rect_object, resolve, text_at,
 };
 use ductus_core::{Image, Item, MathBox, Png, StrokeId, TextBox, UNITS_PER_POINT};
-use ductus_ink::item_rect;
-use kurbo::{Affine, Rect};
+use ductus_ink::{item_box, item_rect};
+use kurbo::{Affine, Rect, Size};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use tiny_skia::{ColorU8, IntSize, Pixmap};
 
@@ -20,8 +20,10 @@ pub(super) const KEY_OBJECT: &[u8] = b"DuctusObject";
 const KEY_SOURCE: &[u8] = b"DuctusSource";
 const KEY_SYNTAX: &[u8] = b"DuctusSyntax";
 const KEY_SCALE: &[u8] = b"DuctusScale";
-/// Where it sits on its page, in document units: "x y width height".
+/// Where it sits on its page before its turn, in document units: "x y width height".
 const KEY_BOX: &[u8] = b"DuctusBox";
+/// Clockwise degrees it is turned about its centre, if it is.
+const KEY_ANGLE: &[u8] = b"DuctusAngle";
 /// On an annotation: the content stream of the page that draws the object.
 const KEY_DRAWN: &[u8] = b"DuctusDrawn";
 /// On an annotation: a picture's image.
@@ -136,19 +138,19 @@ fn form(doc: &mut Document, bbox: Rect, resources: Dictionary, content: Vec<u8>)
     doc.add_object(Stream::new(dict, content))
 }
 
-fn text_appearance(doc: &mut Document, rect: Rect, t: &TextBox) -> ObjectId {
+fn text_appearance(doc: &mut Document, area: Size, t: &TextBox) -> ObjectId {
     let size = TextBox::FONT_SIZE * t.scale / UNITS_PER_POINT;
     let leading = size * 1.3;
     // Helvetica averages about half an em per character.
     let lines = wrap(
         &plain_text(&t.markdown),
-        (rect.width() / (size * 0.5)) as usize,
+        (area.width / (size * 0.5)) as usize,
     );
     let mut content = format!(
         "BT /F1 {} Tf 0.102 0.102 0.122 rg {} TL {} Td\n",
         numbers(&[size]),
         numbers(&[leading]),
-        numbers(&[rect.x0, rect.y1 - size]),
+        numbers(&[0.0, area.height - size]),
     )
     .into_bytes();
     for line in lines {
@@ -170,7 +172,7 @@ fn text_appearance(doc: &mut Document, rect: Rect, t: &TextBox) -> ObjectId {
         "Encoding" => "WinAnsiEncoding",
     };
     let resources = dictionary! { "Font" => dictionary! { "F1" => font } };
-    form(doc, rect, resources, content)
+    form(doc, area.to_rect(), resources, content)
 }
 
 fn math_appearance(doc: &mut Document, to_user: Affine, rect: Rect, m: &MathBox) -> ObjectId {
@@ -223,23 +225,28 @@ pub(super) fn add_objects(
     let mut sorted: Vec<(usize, &PlacedObject)> = objects.into_iter().enumerate().collect();
     sorted.sort_by_key(|(_, o)| o.layer());
     for (index, object) in sorted {
-        let local = item_rect(object.item.as_ref());
+        let item = object.item.as_ref();
+        let (local, turn) = item_box(item);
         if local.width() <= 0.0 || local.height() <= 0.0 {
             continue;
         }
-        let rect = to_user.transform_rect_bbox(local);
+        let rect = to_user.transform_rect_bbox(item_rect(item));
         let mut annot = annotation(page, rect, local, &object.item);
         match &object.item {
             Item::Text(t) if text.is_none() => {
-                place(text_appearance(doc, rect, t), Affine::IDENTITY);
+                // Its lower left corner, y up, in points.
+                let (u, corner) = (UNITS_PER_POINT, (local.x0, local.y1));
+                let frame = Affine::new([u, 0.0, 0.0, -u, corner.0, corner.1]);
+                let size = Size::new(local.width() / u, local.height() / u);
+                place(text_appearance(doc, size, t), to_user * turn * frame);
             }
             Item::Math(m) => place(math_appearance(doc, to_user, rect, m), Affine::IDENTITY),
-            Item::Image(_) => {
+            Item::Image(i) => {
                 let Some(pixels) = PdfImage::from_png(&object.png) else {
                     continue;
                 };
                 let id = pixels.add_to(doc);
-                place(id, to_user * image_in(local));
+                place(id, to_user * picture_at(i));
                 annot.set(KEY_IMAGE, id);
             }
             _ => {}
@@ -303,6 +310,11 @@ fn annotation(page: ObjectId, rect: Rect, local: Rect, item: &Item) -> Dictionar
         Item::Stroke(_) => Dictionary::new(),
     };
     annot.extend(&details);
+    if let Some((_, angle)) = item.as_ref().placement()
+        && angle != 0.0
+    {
+        annot.set(KEY_ANGLE, angle);
+    }
     annot
 }
 
@@ -362,6 +374,7 @@ fn read_object(doc: &Document, dict: &Dictionary) -> Option<(Item, Png)> {
     let [x, y, width, height] = parse_box(&text_at(dict, KEY_BOX)?)?;
     let source = text_at(dict, KEY_SOURCE).unwrap_or_default();
     let scale = number_at(dict, KEY_SCALE).unwrap_or(1.0);
+    let angle = number_at(dict, KEY_ANGLE).unwrap_or(0.0);
     let mut png = Png::default();
     let item = match text_at(dict, KEY_OBJECT)?.as_str() {
         "text" => Item::Text(TextBox {
@@ -371,6 +384,7 @@ fn read_object(doc: &Document, dict: &Dictionary) -> Option<(Item, Png)> {
             y,
             width,
             height,
+            angle,
             scale,
         }),
         "math" => Item::Math(MathBox {
@@ -381,6 +395,7 @@ fn read_object(doc: &Document, dict: &Dictionary) -> Option<(Item, Png)> {
             y,
             width,
             height,
+            angle,
             scale,
             color: color_of(dict),
         }),
@@ -393,6 +408,7 @@ fn read_object(doc: &Document, dict: &Dictionary) -> Option<(Item, Png)> {
                 y,
                 width,
                 height,
+                angle,
             })
         }
         _ => return None,
@@ -466,6 +482,7 @@ mod tests {
             y: 60.0,
             width: 300.0,
             height: 50.0,
+            angle: 0.0,
             scale: 1.0,
         };
         let math = MathBox {
@@ -476,6 +493,7 @@ mod tests {
             y: 400.0,
             width: 30.0,
             height: 40.0,
+            angle: 0.0,
             scale: 1.5,
             color: Rgba::rgb(0.1, 0.2, 0.9),
         };
@@ -486,6 +504,7 @@ mod tests {
             y: 30.0,
             width: 90.0,
             height: 60.0,
+            angle: 0.0,
         };
         let placed = vec![
             placed_at(0, Item::Text(text)),
@@ -531,6 +550,7 @@ mod tests {
             y: 60.0,
             width: 300.0,
             height: 50.0,
+            angle: 0.0,
             scale: 1.0,
         };
         placed_at(page, Item::Text(text))

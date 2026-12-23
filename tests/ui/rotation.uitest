@@ -1,0 +1,56 @@
+# Pictures and text boxes turn: with the buttons, the grip, saved, reopened, undone and on a PDF.
+size 1280 800
+clipboard-image tests/fixtures/screenshot.png
+key Ctrl+V
+expect-prop canvas selectionCount 1
+expect-hidden selectionFlipHorizontal
+click-item selectionRotateRight
+expect-in-file My Notebook/First page.svg | dx:angle="90"
+expect-in-file My Notebook/First page.svg | transform="rotate(90 
+key Ctrl+Z
+expect-not-in-file My Notebook/First page.svg | dx:angle
+click-item toolLasso
+click 700,400
+expect-prop canvas selectionCount 1
+# The grip below the frame; close to a multiple of 15 degrees it snaps.
+pen 779,654 750,650 690,630
+expect-in-file My Notebook/First page.svg | dx:angle="30"
+shot grip
+key Escape
+click-item sidebarNewPage
+type Second
+key Return
+expect-file My Notebook/Second.svg
+# A text box turns too, is upright while it is edited, and lies turned again after.
+click-item tab_insert
+click-item insertText
+click 560,400
+type Limits of sequences
+key Escape
+click-item tab_draw
+click-item toolLasso
+click 580,410
+expect-prop canvas selectionCount 1
+click-item selectionRotateLeft
+expect-in-file My Notebook/Second.svg | dx:angle="-90"
+shot text
+key Escape
+click-item toolText
+click 760,560
+shot editing
+key End
+type , and series
+key Escape
+expect-in-file My Notebook/Second.svg | Limits of sequences, and series
+expect-in-file My Notebook/Second.svg | dx:angle="-90"
+shot edited
+click-item row_My Notebook/First page
+shot reopened
+export-pdf turned.pdf
+expect-file turned.pdf
+import-pdf annotate tests/fixtures/lecture.pdf
+key Ctrl+V
+expect-prop canvas selectionCount 1
+click-item selectionRotateRight
+key Escape
+shot pdf

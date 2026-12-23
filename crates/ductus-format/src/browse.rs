@@ -477,6 +477,7 @@ mod tests {
             y: 0.0,
             width: 10.0,
             height: 10.0,
+            angle: 0.0,
         }]);
         page.pictures.insert("img-a.png".into(), (*b"png-a").into());
         lib.save_page(&rel, &page).unwrap();

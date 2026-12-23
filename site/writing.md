@@ -19,6 +19,7 @@ besides the page.
 
 Circle ink, text or pictures with the lasso. The bar above the selection cuts, copies,
 duplicates, deletes, recolors, rotates, flips and layers it. Drag the selection to move it.
+A corner scales it, and the round grip below the frame turns it, settling on multiples of 15°.
 
 ![A selected drawing with its bar](/screenshots/selection.webp)
 

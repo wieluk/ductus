@@ -277,6 +277,7 @@ constexpr Column Columns[] = {
     {"boxY", [](const Box &b) -> QVariant { return b.box.y(); }},
     {"boxWidth", [](const Box &b) -> QVariant { return b.box.width(); }},
     {"boxHeight", [](const Box &b) -> QVariant { return b.box.height(); }},
+    {"boxAngle", [](const Box &b) -> QVariant { return b.angle; }},
     {"zoomScale", [](const Box &b) -> QVariant { return b.zoomScale; }},
     {"docScale", [](const Box &b) -> QVariant { return b.docScale; }},
     {"selected", [](const Box &b) -> QVariant { return b.selected; }},
@@ -336,7 +337,7 @@ void InkCanvas::refreshTexts()
     for (const TextRow &r : rows) {
         out.append({static_cast<qint64>(r.id),
                     toQ(r.markdown),
-                    QRectF(r.x, r.y, r.width, r.height), r.scale, r.scale / zoom, r.selected, r.z});
+                    QRectF(r.x, r.y, r.width, r.height), r.angle, r.scale, r.scale / zoom, r.selected, r.z});
     }
     m_texts.setRows(std::move(out));
 }
@@ -959,8 +960,8 @@ void InkCanvas::updateSelection()
     const bool changed = assign(m_selectionCount, count);
     const bool rect = assign(m_selectionRect, rectAt(m_engine->selection_rect()));
     const bool ink = assign(m_selectionHasInk, count > 0 && m_engine->selection_has_ink());
-    const bool turns = assign(m_selectionTurns, count > 0 && m_engine->selection_turns());
-    if (changed || rect || ink || turns)
+    const bool flips = assign(m_selectionFlips, count > 0 && m_engine->selection_flips());
+    if (changed || rect || ink || flips)
         Q_EMIT selectionChanged();
 }
 

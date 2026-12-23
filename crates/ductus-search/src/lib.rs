@@ -181,23 +181,19 @@ impl PdfMemo {
 impl Contents {
     /// `page`: whose item it is, which its links start from.
     fn add(&mut self, page: &str, item: ItemRef) {
-        let (kind, text, rect) = match item {
+        let (kind, text) = match item {
             ItemRef::Text(t) => {
                 self.links.extend(links::targets(page, &t.markdown));
-                let rect = (t.x, t.y, t.width, t.height);
-                (Kind::Text, markdown_text(&t.markdown), rect)
+                (Kind::Text, markdown_text(&t.markdown))
             }
-            ItemRef::Math(m) => {
-                let rect = (m.x, m.y, m.width, m.height);
-                (Kind::Math, m.source.clone(), rect)
-            }
+            ItemRef::Math(m) => (Kind::Math, m.source.clone()),
             ItemRef::Stroke(_) | ItemRef::Image(_) => return,
         };
         self.entries.push(Entry {
             kind,
             text,
             page: None,
-            rect: Some(rect),
+            rect: item.area(),
         });
     }
 }

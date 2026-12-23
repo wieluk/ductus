@@ -109,6 +109,8 @@ enum Gesture {
     RotatingSelection {
         center: Point,
         start: Point,
+        /// Degrees a single box is turned already.
+        from: f64,
     },
     /// The selection holds what lies below `line`.
     Spacing {
@@ -659,8 +661,13 @@ impl Canvas {
                     self.redraw_overlay();
                 }
             }
-            Some(Gesture::RotatingSelection { center, start }) => {
-                let mut angle = (pen - *center).atan2() - (*start - *center).atan2();
+            Some(Gesture::RotatingSelection {
+                center,
+                start,
+                from,
+            }) => {
+                let from = from.to_radians();
+                let mut angle = from + (pen - *center).atan2() - (*start - *center).atan2();
                 // Snaps to multiples of 15°.
                 let step = std::f64::consts::PI / 12.0;
                 let snapped = (angle / step).round() * step;
@@ -668,7 +675,7 @@ impl Canvas {
                     angle = snapped;
                 }
                 let c = center.to_vec2();
-                self.selection_transform = selection::around(c, Affine::rotate(angle));
+                self.selection_transform = selection::around(c, Affine::rotate(angle - from));
                 self.redraw_overlay();
             }
             Some(Gesture::ScalingSelection { anchor, start }) => {
