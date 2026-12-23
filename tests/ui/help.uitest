@@ -1,0 +1,38 @@
+# Help buttons: where they lead, and that dialogs with one still fit. Nothing opens a browser here.
+size 1280 800
+click-item tab_file
+expect-text fileHelp Help
+click-item fileSettings
+wait 300
+expect-prop help_pen page https://wieluk.github.io/ductus/docs/writing#pressure-and-smoothing
+shot settings-pen
+click-item settingsSection3
+wait 200
+expect-prop help_library page https://wieluk.github.io/ductus/docs/files#library-folder
+shot settings-library
+click-item settingsSection4
+wait 200
+shot settings-handwriting
+click-item settingsClose
+wait 300
+click-item fileHistory
+wait 300
+expect-prop help_versions page https://wieluk.github.io/ductus/docs/files#versions
+shot versions
+click-item historyClose
+wait 300
+click-item fileNewPage
+wait 300
+shot new-page
+key Escape
+wait 300
+key Ctrl+K
+wait 300
+shot search
+key Escape
+click-item tab_insert
+click-item insertMath
+click 480,220
+type \frac{a}{b}
+wait 200
+shot math

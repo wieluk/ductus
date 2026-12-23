@@ -2,15 +2,20 @@
 
 Handwritten notebooks for pen and touch, on Linux, Windows and Android.
 
-## Features
+![Physics notes with drawings and formulas](site/public/screenshots/notes.webp)
 
-- Notebooks with sections and pages, on endless or paper pages (blank, lined, grid, dotted)
-- Pen, highlighter, eraser, lasso, shapes, text boxes, pictures and formulas (LaTeX or Typst)
-- Write on PDFs directly or import them as note pages
-- Search through typed text, PDFs and handwriting
-- Handwriting to text or formulas, on the device
-- Earlier versions and a trash for every page
-- Export and print as PDF, one page or a whole notebook
+- **Write** with pen, highlighter, shapes and a ruler, and add text, pictures and formulas (LaTeX or Typst)
+- **Organize** pages in notebooks and sections, with links, tags and bookmarks
+- **Annotate PDFs** so that any PDF reader shows your notes
+- **Search** typed text, PDFs and handwriting
+- **Convert** handwriting to text or formulas, on your device
+- **Keep your files**: pages are SVG files in a folder you can sync, with earlier versions and a trash
+
+| Write on PDFs | Two pages side by side |
+| --- | --- |
+| ![Notes on a slide](site/public/screenshots/pdf.webp) | ![Notes beside slides](site/public/screenshots/split.webp) |
+| **Formulas** | **Dark mode** |
+| ![The formula editor](site/public/screenshots/formula.webp) | ![A page in dark mode](site/public/screenshots/dark.webp) |
 
 ## Install
 
@@ -22,11 +27,10 @@ Download the file for your system from [Releases](https://github.com/wieluk/duct
 
 Ductus tells you when a new version is out.
 
-## Your notes
+## Documentation
 
-Notes are plain files in a folder of your choice (Documents/Ductus by default): pages are SVG
-files, PDFs stay PDFs. Sync that folder with Nextcloud, Syncthing or similar to use your notes
-on several devices. Earlier versions and the trash stay on each device.
+The [documentation](https://wieluk.github.io/ductus/docs/) explains every feature. The info buttons in the
+app open the right place in it.
 
 ## License
 

@@ -385,6 +385,13 @@ Rectangle {
                     text: qsTr("Settings")
                     onClicked: ribbon.commands.settings()
                 }
+                RibbonButton {
+                    objectName: "fileHelp"
+                    iconName: "info"
+                    text: qsTr("Help")
+                    tip: qsTr("Open the documentation (F1)")
+                    onClicked: ribbon.commands.help()
+                }
                 Item { Layout.fillWidth: true }
             }
 

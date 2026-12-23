@@ -256,6 +256,13 @@
     </message>
 </context>
 <context>
+    <name>HelpButton</name>
+    <message>
+        <source>Open the documentation</source>
+        <translation>Открыть документацию</translation>
+    </message>
+</context>
+<context>
     <name>HistoryDialog</name>
     <message>
         <source>just now</source>
@@ -1891,6 +1898,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Настройки</translation>
     </message>
     <message>
+        <source>Help</source>
+        <translation>Справка</translation>
+    </message>
+    <message>
+        <source>Open the documentation (F1)</source>
+        <translation>Открыть документацию (F1)</translation>
+    </message>
+    <message>
         <source>Select everything on the page (Ctrl+A)</source>
         <translation>Выделить всё на странице (Ctrl+A)</translation>
     </message>
@@ -2947,6 +2962,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Settings…</source>
         <translation>Настройки…</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Справка</translation>
     </message>
     <message>
         <source>Quit</source>

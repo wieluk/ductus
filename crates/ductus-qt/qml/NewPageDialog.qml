@@ -28,6 +28,7 @@ AppDialog {
     }
 
     objectName: "newPageDialog"
+    help: "newPage"
     preferredWidth: 480
     title: qsTr("New page")
     acceptText: qsTr("Create")

@@ -120,13 +120,30 @@ Dialog {
         }
     }
 
-    component Heading: Label {
+    component Heading: RowLayout {
+        property alias text: headingLabel.text
+        /// The Help topic its button opens; no button when empty.
+        property string help: ""
         Layout.fillWidth: true
         Layout.topMargin: 8
-        color: Theme.accent
-        font.pixelSize: 12
-        font.weight: Font.DemiBold
-        font.capitalization: Font.AllUppercase
+        spacing: 4
+        Label {
+            id: headingLabel
+            color: Theme.accent
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            font.capitalization: Font.AllUppercase
+        }
+        HelpButton {
+            visible: parent.help.length > 0
+            topic: parent.help
+            implicitWidth: 28
+            implicitHeight: 28
+            // As high as a heading without one, so the gaps between headings stay the same.
+            Layout.topMargin: -7
+            Layout.bottomMargin: -7
+        }
+        Item { Layout.fillWidth: true }
     }
 
     component Described: ColumnLayout {
@@ -246,7 +263,7 @@ Dialog {
                     radius: 9
                     y: 2
                     x: knob.checked ? parent.width - width - 2 : 2
-                    color: knob.checked ? Theme.onAccent : "white"
+                    color: knob.checked ? Theme.accentText : "white"
                     Behavior on x { NumberAnimation { duration: 120 } }
                 }
             }
@@ -343,7 +360,7 @@ Dialog {
 
             Section {
                 objectName: "penSettings"
-                Heading { text: qsTr("Writing") }
+                Heading { text: qsTr("Writing"); help: "pen" }
                 Choice {
                     objectName: "pressure"
                     label: qsTr("Pressure")
@@ -377,7 +394,7 @@ Dialog {
                     onPicked: (index) => dialog.canvas.penTipSize = sizes[index]
                 }
 
-                Heading { text: qsTr("Shapes") }
+                Heading { text: qsTr("Shapes"); help: "shapes" }
                 Toggle {
                     objectName: "shapes"
                     label: qsTr("Hold to make a shape")
@@ -415,7 +432,7 @@ Dialog {
                     onPicked: (index) => dialog.canvas.eraserSize = sizes[index]
                 }
 
-                Heading { text: qsTr("Pen buttons") }
+                Heading { text: qsTr("Pen buttons"); help: "penButtons" }
                 Choice {
                     objectName: "penButtonsMode"
                     label: qsTr("Side buttons work")
@@ -457,7 +474,7 @@ Dialog {
                     canvas: dialog.canvas
                 }
 
-                Heading { text: qsTr("Touch") }
+                Heading { text: qsTr("Touch"); help: "touch" }
                 Choice {
                     objectName: "touchMode"
                     label: qsTr("Touch on the page")
@@ -487,7 +504,7 @@ Dialog {
             }
 
             Section {
-                Heading { text: qsTr("New pages") }
+                Heading { text: qsTr("New pages"); help: "newPage" }
                 Choice {
                     objectName: "newPageStyle"
                     label: qsTr("Style of new pages")
@@ -650,6 +667,7 @@ Dialog {
                 Heading {
                     visible: Qt.platform.os !== "android"
                     text: qsTr("Drawing")
+                    help: "graphics"
                 }
                 Toggle {
                     objectName: "softwareRendering"
@@ -662,7 +680,7 @@ Dialog {
             }
 
             Section {
-                Heading { text: qsTr("Library folder") }
+                Heading { text: qsTr("Library folder"); help: "library" }
                 Described {
                     label: AppController.libraryDisplayPath
                     hint: qsTr("Your notebooks are ordinary folders and files here. Sync this folder with Nextcloud, Syncthing or similar to use it on several devices.")
@@ -697,7 +715,7 @@ Dialog {
                     text: qsTr("Move them to Documents")
                     onClicked: AppController.useSharedStorage()
                 }
-                Heading { text: qsTr("Saving") }
+                Heading { text: qsTr("Saving"); help: "versions" }
                 Choice {
                     id: autosave
                     readonly property var delays: [1500, 10000, 60000, 0]
@@ -735,7 +753,7 @@ Dialog {
 
             Section {
                 id: handwritingSection
-                Heading { text: qsTr("Recognizer") }
+                Heading { text: qsTr("Recognizer"); help: "handwriting" }
                 Described {
                     label: qsTr("Turns handwriting into text or formulas.")
                     hint: qsTr("Select handwriting with the lasso and choose Text or Formula, or use Draw › Page to text.")
@@ -817,7 +835,7 @@ Dialog {
                                         anchors.centerIn: parent
                                         visible: langRow.picked
                                         text: "✓"
-                                        color: Theme.onAccent
+                                        color: Theme.accentText
                                         font.pixelSize: 11
                                     }
                                 }
@@ -887,7 +905,7 @@ Dialog {
                     wrapMode: Text.WordWrap
                 }
 
-                Heading { text: qsTr("Search") }
+                Heading { text: qsTr("Search"); help: "handwritingSearch" }
                 Toggle {
                     objectName: "hwrSearch"
                     label: qsTr("Read handwriting and scanned pages for search")
@@ -921,7 +939,7 @@ Dialog {
                     label: qsTr("Version %1").arg(Qt.application.version)
                     hint: qsTr("Handwritten notebooks · GPL-3.0-or-later")
                 }
-                Heading { text: qsTr("Updates") }
+                Heading { text: qsTr("Updates"); help: "updates" }
                 Described {
                     objectName: "updateInfo"
                     label: Updater.channel === "none" ? qsTr("Development build: no updates")

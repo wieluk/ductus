@@ -31,6 +31,7 @@ AppDialog {
     }
 
     objectName: "linkDialog"
+    help: "links"
     title: qsTr("Link to page")
     acceptText: qsTr("Insert link")
     acceptButton.objectName: "linkConfirm"

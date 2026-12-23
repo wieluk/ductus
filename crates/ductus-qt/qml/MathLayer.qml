@@ -199,6 +199,7 @@ Item {
                     color: Theme.textMuted
                     font.pixelSize: 11
                 }
+                HelpButton { topic: "formulas" }
             }
 
             Flow {

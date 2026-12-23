@@ -1,0 +1,41 @@
+# PDFs
+
+![Notes written on a slide](/screenshots/pdf.webp)
+
+## Ways to write on a PDF
+
+**Insert, PDF…** asks how you want to use the file:
+
+| Choice | Result | Good for |
+| --- | --- | --- |
+| **Write on the PDF** | A copy goes into the notebook. Your ink is saved in it as annotations. | Slides and forms that others should open with your notes in any PDF reader |
+| **Import as note pages** | The PDF becomes the background of a notes page. | Working only in Ductus |
+| **Insert into this page** | Its pages become pictures on the open page. | A few slides inside your own notes |
+
+The original file is only read, never changed.
+
+## Page panel
+
+**View, Pages** shows small pictures of the pages, the PDF's table of contents and your
+bookmarks. **Ctrl+G** goes to a page number.
+
+The menu below the panel, or a right-click on a page, rotates, moves and deletes pages or adds a
+blank one for notes. Ink moves along with its page, and undo works for all of it.
+
+## Bookmarks
+
+**Ctrl+D** or **Insert, Bookmark** marks the place you're at. Bookmarks are listed in the page
+panel, where you can name them. Those in a PDF show up in other PDF readers too. Notes pages can
+have bookmarks as well.
+
+## Select text
+
+The **Select the PDF's text** tool in the **Draw** tab appears when a PDF is open. Drag over
+text, or double-click a word, to copy it, highlight it or search for it in all pages. Scanned
+pages have no text to select.
+
+## Export and print
+
+- **File, Export PDF…** saves the open page as a PDF.
+- **Export as PDF…** in the menu of a notebook or section exports all of its pages into one PDF.
+- **File, Print…** prints the open page. This is not available on Android.

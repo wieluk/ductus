@@ -261,6 +261,11 @@ Item {
                         onClicked: box.setScope(modelData.key)
                     }
                 }
+                Item { Layout.fillWidth: true }
+                HelpButton {
+                    topic: "search"
+                    implicitHeight: 30
+                }
             }
 
             Rectangle {

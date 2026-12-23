@@ -1,0 +1,9 @@
+# Paper sizes and backgrounds of a new page.
+size 1280 860
+click-item expandAll
+wait 200
+click-item row_Physics/Mechanics/Pendulum
+wait 400
+key Ctrl+N
+wait 500
+shot new-page

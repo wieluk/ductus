@@ -72,6 +72,11 @@ Rectangle {
                     text: qsTr("Settings…")
                     onTriggered: bar.commands.settings()
                 }
+                AppMenuItem {
+                    objectName: "menuHelp"
+                    text: qsTr("Help")
+                    onTriggered: bar.commands.help()
+                }
                 AppMenuItem { text: qsTr("Quit"); onTriggered: bar.commands.quit() }
             }
         }

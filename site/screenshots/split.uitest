@@ -1,0 +1,17 @@
+# Notes beside the slides.
+size 1280 860
+click-item expandAll
+wait 200
+click-item row_Physics/Mechanics/Harmonic oscillator
+wait 400
+click-item tab_view
+click-item fitWidth
+wait 200
+right-click-item row_Physics/Waves.pdf
+click-item menuOpenBeside
+wait 700
+click-item sidebarToggle
+wait 300
+click-item fitWidth
+wait 900
+shot split

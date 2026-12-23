@@ -252,6 +252,13 @@
     </message>
 </context>
 <context>
+    <name>HelpButton</name>
+    <message>
+        <source>Open the documentation</source>
+        <translation>ドキュメントを開く</translation>
+    </message>
+</context>
+<context>
     <name>HistoryDialog</name>
     <message>
         <source>just now</source>
@@ -1877,6 +1884,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>設定</translation>
     </message>
     <message>
+        <source>Help</source>
+        <translation>ヘルプ</translation>
+    </message>
+    <message>
+        <source>Open the documentation (F1)</source>
+        <translation>ドキュメントを開く（F1）</translation>
+    </message>
+    <message>
         <source>Select everything on the page (Ctrl+A)</source>
         <translation>ページ上のすべてを選択（Ctrl+A）</translation>
     </message>
@@ -2933,6 +2948,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Settings…</source>
         <translation>設定…</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>ヘルプ</translation>
     </message>
     <message>
         <source>Quit</source>

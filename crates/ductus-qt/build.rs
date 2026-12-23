@@ -9,6 +9,8 @@ fn main() {
         QmlFile::from("qml/Main.qml"),
         QmlFile::from("qml/Theme.qml").singleton(true),
         QmlFile::from("qml/Papers.qml").singleton(true),
+        QmlFile::from("qml/Help.qml").singleton(true),
+        QmlFile::from("qml/HelpButton.qml"),
         QmlFile::from("qml/TitleBar.qml"),
         QmlFile::from("qml/Ribbon.qml"),
         QmlFile::from("qml/RibbonButton.qml"),

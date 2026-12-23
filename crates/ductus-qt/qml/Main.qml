@@ -344,6 +344,7 @@ ApplicationWindow {
         function exportPdf() { exportDialog.show() }
         function printPage() { AppController.print() }
         function settings() { settingsDialog.open() }
+        function help() { AppController.openWebLink(Help.url("")) }
         function insertPicture() { imageFileDialog.open() }
         function writeOnPdf() { pdfFileDialog.open() }
         function quit() { if (AppController.prepareClose()) Qt.quit() }
@@ -375,6 +376,7 @@ ApplicationWindow {
     }
     Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: canvas.zoomBy(0.8) }
     Shortcut { sequence: "F11"; onActivated: window.toggleFullScreen() }
+    Shortcut { sequence: "F1"; onActivated: commands.help() }
     Shortcut { sequence: "Ctrl+N"; onActivated: commands.newPage() }
     Shortcut { sequence: "Ctrl+\\"; onActivated: window.toggleSidebar() }
     // Renames the open page where it is listed, like a file manager.
@@ -771,6 +773,7 @@ ApplicationWindow {
     AppDialog {
         id: pdfModeDialog
         objectName: "pdfModeDialog"
+        help: "pdf"
 
         property string file
         /// "annotate", "pages" or "printout".
@@ -901,6 +904,7 @@ ApplicationWindow {
     AppDialog {
         id: storageDialog
         objectName: "storageDialog"
+        help: "storage"
         property bool updateWaiting: false
         title: qsTr("Keep your notes in Documents?")
         message: qsTr("In Documents/Ductus your notebooks stay when the app is removed, and backups and sync apps such as Nextcloud or Syncthing find them. Ductus needs access to your files for that (\u201cAll files access\u201d).")

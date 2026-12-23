@@ -1,0 +1,10 @@
+# Dark mode with dark pages.
+size 1280 860
+click-item expandAll
+wait 200
+click-item row_Biology/Plant cell
+wait 500
+click-item tab_view
+click-item darkMode
+wait 800
+shot dark

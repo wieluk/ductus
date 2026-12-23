@@ -1,0 +1,11 @@
+# The lasso and its bar.
+size 1280 860
+click-item expandAll
+wait 200
+click-item row_Physics/Mechanics/Harmonic oscillator
+wait 600
+click-item toolLasso
+pen p=0.5 440,345 600,330 780,345 800,430 780,500 600,505 445,500 435,420 440,345
+pen-out
+wait 400
+shot selection

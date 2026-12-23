@@ -1,0 +1,10 @@
+# The pen settings, with their info buttons.
+size 1280 860
+click-item expandAll
+wait 200
+click-item row_Physics/Mechanics/Pendulum
+wait 400
+click-item tab_file
+click-item fileSettings
+wait 500
+shot settings

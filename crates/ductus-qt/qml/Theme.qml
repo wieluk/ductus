@@ -30,7 +30,7 @@ QtObject {
 
     readonly property color accent: dark ? accentDark : accentLight
     /// Text and marks on the accent and danger colors.
-    readonly property color onAccent: dark ? tone(0.3, 0.12) : "#ffffff"
+    readonly property color accentText: dark ? tone(0.3, 0.12) : "#ffffff"
     /// A folder's own color, light enough to see on dark.
     function mark(c) {
         return dark && c.hslLightness < 0.7 ? Qt.hsla(Math.max(0, c.hslHue), c.hslSaturation, 0.7, 1) : c

@@ -254,6 +254,13 @@
     </message>
 </context>
 <context>
+    <name>HelpButton</name>
+    <message>
+        <source>Open the documentation</source>
+        <translation>Ouvrir la documentation</translation>
+    </message>
+</context>
+<context>
     <name>HistoryDialog</name>
     <message>
         <source>just now</source>
@@ -1884,6 +1891,14 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Paramètres</translation>
     </message>
     <message>
+        <source>Help</source>
+        <translation>Aide</translation>
+    </message>
+    <message>
+        <source>Open the documentation (F1)</source>
+        <translation>Ouvrir la documentation (F1)</translation>
+    </message>
+    <message>
         <source>Select everything on the page (Ctrl+A)</source>
         <translation>Tout sélectionner sur la page (Ctrl+A)</translation>
     </message>
@@ -2940,6 +2955,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Settings…</source>
         <translation>Paramètres…</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Aide</translation>
     </message>
     <message>
         <source>Quit</source>

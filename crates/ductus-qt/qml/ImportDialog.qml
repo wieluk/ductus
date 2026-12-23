@@ -32,6 +32,7 @@ AppDialog {
     }
 
     objectName: "importDialog"
+    help: "importing"
     title: qsTr("Import notes")
     acceptText: qsTr("Import")
     acceptButton.objectName: "importConfirm"

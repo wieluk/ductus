@@ -4,3 +4,6 @@
 /local-docs
 /.flatpak-builder
 /crates/ductus-qt/.qmlls.ini
+/site/node_modules
+/site/.vitepress/cache
+/site/.vitepress/dist

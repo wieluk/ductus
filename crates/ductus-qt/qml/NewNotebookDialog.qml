@@ -29,6 +29,7 @@ AppDialog {
     }
 
     objectName: "newNotebookDialog"
+    help: "notebooks"
     title: markOnly ? qsTr("Make this folder a notebook") : qsTr("New notebook")
     acceptText: markOnly ? qsTr("Make notebook") : qsTr("Create")
     // The library folder itself is no notebook.

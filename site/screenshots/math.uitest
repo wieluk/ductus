@@ -1,0 +1,11 @@
+# The formula editor on an existing formula.
+size 1280 860
+click-item expandAll
+wait 200
+click-item row_Mathematics/Analysis/Taylor series
+wait 600
+click-item tab_insert
+click-item insertMath
+click 560,330
+wait 500
+shot formula

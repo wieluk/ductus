@@ -1,0 +1,10 @@
+# Search over all pages.
+size 1280 860
+click-item expandAll
+wait 200
+click-item row_Physics/Mechanics/Harmonic oscillator
+wait 1500
+key Ctrl+K
+type exam
+wait 900
+shot search

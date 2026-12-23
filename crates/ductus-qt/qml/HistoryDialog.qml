@@ -29,6 +29,7 @@ AppDialog {
     }
 
     objectName: "historyDialog"
+    help: "versions"
     title: qsTr("Earlier versions of “%1”").arg(AppController.displayName(path))
     acceptText: qsTr("Close")
     rejectText: ""

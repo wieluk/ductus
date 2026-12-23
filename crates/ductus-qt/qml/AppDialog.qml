@@ -9,6 +9,8 @@ Dialog {
     property string acceptText: qsTr("OK")
     property string rejectText: qsTr("Cancel")
     property bool destructive: false
+    /// The Help topic its button opens; no button when empty.
+    property string help: ""
     /// A third choice, left of the others; none when empty.
     property string extraText: ""
     signal extraChosen()
@@ -41,10 +43,19 @@ Dialog {
         visible: text.length > 0
         padding: 20
         bottomPadding: 0
+        rightPadding: dialog.help.length > 0 ? 54 : 20
         wrapMode: Text.WordWrap
         color: Theme.text
         font.pixelSize: 16
         font.weight: Font.DemiBold
+        HelpButton {
+            id: helpButton
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            y: 12
+            visible: dialog.help.length > 0
+            topic: dialog.help
+        }
     }
 
     // Width from the dialog, not the content item, to avoid a binding loop.
@@ -119,7 +130,7 @@ Dialog {
                 id: acceptButton
                 text: dialog.acceptText
                 fill: dialog.destructive ? Theme.danger : Theme.accent
-                ink: Theme.onAccent
+                ink: Theme.accentText
                 onClicked: dialog.accept()
             }
         }

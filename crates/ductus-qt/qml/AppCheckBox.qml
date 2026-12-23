@@ -25,7 +25,7 @@ CheckBox {
             visible: box.checked
             source: Qt.resolvedUrl("icons/check.svg")
             sourceSize: Qt.size(14, 14)
-            color: Theme.onAccent
+            color: Theme.accentText
         }
     }
     contentItem: Label {

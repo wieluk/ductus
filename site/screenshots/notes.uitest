@@ -1,0 +1,7 @@
+# The main window with a page of notes.
+size 1280 860
+click-item expandAll
+wait 200
+click-item row_Physics/Mechanics/Harmonic oscillator
+wait 800
+shot notes

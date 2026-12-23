@@ -20,6 +20,7 @@ AppDialog {
     }
 
     objectName: "trashDialog"
+    help: "trash"
     title: qsTr("Trash")
     acceptText: qsTr("Close")
     rejectText: ""

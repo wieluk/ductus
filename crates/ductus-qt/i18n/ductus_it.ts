@@ -254,6 +254,13 @@
     </message>
 </context>
 <context>
+    <name>HelpButton</name>
+    <message>
+        <source>Open the documentation</source>
+        <translation>Apri la documentazione</translation>
+    </message>
+</context>
+<context>
     <name>HistoryDialog</name>
     <message>
         <source>just now</source>
@@ -1884,6 +1891,14 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <translation>Impostazioni</translation>
     </message>
     <message>
+        <source>Help</source>
+        <translation>Aiuto</translation>
+    </message>
+    <message>
+        <source>Open the documentation (F1)</source>
+        <translation>Apri la documentazione (F1)</translation>
+    </message>
+    <message>
         <source>Select everything on the page (Ctrl+A)</source>
         <translation>Seleziona tutto nella pagina (Ctrl+A)</translation>
     </message>
@@ -2940,6 +2955,10 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>Settings…</source>
         <translation>Impostazioni…</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Aiuto</translation>
     </message>
     <message>
         <source>Quit</source>

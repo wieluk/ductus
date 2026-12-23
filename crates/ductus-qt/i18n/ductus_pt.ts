@@ -254,6 +254,13 @@
     </message>
 </context>
 <context>
+    <name>HelpButton</name>
+    <message>
+        <source>Open the documentation</source>
+        <translation>Abrir a documentação</translation>
+    </message>
+</context>
+<context>
     <name>HistoryDialog</name>
     <message>
         <source>just now</source>
@@ -1884,6 +1891,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Configurações</translation>
     </message>
     <message>
+        <source>Help</source>
+        <translation>Ajuda</translation>
+    </message>
+    <message>
+        <source>Open the documentation (F1)</source>
+        <translation>Abrir a documentação (F1)</translation>
+    </message>
+    <message>
         <source>Select everything on the page (Ctrl+A)</source>
         <translation>Selecionar tudo na página (Ctrl+A)</translation>
     </message>
@@ -2940,6 +2955,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Settings…</source>
         <translation>Configurações…</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Ajuda</translation>
     </message>
     <message>
         <source>Quit</source>
