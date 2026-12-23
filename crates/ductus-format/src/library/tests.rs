@@ -298,33 +298,37 @@ fn versions_that_cannot_move_keep_their_pdf_where_it_is() {
         let rel = lib.add_pdf("Math", name, first).unwrap();
         lib.save_pdf(&rel, b"later").unwrap();
     }
-    // A file where the versions of `rel` would go.
-    let block = |lib: &Library, rel: &str| {
-        let at = lib.history_dir(&pdf_key(rel));
-        fs::write(&at, b"").unwrap();
-        at
-    };
-
     let id = lib.delete("Math").unwrap();
-    let blocked = block(&lib, "Math/B.pdf");
+    // A file where the versions would go.
+    let (history, aside) = (lib.data.join("history"), lib.data.join("aside"));
+    fs::rename(&history, &aside).unwrap();
+    fs::write(&history, b"").unwrap();
     assert!(lib.restore(&id).is_err());
     assert!(!lib.abs("Math").exists());
     assert_eq!(lib.trash().unwrap().len(), 1);
-    fs::remove_file(blocked).unwrap();
+    fs::remove_file(&history).unwrap();
+    fs::rename(&aside, &history).unwrap();
     assert_eq!(lib.restore(&id).unwrap(), "Math");
     assert_eq!(kept(&lib, "Math/A.pdf"), [b"a1"]);
     assert_eq!(kept(&lib, "Math/B.pdf"), [b"b1"]);
 
-    // Renaming and moving leave everything as it was, too.
     lib.create_folder("", "Other").unwrap();
-    let blocked = block(&lib, "Math/C.pdf");
-    assert!(lib.rename("Math/A.pdf", "C").is_err());
-    fs::remove_file(blocked).unwrap();
-    let blocked = block(&lib, "Other/A.pdf");
-    assert!(lib.move_to("Math/A.pdf", "Other", None).is_err());
-    fs::remove_file(blocked).unwrap();
-    assert_eq!(names(&lib, "Math"), ["A", "B"]);
-    assert_eq!(kept(&lib, "Math/A.pdf"), [b"a1"]);
+    // Renaming and moving leave everything as it was, too. On Windows a folder replaces the file.
+    if cfg!(unix) {
+        let block = |rel: &str| {
+            let at = lib.pdf_history(rel);
+            fs::write(&at, b"").unwrap();
+            at
+        };
+        let blocked = block("Math/C.pdf");
+        assert!(lib.rename("Math/A.pdf", "C").is_err());
+        fs::remove_file(blocked).unwrap();
+        let blocked = block("Other/A.pdf");
+        assert!(lib.move_to("Math/A.pdf", "Other", None).is_err());
+        fs::remove_file(blocked).unwrap();
+        assert_eq!(names(&lib, "Math"), ["A", "B"]);
+        assert_eq!(kept(&lib, "Math/A.pdf"), [b"a1"]);
+    }
     assert_eq!(
         lib.move_to("Math/A.pdf", "Other", None).unwrap(),
         "Other/A.pdf"
@@ -339,13 +343,15 @@ fn a_part_that_cannot_move_takes_the_others_back() {
     fs::write(at("a"), b"a").unwrap();
     fs::create_dir(at("b")).unwrap();
     fs::write(at("b/in"), b"b").unwrap();
-    fs::write(at("taken"), b"").unwrap();
-    let parts = [(at("a"), at("a2")), (at("b"), at("taken"))];
+    let parts = [
+        (at("a"), at("a2")),
+        (at("b"), at("b2")),
+        (at("missing"), at("c")),
+    ];
     assert!(move_all(&parts).is_err());
     assert_eq!(fs::read(at("a")).unwrap(), b"a");
     assert_eq!(fs::read(at("b/in")).unwrap(), b"b");
-    assert!(!at("a2").exists());
-    assert!(at("taken").is_file());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
 }
 
 #[test]
