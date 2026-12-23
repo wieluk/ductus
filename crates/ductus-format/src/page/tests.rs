@@ -177,7 +177,9 @@ fn reads_other_namespace_prefixes() {
 #[test]
 fn other_svg_renderers_show_the_ink() {
     let svg = write_page(&sample_page(PageSettings::default()));
-    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+    let tree =
+        resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &Default::default())
+            .unwrap();
     let size = tree.size().to_int_size();
     let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height()).unwrap();
     resvg::render(
@@ -283,7 +285,9 @@ fn pictures_are_inside_the_page_and_other_renderers_show_them() {
     );
     assert_eq!(back.document.strokes().len(), 2);
 
-    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+    let tree =
+        resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &Default::default())
+            .unwrap();
     let size = tree.size().to_int_size();
     let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height()).unwrap();
     resvg::render(
@@ -377,7 +381,8 @@ fn text_boxes_round_trip_and_show_as_html() {
         (text.x, text.y, text.width, text.height, text.scale),
         (40.0, 300.0, 320.0, 120.5, 1.5)
     );
-    resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+    resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &Default::default())
+        .unwrap();
 }
 
 #[test]
@@ -409,7 +414,8 @@ fn formulas_round_trip_as_vector_paths() {
     assert_eq!(math.syntax, "latex");
     assert_eq!((math.x, math.y, math.scale), (50.0, 500.0, 1.5));
     assert!((math.color.b - 0.82).abs() < 0.01);
-    resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+    resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &Default::default())
+        .unwrap();
 }
 
 #[test]
@@ -446,7 +452,8 @@ fn recognized_handwriting_round_trips_as_invisible_text() {
     let back = read_page(&svg).unwrap();
     assert_eq!(back.recognized, page.recognized);
     assert_eq!(back.document.strokes().len(), 2);
-    resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+    resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &Default::default())
+        .unwrap();
 }
 
 #[test]
@@ -506,7 +513,9 @@ fn compact_outlines_stay_within_two_hundredths() {
     push_path_data(&mut d, &ductus_ink::outline(&s.points, &s.style));
     assert!(d.contains('t'), "smooth runs are written as t");
     let svg = format!(r#"<svg xmlns="{SVG_NS}" width="1" height="1"><path d="{d}"/></svg>"#);
-    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+    let tree =
+        resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &Default::default())
+            .unwrap();
     let Some(resvg::usvg::Node::Path(read)) = tree.root().children().first() else {
         panic!("no path read back");
     };

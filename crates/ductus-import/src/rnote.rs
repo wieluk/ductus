@@ -305,9 +305,10 @@ impl Converter {
         use resvg::{tiny_skia, usvg};
         let rect = rectangle(&v["rectangle"])?;
         // Only pictures inside the file: a link could name any file on this computer.
-        let mut options = usvg::Options::default();
-        options.image_href_resolver.resolve_string = Box::new(|_, _| None);
-        let tree = usvg::Tree::from_str(v["svg_data"].as_str()?, &options).ok()?;
+        let mut resolvers = usvg::Resolvers::default();
+        resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
+        let options = usvg::Options::default();
+        let tree = usvg::Tree::from_str(v["svg_data"].as_str()?, &options, &resolvers).ok()?;
         let pixels = |extent: f64| (extent * self.k * RASTER_SCALE).clamp(1.0, 4096.0);
         let (w, h) = (pixels(rect.width()), pixels(rect.height()));
         let mut pixmap = tiny_skia::Pixmap::new(w as u32, h as u32)?;
