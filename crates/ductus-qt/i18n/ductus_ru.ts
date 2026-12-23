@@ -64,10 +64,6 @@
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <source>This page was also changed elsewhere. Your version is kept.</source>
-        <translation>Эта страница изменена и в другом месте. Ваша версия сохранена.</translation>
-    </message>
-    <message>
         <source>Page updated from another device.</source>
         <translation>Страница обновлена с другого устройства.</translation>
     </message>
@@ -110,6 +106,14 @@
     <message>
         <source>New section</source>
         <translation>Новый раздел</translation>
+    </message>
+    <message>
+        <source>Could not save %1: %2</source>
+        <translation>Не удалось сохранить %1: %2</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
+        <translation>Эта страница изменена на другом устройстве. Та версия сохранена как конфликтная копия.</translation>
     </message>
     <message>
         <source>Imported “%1” into %2.</source>
@@ -174,6 +178,10 @@
     <message>
         <source>The handwriting couldn&apos;t be read: %1</source>
         <translation>Не удалось прочитать рукописный текст: %1</translation>
+    </message>
+    <message>
+        <source>The page or selection changed. Your handwriting was left intact.</source>
+        <translation>Страница или выделение изменились. Рукописный текст не тронут.</translation>
     </message>
     <message>
         <source>No handwriting was recognized.</source>
@@ -663,6 +671,30 @@
     <message>
         <source>The original file is only read, never changed.</source>
         <translation>Исходный файл только читается и никогда не меняется.</translation>
+    </message>
+    <message>
+        <source>“%1” couldn&apos;t be saved</source>
+        <translation>Не удалось сохранить «%1»</translation>
+    </message>
+    <message>
+        <source>%1
+
+Your changes are still on the open page. Check that the folder is there and can be written to, then try again.</source>
+        <translation>%1
+
+Изменения остаются на открытой странице. Проверьте, что папка на месте и доступна для записи, и повторите попытку.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>Keep open</source>
+        <translation>Оставить открытой</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Отменить изменения</translation>
     </message>
     <message>
         <source>Run “%1”?</source>

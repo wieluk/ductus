@@ -1,0 +1,11 @@
+# Ctrl+S saves the text box being typed in, which stays open.
+size 1280 800
+click-item tab_insert
+click-item insertText
+click 480,240
+type Lecture
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | Lecture
+type s today
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | Lectures today

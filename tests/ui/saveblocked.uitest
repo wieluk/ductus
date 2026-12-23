@@ -1,0 +1,39 @@
+# A page that can't be saved stays open with its ink until it is saved or given up.
+size 1280 800
+right-click-item row_My Notebook
+click-item menuNewPage
+type Second
+key Return
+expect-text pageTitle Second
+click-item row_My Notebook/First page
+expect-text pageTitle First page
+block-file My Notebook/First page.svg
+pen p=0.6 500,300 700,320
+click-item row_My Notebook/Second
+expect-prop dialogExtra visible true
+shot blocked
+click-item dialogReject
+expect-text pageTitle First page
+expect-prop canvas canUndo true
+unblock-file My Notebook/First page.svg
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | dx:ink
+click-item row_My Notebook/Second
+expect-text pageTitle Second
+# Given up, the page is as it was saved.
+pen p=0.6 500,300 700,320
+key Ctrl+S
+expect-in-file My Notebook/Second.svg | dx:ink
+block-file My Notebook/Second.svg
+pen p=0.6 500,500 700,520
+key Ctrl+S
+wait 300
+unblock-file My Notebook/Second.svg
+block-file My Notebook/Second.svg
+click-item closePage
+expect-prop dialogExtra visible true
+unblock-file My Notebook/Second.svg
+click-item dialogExtra
+expect-prop canvas canUndo false
+key Ctrl+A
+expect-prop canvas selectionCount 1

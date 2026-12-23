@@ -150,8 +150,16 @@ public:
             QTest::mouseClick(m_window, Qt::LeftButton, {}, parsePoint(args.value(0)).toPoint());
         } else if (cmd == u"drag-item" || cmd == u"touchpad-drag-item") {
             // `drag-item A | B`: the mouse from item A's middle to item B's.
-            QQuickItem *from = findItem(m_window->contentItem(), rest.section(QLatin1Char('|'), 0, 0).trimmed());
-            QQuickItem *to = findItem(m_window->contentItem(), rest.section(QLatin1Char('|'), 1).trimmed());
+            QQuickItem *from = nullptr;
+            QQuickItem *to = nullptr;
+            // The list may still be catching up with a new row.
+            for (int i = 0; i < 40; ++i) {
+                from = findItem(m_window->contentItem(), rest.section(QLatin1Char('|'), 0, 0).trimmed());
+                to = findItem(m_window->contentItem(), rest.section(QLatin1Char('|'), 1).trimmed());
+                if (from && to)
+                    break;
+                QTest::qWait(50);
+            }
             if (!from || !to)
                 return fail(QStringLiteral("drag-item: no such items in ") + rest);
             const QPoint a = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
@@ -262,6 +270,15 @@ public:
                 || (QFile::exists(dst) && !QFile::remove(dst))
                 || !QFile::rename(dst + QStringLiteral(".x"), dst))
                 return fail(QStringLiteral("could not copy ") + src + QStringLiteral(" to ") + dst);
+            QTest::qWait(100);
+        } else if (cmd == u"block-file" || cmd == u"unblock-file") {
+            // `block-file PATH`: a folder takes the file's place, so saving it fails for anyone.
+            const QString path = qEnvironmentVariable("DUCTUS_LIBRARY") + QLatin1Char('/') + rest;
+            const QString aside = path + QStringLiteral(".aside");
+            const bool ok = cmd == u"block-file" ? QFile::rename(path, aside) && QDir().mkdir(path)
+                                                 : QDir().rmdir(path) && QFile::rename(aside, path);
+            if (!ok)
+                return fail(cmd + QStringLiteral(": ") + rest);
             QTest::qWait(100);
         } else if (cmd == u"clipboard-image") {
             const QImage image(rest);

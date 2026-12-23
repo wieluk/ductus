@@ -1,0 +1,29 @@
+# A side button switches tools over either half of a split.
+size 1280 800
+click-item sidebarNewNotebook
+type Physics
+key Return
+right-click-item row_Physics
+click-item menuNewPage
+type Optics
+key Return
+right-click-item row_Physics
+click-item menuNewPage
+type Waves
+key Return
+expect-text pageTitle Waves
+right-click-item row_Physics/Optics
+click-item menuOpenBeside
+click-item appMenuButton
+click-item menuSettings
+click-item penButtonsMode1
+click-item settingsClose
+expect-prop canvas penButtonsSwitch true
+pen-click button=1 1000,400
+expect-prop canvas tool Eraser
+pen-click button=1 1000,400
+expect-prop canvas tool Pen
+pen-click button=1 500,400
+expect-prop canvas tool Eraser
+pen-click button=1 500,400
+expect-prop canvas tool Pen

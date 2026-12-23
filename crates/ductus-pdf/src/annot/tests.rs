@@ -332,7 +332,7 @@ fn other_readers_show_text_formulas_and_pictures() {
     .map(|object| PlacedObject { page: 0, object });
     let pdf = make_pdf(&[(595.0, 842.0, 0)]);
     // Rendered at one pixel per document unit.
-    let page = render(&write_annotations(&pdf, &[], &objects).unwrap(), 0);
+    let page = render(&write_annotations(&pdf, &[], &objects, &[]).unwrap(), 0);
     let count = |x0: u32, y0: u32, w: u32, h: u32, f: &dyn Fn((u8, u8, u8)) -> bool| {
         (x0..x0 + w)
             .flat_map(|x| (y0..y0 + h).map(move |y| (x, y)))

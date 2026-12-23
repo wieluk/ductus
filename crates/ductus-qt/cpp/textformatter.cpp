@@ -13,12 +13,17 @@ namespace {
 constexpr int Sizes[] = {13, 0, 22, 30};
 
 // Characters Markdown would take as formatting, backslash-escaped.
-QString escaped(const QString &text, bool blockStart)
+QString escaped(const QString &text, bool blockStart, bool inTag)
 {
     QString out;
     out.reserve(text.size());
     for (qsizetype i = 0; i < text.size(); ++i) {
         const QChar c = text.at(i);
+        // Between two tags Qt takes the backslash off and reads the result as HTML.
+        if (inTag && (c == u'<' || c == u'>' || c == u'&')) {
+            out += c == u'<' ? QStringLiteral("&lt;") : c == u'>' ? QStringLiteral("&gt;") : QStringLiteral("&amp;");
+            continue;
+        }
         static const QString special = QStringLiteral("\\`*_~<>[]|&");
         bool escape = special.contains(c);
         // At the start of a block these would begin a heading, list or quote.
@@ -35,6 +40,49 @@ QString escaped(const QString &text, bool blockStart)
     return out;
 }
 
+/// One line of a fragment, its formats around it.
+QString formatted(const QString &text, const QTextCharFormat &c, bool heading, bool blockStart)
+{
+    // Emphasis markers must touch the text, so spaces stay outside them.
+    const qsizetype start = std::find_if(text.begin(), text.end(), [](QChar ch) { return !ch.isSpace(); }) - text.begin();
+    qsizetype end = text.size();
+    while (end > start && text.at(end - 1).isSpace())
+        --end;
+    const QString lead = text.left(start);
+    const QString core = text.mid(start, end - start);
+    if (core.isEmpty())
+        return lead;
+    QString open;
+    QString close;
+    QStringList style;
+    if (c.hasProperty(QTextFormat::ForegroundBrush) && c.foreground().style() != Qt::NoBrush)
+        style << QStringLiteral("color:") + c.foreground().color().name();
+    if (const int px = c.intProperty(QTextFormat::FontPixelSize); px > 0 && !heading)
+        style << QStringLiteral("font-size:%1px").arg(px);
+    if (!style.isEmpty()) {
+        open += QStringLiteral("<span style=\"%1\">").arg(style.join(u';'));
+        close.prepend(QStringLiteral("</span>"));
+    }
+    if (c.fontUnderline()) {
+        open += QStringLiteral("<u>");
+        close.prepend(QStringLiteral("</u>"));
+    }
+    const bool inTag = !open.isEmpty();
+    if (!heading && c.fontWeight() >= QFont::DemiBold) {
+        open += QStringLiteral("**");
+        close.prepend(QStringLiteral("**"));
+    }
+    if (c.fontItalic()) {
+        open += u'*';
+        close.prepend(u'*');
+    }
+    if (c.fontStrikeOut()) {
+        open += QStringLiteral("~~");
+        close.prepend(QStringLiteral("~~"));
+    }
+    return lead + open + escaped(core, blockStart && lead.isEmpty(), inTag) + close + text.mid(end);
+}
+
 QString inlineMarkdown(const QTextBlock &block, bool heading)
 {
     QString out;
@@ -42,54 +90,11 @@ QString inlineMarkdown(const QTextBlock &block, bool heading)
         const QTextFragment fragment = it.fragment();
         if (!fragment.isValid())
             continue;
-        const QTextCharFormat c = fragment.charFormat();
-        QString text = fragment.text();
-        // Emphasis markers must touch the text, so spaces stay outside them.
-        const qsizetype start = std::find_if(text.begin(), text.end(), [](QChar ch) { return !ch.isSpace(); }) - text.begin();
-        qsizetype end = text.size();
-        while (end > start && text.at(end - 1).isSpace())
-            --end;
-        const QString lead = text.left(start);
-        const QString core = text.mid(start, end - start);
-        const QString trail = text.mid(end);
-        QString open;
-        QString close;
-        if (!core.isEmpty()) {
-            QStringList style;
-            if (c.hasProperty(QTextFormat::ForegroundBrush) && c.foreground().style() != Qt::NoBrush)
-                style << QStringLiteral("color:") + c.foreground().color().name();
-            if (const int px = c.intProperty(QTextFormat::FontPixelSize); px > 0 && !heading)
-                style << QStringLiteral("font-size:%1px").arg(px);
-            if (!style.isEmpty()) {
-                open += QStringLiteral("<span style=\"%1\">").arg(style.join(u';'));
-                close.prepend(QStringLiteral("</span>"));
-            }
-            if (c.fontUnderline()) {
-                open += QStringLiteral("<u>");
-                close.prepend(QStringLiteral("</u>"));
-            }
-            if (!heading && c.fontWeight() >= QFont::DemiBold) {
-                open += QStringLiteral("**");
-                close.prepend(QStringLiteral("**"));
-            }
-            if (c.fontItalic()) {
-                open += u'*';
-                close.prepend(u'*');
-            }
-            if (c.fontStrikeOut()) {
-                open += QStringLiteral("~~");
-                close.prepend(QStringLiteral("~~"));
-            }
-        }
-        const bool first = out.isEmpty();
-        // Line breaks typed with Shift+Enter stay line breaks.
-        const auto lines = [&](const QString &part, bool atStart) {
-            QStringList pieces = part.split(QChar::LineSeparator);
-            for (qsizetype i = 0; i < pieces.size(); ++i)
-                pieces[i] = escaped(pieces[i], atStart && i == 0);
-            return pieces.join(QStringLiteral("\\\n"));
-        };
-        out += lines(lead, first) + open + lines(core, first && lead.isEmpty()) + close + lines(trail, false);
+        // Line breaks typed with Shift+Enter stay line breaks. Not between tags: Qt drops them there.
+        QStringList lines = fragment.text().split(QChar::LineSeparator);
+        for (qsizetype i = 0; i < lines.size(); ++i)
+            lines[i] = formatted(lines[i], fragment.charFormat(), heading, out.isEmpty() && i == 0);
+        out += lines.join(QStringLiteral("\\\n"));
     }
     return out;
 }

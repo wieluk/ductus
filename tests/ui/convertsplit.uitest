@@ -1,0 +1,36 @@
+# Handwriting read for one half of a split never replaces ink in the other.
+size 1280 800
+click-item sidebarNewNotebook
+type Physics
+key Return
+right-click-item row_Physics
+click-item menuNewPage
+type Optics
+key Return
+right-click-item row_Physics
+click-item menuNewPage
+type Waves
+key Return
+expect-text pageTitle Waves
+right-click-item row_Physics/Optics
+click-item menuOpenBeside
+setenv DUCTUS_TEST_RECOGNIZER OtherPage
+click-item tab_draw
+pen p=0.6 460,380 480,400 520,380 560,410 580,385
+key Ctrl+A
+expect-text pageTitle Waves
+expect-prop canvas selectionCount 1
+click-item toolPen
+pen p=0.6 920,300 940,280 960,310 980,285 1000,305
+expect-text pageTitle Optics
+expect-prop otherCanvas selectionCount 1
+wait 800
+click-item pageToText
+touch 520,600
+expect-text pageTitle Waves
+wait 800
+key Escape
+key Ctrl+S
+wait 400
+expect-in-file Physics/Waves.svg | dx:ink
+expect-not-in-file Physics/Waves.svg | OtherPage

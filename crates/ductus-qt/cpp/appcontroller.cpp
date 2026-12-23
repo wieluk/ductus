@@ -20,6 +20,7 @@
 #include <QDBusPendingReply>
 #endif
 #include <QPdfWriter>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QDir>
 #include <QFileInfo>
@@ -206,7 +207,13 @@ AppController::AppController(QObject *parent)
 
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(QSettings().value(QStringLiteral("saving/delay"), 1500).toInt());
-    connect(&m_saveTimer, &QTimer::timeout, this, &AppController::saveNow);
+    connect(&m_saveTimer, &QTimer::timeout, this, &AppController::queueSave);
+    m_retryTimer.setSingleShot(true);
+    m_retryTimer.setInterval(30000);
+    connect(&m_retryTimer, &QTimer::timeout, this, [this] {
+        if (autosaveDelay() > 0)
+            queueSave();
+    });
     m_savePoll.setInterval(50);
     connect(&m_savePoll, &QTimer::timeout, this, &AppController::pollSaves);
 
@@ -263,7 +270,8 @@ AppController::AppController(QObject *parent)
             if (m_canvas)
                 m_canvas->finishTextEditing();
 #endif
-            saveNow();
+            // Elsewhere a box stays open for typing when the user comes back.
+            queueSave();
             finishSaves();
         }
         if (state == Qt::ApplicationActive) {
@@ -439,9 +447,10 @@ void AppController::activate(InkCanvas *canvas)
 {
     if (!canvas || canvas == m_canvas || canvas != m_other.canvas)
         return;
-    if (m_canvas)
-        m_canvas->finishTextEditing();
     saveNow();
+    finishSaves();
+    // Not saved, it stays in its half and is tried again there.
+    const bool dirty = m_dirty;
     std::swap(m_canvas, m_other.canvas);
     std::swap(m_openPages, m_other.tabs);
     std::swap(m_previewPage, m_other.preview);
@@ -449,7 +458,8 @@ void AppController::activate(InkCanvas *canvas)
     std::swap(m_savedRevision, m_other.savedRevision);
     if (m_library)
         (*m_library)->swap_open();
-    setDirty(false);
+    setDirty(m_other.dirty);
+    m_other.dirty = dirty;
     m_recognitionUnsaved = false;
     storePanes();
     refreshTree();
@@ -473,6 +483,8 @@ void AppController::moveTab(const QString &path, InkCanvas *to)
         if ((from == m_canvas ? m_openPages : m_other.tabs).size() == 1 && toTabs.isEmpty())
             return;
         activate(from);
+        if (!flushPage())
+            return;
         closeTab(path);
     }
     activate(to);
@@ -487,7 +499,8 @@ void AppController::openBeside(const QString &path)
 void AppController::openLibrary(const QString &pathOrUrl)
 {
     m_heldRecent.clear();
-    saveNow();
+    if (!prepareClose())
+        return;
     const QString path = PlatformFiles::folderPath(pathOrUrl);
     if (path.isEmpty()) {
         Q_EMIT errorOccurred(tr("Ductus can only keep notes in a folder on this device's storage."));
@@ -625,7 +638,8 @@ void AppController::moveToSharedStorage()
         return;
     if (m_canvas)
         m_canvas->finishTextEditing();
-    saveNow();
+    if (!prepareClose())
+        return;
     const QString page = currentPage();
     m_search.reset();
     m_library.reset();
@@ -689,7 +703,8 @@ void AppController::closePage()
         return;
     }
     m_canvas->finishTextEditing();
-    saveNow();
+    if (!flushPage())
+        return;
     (*m_library)->close_page();
     unloadPage();
 }
@@ -807,7 +822,8 @@ void AppController::insertBlankPage()
     const QString page = currentPage();
     if (!m_library || !m_canvas || page.isEmpty())
         return;
-    m_canvas->finishTextEditing();
+    if (!flushPage())
+        return;
     const double viewY = m_canvas->toDoc(QPointF(m_canvas->width() / 2, m_canvas->height() / 2)).y();
     if (!attempt([&] { (*m_library)->insert_blank_sheet(m_canvas->engine(), viewY); }))
         return;
@@ -866,9 +882,9 @@ void AppController::rewatch()
         if (QFileInfo(dir).isDir())
             wanted.insert(dir);
     }
-    const QString page = currentPage();
-    if (!page.isEmpty())
-        wanted.insert(toQ((*m_library)->page_file(toStd(page))));
+    for (const QString &page : {currentPage(), otherPage()})
+        if (!page.isEmpty())
+            wanted.insert(toQ((*m_library)->page_file(toStd(page))));
     // The page file is always re-added: an atomic save replaces it.
     const QStringList files = m_watcher.files();
     if (!files.isEmpty())
@@ -896,7 +912,8 @@ void AppController::showPage(const QString &path, bool newTab)
     if (m_other.tabs.contains(path))
         activate(m_other.canvas);
     m_canvas->finishTextEditing();
-    saveNow();
+    if (!flushPage())
+        return;
     const QString before = currentPage();
     CanvasEngine &engine = m_canvas->engine();
     if (m_openPages.contains(before))
@@ -1203,7 +1220,8 @@ QString AppController::rename(const QString &path, const QString &name)
 {
     if (!m_library)
         return {};
-    saveNow();
+    if (!prepareClose())
+        return {};
     QString renamed;
     attempt([&] { renamed = toQ((*m_library)->rename(toStd(path), toStd(name))); });
     if (renamed.isEmpty())
@@ -1229,7 +1247,8 @@ QString AppController::moveTo(const QString &path, const QString &parent)
 {
     if (!m_library || parentOf(path) == parent)
         return {};
-    saveNow();
+    if (!prepareClose())
+        return {};
     QString moved;
     if (!attempt([&] { moved = toQ((*m_library)->move_to(toStd(path), toStd(parent), -1)); }))
         return {};
@@ -1261,8 +1280,8 @@ void AppController::remove(const QString &path)
     const bool openInside = inside(open, path) && !open.isEmpty();
     const QString besideOpen = otherPage();
     const bool besideInside = !besideOpen.isEmpty() && inside(besideOpen, path);
-    if (openInside)
-        saveNow();
+    if ((openInside || besideInside) && !prepareClose())
+        return;
     // Where to go instead: the next tab, else the next page beside it, else the one before.
     QStringList tabs;
     for (const QString &page : std::as_const(m_openPages))
@@ -1441,10 +1460,8 @@ bool AppController::restoreVersion(const QString &path, double saved)
     if (!m_library)
         return false;
     const bool isOpen = path == currentPage();
-    if (isOpen) {
-        m_canvas->finishTextEditing();
-        saveNow();
-    }
+    if ((isOpen || path == otherPage()) && !prepareClose())
+        return false;
     if (!attempt([&] { (*m_library)->restore_version(toStd(path), std::uint64_t(saved)); }))
         return false;
     if (isOpen)
@@ -1571,12 +1588,73 @@ void AppController::setAutosaveDelay(int ms)
     Q_EMIT autosaveDelayChanged();
 }
 
+void AppController::save()
+{
+    if (m_canvas)
+        m_canvas->commitTextDraft();
+    queueSave();
+}
+
 void AppController::saveNow()
+{
+    if (m_canvas)
+        m_canvas->finishTextEditing();
+    queueSave();
+}
+
+bool AppController::flushPage()
+{
+    saveNow();
+    finishSaves();
+    if (m_dirty)
+        Q_EMIT saveBlocked(currentTitle(), m_saveError);
+    return !m_dirty;
+}
+
+void AppController::discardChanges()
+{
+    if (!m_library || !m_canvas)
+        return;
+    m_recognitionUnsaved = false;
+    setDirty(false);
+    const QString page = currentPage();
+    CanvasEngine &engine = m_canvas->engine();
+    const View view{engine.zoom(), engine.offset_x(), engine.offset_y()};
+    if (!QFileInfo::exists(toQ((*m_library)->page_file(toStd(page))))
+        || !attempt([&] { (*m_library)->load_into(toStd(page), engine); })) {
+        (*m_library)->close_page();
+        unloadPage();
+        return;
+    }
+    engine.set_view(view.zoom, view.x, view.y);
+    m_canvas->documentReplaced();
+    m_savedRevision = m_canvas->revision();
+}
+
+bool AppController::prepareClose()
+{
+    if (!flushPage())
+        return false;
+    if (m_other.dirty) {
+        InkCanvas *back = m_canvas;
+        activate(m_other.canvas);
+        if (!flushPage())
+            return false;
+        activate(back);
+    }
+    return true;
+}
+
+void AppController::queueSave()
 {
     m_saveTimer.stop();
     if ((!m_dirty && !m_recognitionUnsaved) || !m_library || !m_canvas)
         return;
-    if (attempt([&] { (*m_library)->save_from(m_canvas->engine()); })) {
+    // A PDF written on directly shows its text boxes in every reader, laid out as here.
+    const QByteArray texts = currentPage().endsWith(QLatin1String(".pdf"), Qt::CaseInsensitive)
+        ? textOverlay()
+        : QByteArray();
+    if (attempt([&] { (*m_library)->save_from(m_canvas->engine(), bytes(texts), m_dirty); })) {
         m_savedRevision = m_canvas->revision();
         setDirty(false);
         m_recognitionUnsaved = false;
@@ -1597,14 +1675,25 @@ void AppController::pollSaves()
     for (const SavedPage &s : saved) {
         const QString page = toQ(s.path);
         if (!s.error.empty()) {
-            Q_EMIT errorOccurred(toQ(s.error));
-            // Tried again with the next save.
+            // Handwriting read for search is read again when needed.
+            if (!s.edited)
+                continue;
+            m_saveError = toQ(s.error);
+            Q_EMIT errorOccurred(tr("Could not save %1: %2").arg(displayName(page), m_saveError));
             if (page == currentPage())
                 setDirty(true);
+            else if (page == otherPage())
+                m_other.dirty = true;
+            m_retryTimer.start();
             continue;
         }
-        const QString file = toQ((*m_library)->page_file(s.path));
-        m_savedTimes.insert(file, QFileInfo(file).lastModified());
+        // An earlier save of the same page may have failed; this one holds everything.
+        if (s.edited && page == currentPage() && m_canvas && m_canvas->revision() == m_savedRevision)
+            setDirty(false);
+        else if (s.edited && page == otherPage())
+            m_other.dirty = false;
+        if ((*m_library)->take_conflict())
+            Q_EMIT notice(tr("Another device changed this page. Its version was kept as a conflict copy."));
         if (m_search) {
             (*m_search)->reindex(s.path);
             m_indexTimer.start();
@@ -1632,33 +1721,45 @@ void AppController::onFileChanged(const QString &file)
 {
     if (!m_library || !m_canvas)
         return;
-    const QString page = currentPage();
-    if (page.isEmpty() || file != toQ((*m_library)->page_file(toStd(page))))
+    const bool parked = !otherPage().isEmpty() && file == toQ((*m_library)->page_file(toStd(otherPage())));
+    const QString page = parked ? otherPage() : currentPage();
+    InkCanvas *canvas = parked ? m_other.canvas : m_canvas;
+    if (!canvas || page.isEmpty() || file != toQ((*m_library)->page_file(toStd(page))))
         return;
-    // Our own saves trigger this too, maybe before they are reported.
     finishSaves();
-    if (m_savedTimes.contains(file) && QFileInfo(file).lastModified() == m_savedTimes.value(file)) {
-        QTimer::singleShot(0, this, &AppController::rewatch);
+    QTimer::singleShot(0, this, &AppController::rewatch);
+    if (!(*m_library)->changed_on_disk(toStd(page)))
+        return;
+    if (canvas->engine().is_drawing()) {
+        QTimer::singleShot(150, this, [this, file] { onFileChanged(file); });
         return;
     }
-    if (!QFileInfo::exists(file)) {
-        // Deleted or renamed elsewhere; the directory watch refreshes the tree.
-        QTimer::singleShot(0, this, &AppController::rewatch);
+    if (!parked)
+        canvas->finishTextEditing();
+    if (parked ? m_other.dirty : m_dirty) {
+        // The writer preserves the incoming file before replacing it.
+        if (!parked)
+            queueSave();
         return;
     }
-    if (m_dirty) {
-        Q_EMIT notice(tr("This page was also changed elsewhere. Your version is kept."));
-        saveNow();
-        return;
-    }
-    // Handwriting read meanwhile is only a cache: the other device's ink wins.
-    if (attempt([&] { (*m_library)->load_into(toStd(page), m_canvas->engine()); })) {
-        m_canvas->documentReplaced();
-        m_savedRevision = m_canvas->revision();
-        m_recognitionUnsaved = false;
+    CanvasEngine &engine = canvas->engine();
+    const View view{engine.zoom(), engine.offset_x(), engine.offset_y()};
+    if (parked)
+        (*m_library)->swap_open();
+    const bool ok = attempt([&] { (*m_library)->load_into(toStd(page), engine); });
+    if (parked)
+        (*m_library)->swap_open();
+    if (ok) {
+        engine.set_view(view.zoom, view.x, view.y);
+        canvas->documentReplaced();
+        if (parked)
+            m_other.savedRevision = canvas->revision();
+        else {
+            m_savedRevision = canvas->revision();
+            m_recognitionUnsaved = false;
+        }
         Q_EMIT notice(tr("Page updated from another device."));
     }
-    QTimer::singleShot(0, this, &AppController::rewatch);
 }
 
 QString AppController::pdfProblem() const
@@ -1772,7 +1873,8 @@ bool AppController::exportFolder(const QString &folder, const QString &fileOrUrl
     if (!m_library || !m_canvas)
         return false;
     m_canvas->finishTextEditing();
-    saveNow();
+    if (!prepareClose())
+        return false;
     rust::Vec<rust::String> pages;
     if (!attempt([&] { pages = (*m_library)->pages_in(toStd(folder)); }))
         return false;
@@ -2184,6 +2286,10 @@ void AppController::convertSelection(const QString &kind)
         Q_EMIT notice(tr("Select some handwriting first."));
         return;
     }
+    m_conversionCanvas = m_canvas;
+    m_conversionGeneration = m_canvas->documentGeneration();
+    m_conversionRevision = m_canvas->revision();
+    m_conversionSelection = toQ(m_canvas->engine().selected_ink_ids());
     m_convertMath = math;
     m_converting = true;
     Q_EMIT convertingChanged();
@@ -2204,7 +2310,12 @@ void AppController::pollConversion()
     const QString error = toQ(state.error);
     if (!error.isEmpty())
         Q_EMIT errorOccurred(tr("The handwriting couldn't be read: %1").arg(error));
-    else if (!m_canvas || !m_canvas->replaceInk(toQ(state.result), m_convertMath, toQ(state.strokes)))
+    else if (!m_canvas || m_canvas != m_conversionCanvas
+             || m_canvas->documentGeneration() != m_conversionGeneration
+             || m_canvas->revision() != m_conversionRevision || m_canvas->engine().is_drawing()
+             || toQ(m_canvas->engine().selected_ink_ids()) != m_conversionSelection)
+        Q_EMIT notice(tr("The page or selection changed. Your handwriting was left intact."));
+    else if (!m_canvas->replaceInk(toQ(state.result), m_convertMath, toQ(state.strokes)))
         Q_EMIT notice(tr("No handwriting was recognized."));
 }
 
@@ -2240,7 +2351,7 @@ void AppController::pollRecognition()
     if (openPageChanged)
         m_recognitionUnsaved = true;
     if (left == 0 && m_recognitionUnsaved && (!m_dirty || autosaveDelay() > 0))
-        saveNow();
+        queueSave();
     const QString error = toQ((*m_recognizer)->last_error());
     if (left > 0)
         setRecognitionStatus(tr("Reading handwriting: %n line(s) left", nullptr, int(left)));
@@ -2353,6 +2464,14 @@ class InertDocument : public QTextDocument
 protected:
     QVariant loadResource(int, const QUrl &) override { return {}; }
 };
+
+/// Qt opens a picture's file itself when loadResource has nothing, so they must go.
+void removePictures(QTextDocument &doc)
+{
+    QTextCursor cursor(&doc);
+    while (!(cursor = doc.find(QString(QChar::ObjectReplacementCharacter), cursor)).isNull())
+        cursor.removeSelectedText();
+}
 }
 
 QByteArray AppController::textOverlay()
@@ -2394,8 +2513,9 @@ QByteArray AppController::textOverlay()
             InertDocument doc;
             doc.setDefaultFont(textFont());
             doc.setDocumentMargin(0);
-            doc.setMarkdown(toQ(t.markdown), QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub
-                                                                             | QTextDocument::MarkdownNoHTML));
+            // With its HTML, as on screen: underline, colour and size are kept in tags.
+            doc.setMarkdown(toQ(t.markdown), QTextDocument::MarkdownDialectGitHub);
+            removePictures(doc);
             doc.setTextWidth(t.width / t.scale);
             painter.save();
             painter.translate(box.topLeft());

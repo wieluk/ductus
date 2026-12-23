@@ -1,0 +1,29 @@
+# With the Text tool a finger tap opens a box; the drawing tool used before must not act.
+size 1280 800
+pen p=0.6 460,250 620,250
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | dx:ink
+click-item tab_draw
+click-item fingerDrawing
+expect-prop canvas fingerDrawing true
+click-item toolEraser
+click-item tab_insert
+click-item insertText
+expect-prop canvas tool Text
+wait 1000
+touch 520,250
+key Ctrl+S
+wait 500
+expect-in-file My Notebook/First page.svg | dx:ink
+key Escape
+# Without finger drawing, fingers scroll and zoom only: they don't move boxes, even with the hand.
+click 480,340
+type Limits of sequences
+key Escape
+click-item tab_draw
+click-item fingerDrawing
+expect-prop canvas fingerDrawing false
+click-item toolHand
+wait 1000
+touch 520,350 520,550
+expect-prop canvas selectionCount 0

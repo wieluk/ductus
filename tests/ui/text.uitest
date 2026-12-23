@@ -56,3 +56,21 @@ expect-in-file My Notebook/First page.svg | Tapped
 # Esc hands the keys back to the page: Ctrl+Z undoes the box instead of its text.
 key Ctrl+Z
 expect-prop canvas canRedo true
+# Signs of HTML and line breaks survive in formatted text, also when it is edited again.
+click-item insertText
+click 480,400
+type a < b & <c>
+key Shift+Return
+type second
+key Ctrl+A
+click-item formatUnderline
+click-item formatDone
+expect-in-file My Notebook/First page.svg | dx:text="&lt;u>a &amp;lt; b &amp;amp; &amp;lt;c&amp;gt;&lt;/u>\&#10;&lt;u>second&lt;/u>
+click 484,410
+key Ctrl+End
+type !
+key Escape
+expect-in-file My Notebook/First page.svg | &lt;u>a &amp;lt; b &amp;amp; &amp;lt;c&amp;gt;&lt;/u>
+expect-in-file My Notebook/First page.svg | &lt;u>second!&lt;/u>
+export-pdf tags.pdf
+expect-pdf-text tags.pdf | a < b & <c>

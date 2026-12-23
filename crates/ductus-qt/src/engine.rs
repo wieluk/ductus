@@ -309,7 +309,7 @@ impl CanvasEngine {
             .into_iter()
             .map(|t| TextRow {
                 id: t.id.0,
-                markdown: t.markdown,
+                markdown: ductus_format::safe_markdown(&t.markdown),
                 x: t.screen.x0,
                 y: t.screen.y0,
                 width: t.screen.width(),
@@ -328,7 +328,7 @@ impl CanvasEngine {
             .iter()
             .map(|t| TextRow {
                 id: t.id.0,
-                markdown: t.markdown.clone(),
+                markdown: ductus_format::safe_markdown(&t.markdown),
                 x: t.x,
                 y: t.y,
                 width: t.width,
@@ -444,6 +444,15 @@ impl CanvasEngine {
     }
 
     /// The selected ink as images to read: one per line of text, or one for a formula.
+    pub fn selected_ink_ids(&self) -> String {
+        self.0
+            .selected_ink()
+            .iter()
+            .map(|s| s.id.0.to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     pub fn selection_jobs(&self, math: bool) -> Vec<LineJob> {
         let ink = self.0.selected_ink();
         let job = |png, rect: kurbo::Rect, strokes: &[usize]| LineJob {

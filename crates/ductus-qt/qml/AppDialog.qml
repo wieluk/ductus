@@ -9,6 +9,9 @@ Dialog {
     property string acceptText: qsTr("OK")
     property string rejectText: qsTr("Cancel")
     property bool destructive: false
+    /// A third choice, left of the others; none when empty.
+    property string extraText: ""
+    signal extraChosen()
     property alias acceptButton: acceptButton
 
     anchors.centerIn: parent
@@ -88,6 +91,19 @@ Dialog {
 
     footer: Item {
         implicitHeight: 72
+        DialogButton {
+            objectName: "dialogExtra"
+            anchors.left: parent.left
+            anchors.leftMargin: 20
+            anchors.verticalCenter: parent.verticalCenter
+            visible: dialog.extraText.length > 0
+            text: dialog.extraText
+            ink: Theme.danger
+            onClicked: {
+                dialog.close()
+                dialog.extraChosen()
+            }
+        }
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 20

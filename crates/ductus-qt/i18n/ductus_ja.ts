@@ -64,10 +64,6 @@
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <source>This page was also changed elsewhere. Your version is kept.</source>
-        <translation>このページはほかの場所でも変更されました。あなたのバージョンは残してあります。</translation>
-    </message>
-    <message>
         <source>Page updated from another device.</source>
         <translation>ほかのデバイスからページが更新されました。</translation>
     </message>
@@ -110,6 +106,14 @@
     <message>
         <source>New section</source>
         <translation>新しいセクション</translation>
+    </message>
+    <message>
+        <source>Could not save %1: %2</source>
+        <translation>%1を保存できませんでした: %2</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
+        <translation>別のデバイスがこのページを変更しました。その版は競合コピーとして残されています。</translation>
     </message>
     <message>
         <source>Imported “%1” into %2.</source>
@@ -172,6 +176,10 @@
     <message>
         <source>The handwriting couldn&apos;t be read: %1</source>
         <translation>手書きを読み取れませんでした：%1</translation>
+    </message>
+    <message>
+        <source>The page or selection changed. Your handwriting was left intact.</source>
+        <translation>ページまたは選択範囲が変わりました。手書きはそのまま残っています。</translation>
     </message>
     <message>
         <source>No handwriting was recognized.</source>
@@ -653,6 +661,30 @@
     <message>
         <source>The original file is only read, never changed.</source>
         <translation>元のファイルは読み取るだけで、変更しません。</translation>
+    </message>
+    <message>
+        <source>“%1” couldn&apos;t be saved</source>
+        <translation>「%1」を保存できませんでした</translation>
+    </message>
+    <message>
+        <source>%1
+
+Your changes are still on the open page. Check that the folder is there and can be written to, then try again.</source>
+        <translation>%1
+
+変更内容は開いているページに残っています。フォルダーが存在し、書き込み可能であることを確認してから、もう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>再試行</translation>
+    </message>
+    <message>
+        <source>Keep open</source>
+        <translation>開いたままにする</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>変更を破棄</translation>
     </message>
     <message>
         <source>Run “%1”?</source>

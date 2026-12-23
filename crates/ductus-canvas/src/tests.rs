@@ -105,6 +105,38 @@ fn eraser_removes_strokes_in_one_undo_step() {
 }
 
 #[test]
+fn a_quick_eraser_swipe_misses_nothing_between_its_samples() {
+    for (mode, left) in [(EraserMode::Stroke, 0), (EraserMode::Partial, 2)] {
+        let mut c = canvas();
+        c.set_eraser_mode(mode);
+        draw_wave(&mut c, 50.0, 350.0, 150.0);
+        // One tablet packet on each side of the stroke, far apart.
+        c.pointer_down(Device::PenEraser, pen_sample(200.0, 60.0, 0, 1.0), None);
+        c.pointer_move(&[pen_sample(200.0, 240.0, 5, 1.0)]);
+        c.pointer_up();
+        assert_eq!(c.document().strokes().len(), left, "{mode:?}");
+    }
+}
+
+#[test]
+fn undo_during_a_partial_erase_ends_it_first() {
+    let mut c = canvas();
+    c.set_eraser_mode(EraserMode::Partial);
+    draw_wave(&mut c, 50.0, 350.0, 150.0);
+    c.pointer_down(Device::PenEraser, pen_sample(200.0, 100.0, 0, 1.0), None);
+    c.pointer_move(&[pen_sample(200.0, 200.0, 50, 1.0)]);
+    assert_eq!(c.document().strokes().len(), 2);
+    // A save meanwhile holds the page as it was last left.
+    assert_eq!(c.committed_document().strokes().len(), 1);
+    c.undo();
+    c.pointer_up();
+    assert!(c.document().strokes().is_empty(), "the stroke is undone");
+    assert!(!c.can_undo());
+    c.redo();
+    assert_eq!(c.document().strokes().len(), 1);
+}
+
+#[test]
 fn a_stand_in_tool_wins_over_the_chosen_one_and_the_eraser_end() {
     let mut c = canvas();
     c.set_eraser_mode(EraserMode::Stroke);

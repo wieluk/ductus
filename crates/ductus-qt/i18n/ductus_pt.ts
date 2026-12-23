@@ -64,10 +64,6 @@
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <source>This page was also changed elsewhere. Your version is kept.</source>
-        <translation>Esta página também foi alterada em outro lugar. Sua versão foi mantida.</translation>
-    </message>
-    <message>
         <source>Page updated from another device.</source>
         <translation>Página atualizada em outro dispositivo.</translation>
     </message>
@@ -110,6 +106,14 @@
     <message>
         <source>New section</source>
         <translation>Nova seção</translation>
+    </message>
+    <message>
+        <source>Could not save %1: %2</source>
+        <translation>Não foi possível guardar %1: %2</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
+        <translation>Outro dispositivo alterou esta página. A versão dele foi mantida como cópia em conflito.</translation>
     </message>
     <message>
         <source>Imported “%1” into %2.</source>
@@ -173,6 +177,10 @@
     <message>
         <source>The handwriting couldn&apos;t be read: %1</source>
         <translation>Não foi possível ler a escrita: %1</translation>
+    </message>
+    <message>
+        <source>The page or selection changed. Your handwriting was left intact.</source>
+        <translation>A página ou a seleção mudou. A sua escrita ficou intacta.</translation>
     </message>
     <message>
         <source>No handwriting was recognized.</source>
@@ -658,6 +666,30 @@
     <message>
         <source>The original file is only read, never changed.</source>
         <translation>O arquivo original é apenas lido, nunca alterado.</translation>
+    </message>
+    <message>
+        <source>“%1” couldn&apos;t be saved</source>
+        <translation>Não foi possível guardar “%1”</translation>
+    </message>
+    <message>
+        <source>%1
+
+Your changes are still on the open page. Check that the folder is there and can be written to, then try again.</source>
+        <translation>%1
+
+As suas alterações continuam na página aberta. Verifique se a pasta existe e permite escrita e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Tentar novamente</translation>
+    </message>
+    <message>
+        <source>Keep open</source>
+        <translation>Manter aberta</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Descartar alterações</translation>
     </message>
     <message>
         <source>Run “%1”?</source>

@@ -182,6 +182,23 @@ pub(crate) fn fresh_xobject_name(
     name
 }
 
+/// The page's content streams, however they are given.
+pub(crate) fn page_contents(pdf: &lopdf::Document, page: ObjectId) -> Vec<Object> {
+    let Ok(dict) = pdf.get_dictionary(page) else {
+        return Vec::new();
+    };
+    match dict.get(b"Contents") {
+        Ok(Object::Array(items)) => items.clone(),
+        Ok(Object::Reference(r)) => match pdf.get_object(*r) {
+            // A reference to an array of streams, not to a stream.
+            Ok(Object::Array(items)) => items.clone(),
+            _ => vec![Object::Reference(*r)],
+        },
+        Ok(other) => vec![other.clone()],
+        Err(_) => Vec::new(),
+    }
+}
+
 pub(crate) fn draw_on_page(
     pdf: &mut lopdf::Document,
     page: ObjectId,
@@ -202,16 +219,7 @@ pub(crate) fn draw_on_page(
     close.operations.extend(ops);
     let close = pdf.add_object(Stream::new(Dictionary::new(), close.encode()?));
     let mut contents = vec![Object::Reference(open)];
-    match pdf.get_dictionary(page)?.get(b"Contents") {
-        Ok(Object::Array(items)) => contents.extend(items.iter().cloned()),
-        Ok(Object::Reference(r)) => match pdf.get_object(*r) {
-            // A reference to an array of streams, not to a stream.
-            Ok(Object::Array(items)) => contents.extend(items.iter().cloned()),
-            _ => contents.push(Object::Reference(*r)),
-        },
-        Ok(other) => contents.push(other.clone()),
-        Err(_) => {}
-    }
+    contents.extend(page_contents(pdf, page));
     contents.push(Object::Reference(close));
     let dict = pdf.get_dictionary_mut(page)?;
     dict.set("Contents", contents);

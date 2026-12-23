@@ -135,6 +135,7 @@ Item {
                 maths.commit()
         }
         function onTextCommitRequested() { maths.commit() }
+        function onTextDraftRequested() { maths.commit() }
     }
 
     AppDialog {

@@ -106,6 +106,7 @@ enum Gesture {
     Erasing {
         /// Partial erasing edits the document as it goes; these undo it.
         splits: Vec<Command>,
+        last: Option<Point>,
     },
     Lasso {
         points: Vec<Point>,
@@ -476,6 +477,9 @@ impl Canvas {
             self.tool
         });
         let at = self.view.to_doc(Point::new(sample.x, sample.y));
+        if device == Device::Touch && !self.finger_draws {
+            return false;
+        }
         if tool == ToolMode::Hand {
             self.pointer_cancel();
             let gesture = self.begin_hand_gesture(at);
@@ -483,9 +487,6 @@ impl Canvas {
             self.gesture = gesture;
             self.redraw_overlay();
             return grabbed;
-        }
-        if device == Device::Touch && !self.finger_draws {
-            return false;
         }
         self.pointer_cancel();
         let erase = tool == ToolMode::Eraser;
@@ -497,7 +498,10 @@ impl Canvas {
         }
         self.clear_selection();
         self.gesture = Some(if erase {
-            Gesture::Erasing { splits: Vec::new() }
+            Gesture::Erasing {
+                splits: Vec::new(),
+                last: None,
+            }
         } else {
             let style = match tool {
                 ToolMode::Highlighter => self.highlighter,
@@ -542,6 +546,18 @@ impl Canvas {
             .last()
             .map(|s| Point::new(s.x, s.y))
             .unwrap_or(Point::ZERO);
+        // Fill gaps between tablet packets. Work in document units, but limit
+        // subdivision for a malformed device coordinate or a lost contact.
+        let mut centers = Vec::new();
+        if let Some(Gesture::Erasing { last, .. }) = &mut self.gesture {
+            let radius = self.eraser_radius / self.view.zoom;
+            for sample in &raw {
+                let b = Point::new(sample.x, sample.y);
+                let a = last.replace(b).unwrap_or(b);
+                let count = ((b - a).hypot() / radius).ceil().clamp(1.0, 2048.0) as usize;
+                centers.extend((1..=count).map(|i| a.lerp(b, i as f64 / count as f64)));
+            }
+        }
         match &mut self.gesture {
             Some(Gesture::Drawing {
                 shape: Some(draft),
@@ -575,10 +591,9 @@ impl Canvas {
                     self.tiles.invalidate(TileLayer::Overlay, dirty);
                 }
             }
-            Some(Gesture::Erasing { splits }) if self.eraser_mode == EraserMode::Partial => {
+            Some(Gesture::Erasing { splits, .. }) if self.eraser_mode == EraserMode::Partial => {
                 let radius = self.eraser_radius / self.view.zoom;
-                for sample in &raw {
-                    let center = Point::new(sample.x, sample.y);
+                for center in centers {
                     let cuts: Vec<_> = self
                         .doc
                         .strokes()
@@ -610,8 +625,7 @@ impl Canvas {
             }
             Some(Gesture::Erasing { .. }) => {
                 let radius = self.eraser_radius / self.view.zoom;
-                for sample in &raw {
-                    let center = Point::new(sample.x, sample.y);
+                for center in centers {
                     for stroke in self.doc.strokes() {
                         if !self.erased.contains(&stroke.id)
                             && ductus_ink::hits_circle(stroke, center, radius)
@@ -716,7 +730,7 @@ impl Canvas {
                     self.sync_layout();
                 }
             }
-            Some(Gesture::Erasing { splits }) if !splits.is_empty() => {
+            Some(Gesture::Erasing { splits, .. }) if !splits.is_empty() => {
                 self.history.record(Command::Batch(splits));
                 self.sync_layout();
             }
@@ -760,7 +774,7 @@ impl Canvas {
                 self.tiles.invalidate(TileLayer::Base, b);
             }
         }
-        if let Some(Gesture::Erasing { splits }) = &self.gesture {
+        if let Some(Gesture::Erasing { splits, .. }) = &self.gesture {
             for cmd in splits.iter().rev() {
                 if let Command::Split { original, .. } = cmd {
                     self.tiles
@@ -801,7 +815,19 @@ impl Canvas {
         self.history.revision()
     }
 
+    /// A partial erase previews split strokes in place until the pointer lifts.
+    pub fn committed_document(&self) -> Document {
+        let mut doc = self.doc.clone();
+        if let Some(Gesture::Erasing { splits, .. }) = &self.gesture {
+            for cmd in splits.iter().rev() {
+                cmd.revert(&mut doc);
+            }
+        }
+        doc
+    }
+
     pub fn undo(&mut self) {
+        self.pointer_cancel();
         self.cancel_math();
         self.clear_selection();
         if self.history.undo(&mut self.doc) {
@@ -814,6 +840,7 @@ impl Canvas {
     }
 
     pub fn redo(&mut self) {
+        self.pointer_cancel();
         self.cancel_math();
         self.clear_selection();
         if self.history.redo(&mut self.doc) {
@@ -826,6 +853,7 @@ impl Canvas {
     }
 
     pub fn clear(&mut self) {
+        self.pointer_cancel();
         let ids: Vec<_> = self.doc.strokes().iter().map(|s| s.id).collect();
         if let Some(cmd) = Command::remove(&self.doc, &ids) {
             self.history.apply(&mut self.doc, cmd);

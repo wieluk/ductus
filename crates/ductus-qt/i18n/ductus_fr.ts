@@ -64,10 +64,6 @@
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <source>This page was also changed elsewhere. Your version is kept.</source>
-        <translation>Cette page a aussi été modifiée ailleurs. Votre version est conservée.</translation>
-    </message>
-    <message>
         <source>Page updated from another device.</source>
         <translation>Page mise à jour depuis un autre appareil.</translation>
     </message>
@@ -110,6 +106,14 @@
     <message>
         <source>New section</source>
         <translation>Nouvelle section</translation>
+    </message>
+    <message>
+        <source>Could not save %1: %2</source>
+        <translation>Impossible d’enregistrer %1 : %2</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
+        <translation>Un autre appareil a modifié cette page. Sa version a été conservée comme copie en conflit.</translation>
     </message>
     <message>
         <source>Imported “%1” into %2.</source>
@@ -173,6 +177,10 @@
     <message>
         <source>The handwriting couldn&apos;t be read: %1</source>
         <translation>Impossible de lire l’écriture : %1</translation>
+    </message>
+    <message>
+        <source>The page or selection changed. Your handwriting was left intact.</source>
+        <translation>La page ou la sélection a changé. Votre écriture est restée intacte.</translation>
     </message>
     <message>
         <source>No handwriting was recognized.</source>
@@ -658,6 +666,30 @@
     <message>
         <source>The original file is only read, never changed.</source>
         <translation>Le fichier d’origine est seulement lu, jamais modifié.</translation>
+    </message>
+    <message>
+        <source>“%1” couldn&apos;t be saved</source>
+        <translation>Impossible d’enregistrer « %1 »</translation>
+    </message>
+    <message>
+        <source>%1
+
+Your changes are still on the open page. Check that the folder is there and can be written to, then try again.</source>
+        <translation>%1
+
+Vos modifications sont toujours sur la page ouverte. Vérifiez que le dossier existe et est accessible en écriture, puis réessayez.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Keep open</source>
+        <translation>Garder ouverte</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Abandonner les modifications</translation>
     </message>
     <message>
         <source>Run “%1”?</source>

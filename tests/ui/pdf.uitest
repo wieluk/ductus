@@ -27,6 +27,8 @@ type x^2+1
 key Return
 expect-in-file My Notebook/lecture.pdf | Notes on slides
 expect-in-file My Notebook/lecture.pdf | x^2+1
+# As page content, which readers that skip annotations show too.
+expect-pdf-text My Notebook/lecture.pdf | Notes on slides
 # They come back when the PDF opens again, and go into its export.
 click-item row_My Notebook/First page
 click-item row_My Notebook/lecture.pdf

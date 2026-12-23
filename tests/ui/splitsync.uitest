@@ -1,0 +1,31 @@
+# A page another device changes while it shows in the idle half of a split is taken over, not
+# overwritten.
+size 1280 800
+click-item sidebarNewNotebook
+type Physics
+key Return
+right-click-item row_Physics
+click-item menuNewPage
+type Optics
+key Return
+right-click-item row_Physics
+click-item menuNewPage
+type Waves
+key Return
+expect-text pageTitle Waves
+right-click-item row_Physics/Optics
+click-item menuOpenBeside
+click-item barPen_1f4fd1
+pen p=0.6 950,400 1150,420
+key Ctrl+S
+expect-in-file Physics/Optics.svg | dx:ink
+copy-file Physics/Optics.svg | Physics/Waves.svg
+wait 900
+expect-in-file Physics/Waves.svg | dx:ink
+click-item barPen_d12f2f
+pen p=0.6 450,400 650,420
+expect-text pageTitle Waves
+key Ctrl+S
+wait 500
+key Ctrl+A
+expect-prop canvas selectionCount 2

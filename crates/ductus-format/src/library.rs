@@ -972,6 +972,34 @@ impl PendingSave {
         &self.path
     }
 
+    /// Keep a sync peer's version independent of the rate-limited undo history.
+    /// A failed copy must leave the original in place.
+    pub fn preserve_conflict(&self, bytes: &[u8]) -> Result<(), Error> {
+        use std::io::Write;
+        let stem = self.path.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = self.path.extension().unwrap_or_default().to_string_lossy();
+        let name = format!("{stem}.sync-conflict-{}", crate::new_id());
+        let target = self.path.with_file_name(format!("{name}.{ext}"));
+        if ext.eq_ignore_ascii_case(PAGE_EXTENSION)
+            && let Ok(svg) = std::str::from_utf8(bytes)
+            && let Ok(page) = read_page(svg)
+            && let Some(file) = page.pdf
+        {
+            let file = plain_file(&file)?;
+            let dir = self.path.with_file_name(format!("{name}{ASSETS_SUFFIX}"));
+            fs::create_dir(&dir)?;
+            let source = self
+                .path
+                .with_file_name(format!("{stem}{ASSETS_SUFFIX}"))
+                .join(file);
+            fs::copy(source, dir.join(file))?;
+        }
+        let mut copy = fs::File::create_new(target)?;
+        copy.write_all(bytes)?;
+        copy.sync_all()?;
+        Ok(())
+    }
+
     pub fn write(&self, bytes: &[u8]) -> Result<(), Error> {
         if let Some((dir, extension)) = &self.history {
             snapshot_into(dir, &self.path, extension, &self.policy)?;

@@ -155,6 +155,8 @@ pub mod qobject {
     struct SavedPage {
         path: String,
         error: String,
+        /// It held the user's changes, not only read handwriting.
+        edited: bool,
     }
 
     /// `root` is the page or folder created; `page` the first page in it, if any.
@@ -360,7 +362,18 @@ pub mod qobject {
         fn load_into(self: &mut LibraryHandle, path: &str, canvas: &mut CanvasEngine)
         -> Result<()>;
         /// Queues the save; `take_saved` reports when it is written.
-        fn save_from(self: &mut LibraryHandle, canvas: &CanvasEngine) -> Result<()>;
+        /// `text_layer`: the text boxes laid out, for a PDF written on directly. Not `edited`:
+        /// only read handwriting is new, which never replaces a file changed elsewhere.
+        fn save_from(
+            self: &mut LibraryHandle,
+            canvas: &CanvasEngine,
+            text_layer: &[u8],
+            edited: bool,
+        ) -> Result<()>;
+        /// Another program wrote the open or parked page since we read or wrote it.
+        fn changed_on_disk(self: &LibraryHandle, path: &str) -> bool;
+        /// A save since last asked kept another device's version as a conflict copy.
+        fn take_conflict(self: &LibraryHandle) -> bool;
         fn take_saved(self: &LibraryHandle) -> Vec<SavedPage>;
         /// Saves are still being written.
         fn saving(self: &LibraryHandle) -> bool;
@@ -516,6 +529,7 @@ pub mod qobject {
         fn selection_rect(self: &CanvasEngine) -> Vec<f64>;
         fn clear_selection(self: &mut CanvasEngine);
         fn select_all(self: &mut CanvasEngine);
+        fn selected_ink_ids(self: &CanvasEngine) -> String;
         fn selection_jobs(self: &CanvasEngine, math: bool) -> Vec<LineJob>;
         fn replace_ink(
             self: &mut CanvasEngine,

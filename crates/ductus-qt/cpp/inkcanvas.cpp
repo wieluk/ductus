@@ -813,6 +813,7 @@ quint64 InkCanvas::revision() const
 
 void InkCanvas::documentReplaced()
 {
+    ++m_documentGeneration;
     // A printout still rendering was meant for the page before.
     m_engine->cancel_printout();
     m_printoutPoll.stop();
@@ -952,11 +953,12 @@ bool InkCanvas::eventFilter(QObject *watched, QEvent *event)
     case QEvent::TabletRelease:
         if (watched == window()) {
             auto *tablet = static_cast<QTabletEvent *>(event);
-            trackPenButtons(tablet);
             if (otherTakesPen(tablet->scenePosition())) {
                 hidePenTip();
                 return false;
             }
+            // Only the canvas accepting the event handles the transition.
+            trackPenButtons(tablet);
 #ifdef Q_OS_WIN
             if (const QEvent::Type type = penContactType(tablet); type != tablet->type()) {
                 QTabletEvent fixed = penEventAs(tablet, type);
@@ -1089,7 +1091,13 @@ bool InkCanvas::handleTablet(QTabletEvent *event)
     }
     if (event->type() == QEvent::TabletPress)
         Q_EMIT pressed();
-    m_penSeen.restart();
+    for (InkCanvas *canvas : std::as_const(s_canvases)) {
+        if (canvas->window() != window())
+            continue;
+        canvas->m_penSeen.restart();
+        canvas->m_ignoreTouch = true;
+        canvas->cancelTouchStroke();
+    }
     hideCursor(true);
     // Otherwise the control the pen last pointed at stays hovered, with its tooltip.
     if (m_mouseForwarded) {
@@ -1258,20 +1266,17 @@ void InkCanvas::hoverLeaveEvent(QHoverEvent *)
 void InkCanvas::touchEvent(QTouchEvent *event)
 {
     event->accept();
+    // Reject the whole contact, even if a resting palm outlasts the delay.
     if (event->type() == QEvent::TouchBegin)
-        Q_EMIT pressed();
-    // Palm rejection: a hand resting on the screen while writing must not pan.
-    if (m_penSeen.isValid() && m_penSeen.elapsed() < m_palmRejection) {
+        m_ignoreTouch = m_penSeen.isValid() && m_penSeen.elapsed() < m_palmRejection;
+    if (m_ignoreTouch || event->type() == QEvent::TouchCancel) {
         cancelTouchStroke();
-        return;
-    }
-    if (event->type() == QEvent::TouchCancel) {
-        cancelTouchStroke();
-        m_pinching = false;
         repaint();
         return;
     }
 
+    if (event->type() == QEvent::TouchBegin)
+        Q_EMIT pressed();
     QList<QEventPoint> active;
     for (const QEventPoint &point : event->points()) {
         if (point.state() != QEventPoint::Released)
@@ -1288,8 +1293,13 @@ void InkCanvas::touchEvent(QTouchEvent *event)
 
 void InkCanvas::cancelTouchStroke()
 {
-    if (m_touchDrawing)
+    if (m_touchDrawing) {
+        stopHold();
         m_engine->pointer_cancel();
+        repaint();
+    }
+    m_tapCandidate = false;
+    m_pinching = false;
     m_touchDrawing = false;
 }
 
@@ -1297,7 +1307,8 @@ void InkCanvas::pinch(QPointF a, QPointF b)
 {
     m_tapCandidate = false;
     // A second finger turns an accidental finger stroke into navigation.
-    cancelTouchStroke();
+    if (m_touchDrawing)
+        cancelTouchStroke();
     const QPointF center = (a + b) / 2;
     const qreal distance = qMax<qreal>(QLineF(a, b).length(), 1);
     if (!m_pinching) {
@@ -1322,7 +1333,7 @@ void InkCanvas::moveOneFinger(const QEventPoint &point)
         m_pinching = false;
         m_lastTouchPosition = point.position();
     } else if (point.state() == QEventPoint::Pressed) {
-        m_touchDrawing = m_engine->pointer_down(3, sampleAt(point.position(), point.timestamp()), 255);
+        m_touchDrawing = !m_textTool && !m_mathTool && m_engine->pointer_down(3, sampleAt(point.position(), point.timestamp()), 255);
         if (m_touchDrawing)
             trackHold(point.position());
         m_lastTouchPosition = point.position();
@@ -1434,27 +1445,21 @@ InkCanvas::Tool InkCanvas::penTool(const QTabletEvent *event) const
 void InkCanvas::trackPenButtons(const QTabletEvent *event)
 {
     const int which = heldPenButton(event);
-    setHeldTool(which < 0 ? -1 : m_penButtonTools[which]);
+    for (InkCanvas *canvas : std::as_const(s_canvases))
+        if (canvas->window() == window())
+            canvas->setHeldTool(which < 0 ? -1 : m_penButtonTools[which]);
 
     const Qt::MouseButtons side = event->pointerType() == QPointingDevice::PointerType::Eraser
         ? Qt::MouseButtons()
         : sideButtons(event);
     const Qt::MouseButtons clicked = side & ~m_sideButtons;
-    m_sideButtons = side;
-    if (!m_penButtonsSwitch || !clicked)
+    for (InkCanvas *canvas : std::as_const(s_canvases))
+        if (canvas->window() == window())
+            canvas->m_sideButtons = side;
+    if (!m_penButtonsSwitch || !clicked || m_tabletGrab)
         return;
-    // Every canvas of the window sees the click; the first one acts for all. Not while writing.
-    const InkCanvas *first = nullptr;
-    for (const InkCanvas *canvas : std::as_const(s_canvases)) {
-        if (canvas->window() != window())
-            continue;
-        if (canvas->m_tabletGrab)
-            return;
-        if (!first)
-            first = canvas;
-    }
     const int tool = m_penButtonTools[clicked & firstPenButton() ? 0 : 1];
-    if (first == this && tool >= 0)
+    if (tool >= 0)
         switchToPenButtonTool(tool);
 }
 

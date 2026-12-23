@@ -3,13 +3,114 @@ use crate::ffi::qobject::{ImportResult, SavedPage, TrashRow, TreeRow};
 use crate::import::ImportHandle;
 use crate::recognize::RecognitionHandle;
 use crate::saver::Saver;
-use ductus_core::{Document, PageKind, PageSettings, Rgba};
+use ductus_core::{Document, Item, PageKind, PageSettings, Rgba};
 use ductus_format::library::pdf_stem;
 use ductus_format::{Filter, Library, Node, NodeKind, PageFile};
 use ductus_pdf::{PdfFile, PdfPainter};
 use std::collections::HashSet;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::SystemTime;
+
+fn fingerprint(bytes: &[u8]) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hash = DefaultHasher::new();
+    hash.write(bytes);
+    hash.finish()
+}
+
+/// When a file was written and its size: the same means the same content, without reading it.
+type Stamp = Option<(SystemTime, u64)>;
+
+fn stamp(path: &Path) -> Stamp {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
+struct Seen {
+    fingerprint: u64,
+    stamp: Stamp,
+}
+
+/// The version of an open page's file that we last read or wrote.
+#[derive(Clone)]
+struct DiskVersion(Arc<Mutex<Seen>>);
+
+impl DiskVersion {
+    /// Reads the file and remembers it.
+    fn read(path: &Path) -> std::io::Result<(Vec<u8>, Self)> {
+        // Taken first: a write in between then looks like a change, never like ours.
+        let stamp = stamp(path);
+        let bytes = std::fs::read(path)?;
+        let seen = Seen {
+            fingerprint: fingerprint(&bytes),
+            stamp,
+        };
+        Ok((bytes, Self(Arc::new(Mutex::new(seen)))))
+    }
+
+    fn seen(&self) -> MutexGuard<'_, Seen> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn matches(&self, bytes: &[u8]) -> bool {
+        self.seen().fingerprint == fingerprint(bytes)
+    }
+
+    /// The file holds something else now. One that is gone has nothing to read.
+    fn changed(&self, path: &Path) -> bool {
+        let now = stamp(path);
+        if now.is_none() || now == self.seen().stamp {
+            return false;
+        }
+        let Ok(bytes) = std::fs::read(path) else {
+            return false;
+        };
+        if !self.matches(&bytes) {
+            return true;
+        }
+        self.seen().stamp = now;
+        false
+    }
+
+    fn wrote(&self, path: &Path, bytes: &[u8]) {
+        *self.seen() = Seen {
+            fingerprint: fingerprint(bytes),
+            stamp: stamp(path),
+        };
+    }
+
+    /// Runs on the saving thread, after the writes queued before. What another program wrote
+    /// meanwhile becomes a conflict copy. Not `edited`: there's nothing worth replacing it for.
+    fn write(
+        &self,
+        save: &ductus_format::library::PendingSave,
+        bytes: &[u8],
+        edited: bool,
+        conflict: &AtomicBool,
+    ) -> Result<()> {
+        match std::fs::read(save.path()) {
+            Ok(current) if self.matches(&current) => {}
+            Ok(_) if !edited => return Ok(()),
+            Ok(current) => {
+                save.preserve_conflict(&current)?;
+                conflict.store(true, Ordering::Release);
+            }
+            // Deleted elsewhere: the user's changes bring it back, read handwriting doesn't.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                if !edited {
+                    return Ok(());
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+        save.write(bytes)?;
+        self.wrote(save.path(), bytes);
+        Ok(())
+    }
+}
 
 enum OpenKind {
     Svg {
@@ -21,6 +122,7 @@ enum OpenKind {
 }
 
 struct OpenPage {
+    disk: DiskVersion,
     path: String,
     kind: OpenKind,
 }
@@ -41,6 +143,7 @@ pub struct LibraryHandle {
     /// Through `lib()`, which waits for pending saves, unless nothing written can matter.
     library: Library,
     saver: Saver,
+    conflict: Arc<AtomicBool>,
     open: Option<OpenPage>,
     /// The page in the other half of a side-by-side view; `swap_open` makes it the open one.
     parked: Option<OpenPage>,
@@ -56,6 +159,7 @@ pub fn open_library(root: &str, data_dir: &str) -> Result<Box<LibraryHandle>> {
     Ok(Box::new(LibraryHandle {
         library: Library::open(root, Path::new(data_dir))?,
         saver: Saver::new(),
+        conflict: Arc::default(),
         open: None,
         parked: None,
     }))
@@ -615,7 +719,11 @@ impl LibraryHandle {
         self.saver
             .take_done()
             .into_iter()
-            .map(|(path, error)| SavedPage { path, error })
+            .map(|done| SavedPage {
+                path: done.page,
+                error: done.error,
+                edited: done.edited,
+            })
             .collect()
     }
 
@@ -627,11 +735,23 @@ impl LibraryHandle {
         self.saver.wait();
     }
 
+    pub fn take_conflict(&self) -> bool {
+        self.conflict.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn changed_on_disk(&self, path: &str) -> bool {
+        [&self.open, &self.parked]
+            .into_iter()
+            .flatten()
+            .find(|p| p.path == path)
+            .is_some_and(|p| p.disk.changed(Path::new(&self.page_file(path))))
+    }
+
     pub fn load_into(&mut self, path: &str, canvas: &mut CanvasEngine) -> Result<()> {
         // Opening another page needn't wait for the one just left to be written.
         self.saver.wait_for(path);
         if is_pdf_path(path) {
-            let bytes = self.library.read_pdf(path)?;
+            let (bytes, disk) = DiskVersion::read(&self.library.abs(path))?;
             let ink = ductus_pdf::read_ink(&bytes).map_err(pdf_error)?;
             let placed = ductus_pdf::read_objects(&bytes).map_err(pdf_error)?;
             // pdfium shows the PDF without our ink and objects, which the canvas draws.
@@ -650,16 +770,18 @@ impl LibraryHandle {
                     }
                 }
             }
-            let mut doc = Document::with_contents(
+            // Stacked as the saved PDF shows them: ink is above the page, text above pictures.
+            let items = (images.into_iter().map(Item::Image))
+                .chain(maths.into_iter().map(Item::Math))
+                .chain(texts.into_iter().map(Item::Text))
+                .chain(strokes.into_iter().map(Item::Stroke));
+            let mut doc = Document::with_items(
                 PageSettings {
                     kind: PageKind::Pdf,
                     ..PageSettings::default()
                 },
-                strokes,
-            )
-            .with_texts(texts)
-            .with_maths(maths)
-            .with_images(images);
+                items,
+            );
             doc.set_pdf_sheets(sizes);
             let c = canvas.canvas_mut();
             c.set_sheet_painter(Some(Box::new(PdfPainter(file))));
@@ -667,13 +789,15 @@ impl LibraryHandle {
             self.open = Some(OpenPage {
                 path: path.to_owned(),
                 kind: OpenKind::Pdf,
+                disk,
             });
             // Parsing the PDF and dropping the previous page freed a lot.
             ductus_core::release_freed_memory();
             return Ok(());
         }
 
-        let mut page = self.library.load_page(path)?;
+        let (svg, disk) = DiskVersion::read(&self.library.page_file(path))?;
+        let mut page = ductus_format::read_page(&String::from_utf8_lossy(&svg))?;
         // Pictures must be known before the page is shown; missing ones stay blank.
         for (name, bytes) in std::mem::take(&mut page.pictures) {
             canvas.canvas_mut().add_picture(&name, bytes);
@@ -693,6 +817,7 @@ impl LibraryHandle {
         c.load_document(page.document);
         self.open = Some(OpenPage {
             path: path.to_owned(),
+            disk,
             kind: OpenKind::Svg {
                 id: page.id,
                 pdf: page.pdf,
@@ -704,11 +829,18 @@ impl LibraryHandle {
     }
 
     /// Takes what the page holds now and writes it on the saving thread (`take_saved` reports it).
-    pub fn save_from(&mut self, canvas: &CanvasEngine) -> Result<()> {
+    pub fn save_from(
+        &mut self,
+        canvas: &CanvasEngine,
+        text_layer: &[u8],
+        edited: bool,
+    ) -> Result<()> {
         let Some(open) = &self.open else {
             return Ok(());
         };
-        let doc = canvas.canvas().document();
+        let doc = canvas.canvas().committed_document();
+        let disk = open.disk.clone();
+        let conflict = self.conflict.clone();
         let path = open.path.clone();
         match &open.kind {
             OpenKind::Svg {
@@ -718,10 +850,12 @@ impl LibraryHandle {
             } => {
                 let mut page = PageFile {
                     id: id.clone(),
-                    document: doc.clone(),
+                    document: doc,
                     pdf: pdf.clone(),
                     recognized: recognized.clone(),
-                    pictures: doc
+                    pictures: canvas
+                        .canvas()
+                        .document()
                         .images()
                         .iter()
                         .filter_map(|i| {
@@ -731,7 +865,7 @@ impl LibraryHandle {
                         .collect(),
                 };
                 let save = self.library.prepare_page_save(&path, id);
-                self.saver.queue(&path, move || {
+                self.saver.queue(&path, edited, move || {
                     // Text read from ink that has changed since is dropped.
                     if !page.recognized.is_empty() {
                         let current: HashSet<String> =
@@ -741,20 +875,27 @@ impl LibraryHandle {
                                 .collect();
                         page.recognized.retain(|l| current.contains(&l.key));
                     }
-                    save.write(ductus_format::write_page(&page).as_bytes())
+                    disk.write(
+                        &save,
+                        ductus_format::write_page(&page).as_bytes(),
+                        edited,
+                        &conflict,
+                    )
                 });
                 Ok(())
             }
             OpenKind::Pdf => {
                 let picture = |name: &str| Some(canvas.canvas().picture_bytes(name)?.to_vec());
-                let objects = ductus_pdf::objects_by_page(doc, &picture);
-                let ink = ductus_pdf::ink_by_page(doc);
+                let objects = ductus_pdf::objects_by_page(&doc, &picture);
+                let ink = ductus_pdf::ink_by_page(&doc);
                 let save = self.library.prepare_pdf_save(&path);
-                self.saver.queue(&path, move || {
+                let text_layer = text_layer.to_vec();
+                self.saver.queue(&path, edited, move || {
                     let current = std::fs::read(save.path())?;
-                    let updated = ductus_pdf::write_annotations(&current, &ink, &objects)
-                        .map_err(pdf_error)?;
-                    save.write(&updated)?;
+                    let updated =
+                        ductus_pdf::write_annotations(&current, &ink, &objects, &text_layer)
+                            .map_err(pdf_error)?;
+                    disk.write(&save, &updated, edited, &conflict)?;
                     // Rewriting the PDF parsed all of it.
                     drop((current, updated));
                     ductus_core::release_freed_memory();
@@ -783,7 +924,7 @@ impl LibraryHandle {
                 ));
             }
         };
-        self.save_from(canvas)?;
+        // The controller flushed the current page before changing its structure.
         let doc = canvas.canvas().document();
         let sizes = doc.pdf_sheets().to_vec();
         let sheets = ductus_core::stack_sheets(&sizes);
@@ -818,6 +959,7 @@ impl LibraryHandle {
         let Some(OpenPage {
             path,
             kind: OpenKind::Svg { recognized, .. },
+            ..
         }) = &self.open
         else {
             return 0; // PDFs written on directly: not yet
@@ -852,6 +994,7 @@ impl LibraryHandle {
         if let Some(OpenPage {
             path,
             kind: OpenKind::Svg { recognized, .. },
+            ..
         }) = &mut self.open
             && path == page
         {
@@ -863,6 +1006,7 @@ impl LibraryHandle {
         if let Some(OpenPage {
             path,
             kind: OpenKind::Svg { recognized, .. },
+            ..
         }) = &mut self.parked
             && path == page
         {
@@ -870,15 +1014,30 @@ impl LibraryHandle {
             recognized.push(line.clone());
         }
         // Not open (any more): update the file if that ink is still there. A cache, so no history.
+        let disk = self
+            .parked
+            .as_ref()
+            .filter(|p| p.path == page)
+            .map(|p| p.disk.clone());
         let save = self.library.prepare_page_save_without_history(page);
         let key = key.to_owned();
-        self.saver.queue(page, move || {
-            let mut file = ductus_format::read_page(&std::fs::read_to_string(save.path())?)?;
+        self.saver.queue(page, false, move || {
+            let svg = std::fs::read_to_string(save.path())?;
+            if disk.as_ref().is_some_and(|d| !d.matches(svg.as_bytes())) {
+                return Ok(());
+            }
+            let mut file = ductus_format::read_page(&svg)?;
             let current = ductus_hwr::find_lines(file.document.strokes());
             if current.iter().any(|l| l.key == key) {
                 file.recognized.retain(|l| l.key != key);
                 file.recognized.push(line);
-                save.write(ductus_format::write_page(&file).as_bytes())?;
+                let updated = ductus_format::write_page(&file);
+                if std::fs::read_to_string(save.path())? == svg {
+                    save.write(updated.as_bytes())?;
+                    if let Some(d) = disk {
+                        d.wrote(save.path(), updated.as_bytes());
+                    }
+                }
             }
             Ok(())
         });
@@ -1066,6 +1225,78 @@ mod tests {
         assert_eq!(moved("A/Bee/p", "A/B", "X"), None);
     }
 
+    /// A library with one page, open in `canvas`.
+    fn with_page(dir: &Path) -> (Box<LibraryHandle>, CanvasEngine, String) {
+        let mut handle = open_library(
+            dir.join("Notes").to_str().unwrap(),
+            dir.join("app").to_str().unwrap(),
+        )
+        .unwrap();
+        let mut canvas = *crate::engine::new_canvas_engine();
+        let page = handle.create_page("", "Page", &canvas).unwrap();
+        handle.load_into(&page, &mut canvas).unwrap();
+        (handle, canvas, page)
+    }
+
+    fn saved(handle: &LibraryHandle) -> Vec<String> {
+        handle.wait_saved();
+        handle.take_saved().into_iter().map(|s| s.error).collect()
+    }
+
+    fn conflict_copies(dir: &Path) -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(dir.join("Notes"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.to_string_lossy().contains(".sync-conflict-"))
+            .collect()
+    }
+
+    #[test]
+    fn what_another_device_wrote_is_kept_beside_our_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut handle, mut canvas, page) = with_page(dir.path());
+        let file = handle.page_file(&page);
+        let theirs = std::fs::read_to_string(&file).unwrap() + "<!-- theirs -->";
+        assert!(!handle.changed_on_disk(&page));
+        std::fs::write(&file, &theirs).unwrap();
+        assert!(handle.changed_on_disk(&page));
+
+        // Read handwriting alone replaces nothing.
+        handle.save_from(&canvas, &[], false).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), theirs);
+        assert!(!handle.take_conflict());
+
+        canvas.add_text(10.0, 10.0, 100.0, 20.0, "ours");
+        handle.save_from(&canvas, &[], true).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        assert!(std::fs::read_to_string(&file).unwrap().contains("ours"));
+        assert!(handle.take_conflict());
+        let copies = conflict_copies(dir.path());
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read_to_string(&copies[0]).unwrap(), theirs);
+
+        // Our own writes are no conflict.
+        assert!(!handle.changed_on_disk(&page));
+        handle.save_from(&canvas, &[], true).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        assert_eq!(conflict_copies(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn a_page_deleted_elsewhere_comes_back_only_with_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut handle, canvas, page) = with_page(dir.path());
+        let file = handle.page_file(&page);
+        std::fs::remove_file(&file).unwrap();
+        handle.save_from(&canvas, &[], false).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        assert!(!Path::new(&file).exists());
+        handle.save_from(&canvas, &[], true).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        assert!(Path::new(&file).exists());
+    }
+
     #[test]
     fn rows_start_at_the_focus_folder() {
         let dir = tempfile::tempdir().unwrap();
@@ -1167,7 +1398,7 @@ mod tests {
         handle.load_into(&page, &mut canvas).unwrap();
         handle.rename("Math", "Mathematics").unwrap();
         assert_eq!(handle.open_page(), "Mathematics/Limits");
-        handle.save_from(&canvas).unwrap();
+        handle.save_from(&canvas, &[], true).unwrap();
         assert!(dir.path().join("Notes/Mathematics/Limits.svg").is_file());
         handle.remove("Mathematics").unwrap();
         assert_eq!(handle.open_page(), "");
@@ -1185,7 +1416,7 @@ mod tests {
         handle.create_folder("", "Math").unwrap();
         let page = handle.create_page("Math", "Limits", &canvas).unwrap();
         handle.load_into(&page, &mut canvas).unwrap();
-        handle.save_from(&canvas).unwrap();
+        handle.save_from(&canvas, &[], true).unwrap();
         handle.rename("Math", "Calculus").unwrap();
         // The write landed before the move, not at the old place after it.
         assert!(!dir.path().join("Notes/Math").exists());

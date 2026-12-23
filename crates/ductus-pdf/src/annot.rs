@@ -460,19 +460,32 @@ fn add_annotation(
 }
 
 pub(crate) fn write_ink(bytes: &[u8], ink: &[PageInk]) -> Result<Vec<u8>, Error> {
-    write_annotations(bytes, ink, &[])
+    write_annotations(bytes, ink, &[], &[])
 }
 
 /// Our ink, text boxes, formulas and pictures replace the ones saved before, in one update.
+/// `text_layer` is a PDF with a page per page of this one and the text boxes laid out on it;
+/// without it they are set in plain Helvetica.
 pub fn write_annotations(
     bytes: &[u8],
     ink: &[PageInk],
     objects: &[PlacedObject],
+    text_layer: &[u8],
 ) -> Result<Vec<u8>, Error> {
     let base_len = base_length(bytes);
     let base = &bytes[..base_len];
     let mut inc = IncrementalDocument::load_from(base)?;
     let prev = inc.get_prev_documents().clone();
+    let has_text = |page: usize| {
+        objects
+            .iter()
+            .any(|o| o.page == page && matches!(o.object, PageObject::Text(_)))
+    };
+    let text_forms = if text_layer.is_empty() {
+        Vec::new()
+    } else {
+        crate::overlay::add_page_forms(&mut inc.new_document, text_layer, has_text)?
+    };
 
     for (index, (_, page)) in prev.get_pages().into_iter().enumerate() {
         let existing = page_annotations(&prev, page);
@@ -493,12 +506,20 @@ pub fn write_annotations(
                 annots.push(Object::Reference(id));
             }
         }
-        for item in new_objects {
-            if let Some(id) = objects::add_object(&mut inc.new_document, page, &geometry, item) {
-                annots.push(Object::Reference(id));
-            }
-        }
         inc.opt_clone_object_to_new_document(page)?;
+        objects::remove_drawn(&prev, page, inc.new_document.get_dictionary_mut(page)?);
+        if !new_objects.is_empty() {
+            let form = text_forms.get(index).copied().flatten();
+            let new = &mut inc.new_document;
+            annots.extend(objects::add_objects(
+                &prev,
+                new,
+                page,
+                &geometry,
+                &new_objects,
+                form,
+            )?);
+        }
         inc.new_document
             .get_dictionary_mut(page)?
             .set("Annots", Object::Array(annots));
@@ -526,8 +547,10 @@ pub fn strip_ductus_annotations(bytes: &[u8]) -> Result<Vec<u8>, Error> {
             .filter(|e| !is_ours(e))
             .map(|e| e.0.clone())
             .collect();
-        doc.get_dictionary_mut(page)?
-            .set("Annots", Object::Array(kept));
+        let mut dict = doc.get_dictionary(page)?.clone();
+        objects::remove_drawn(&doc, page, &mut dict);
+        dict.set("Annots", Object::Array(kept));
+        *doc.get_dictionary_mut(page)? = dict;
         changed = true;
     }
     if !changed {

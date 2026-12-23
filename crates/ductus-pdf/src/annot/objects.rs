@@ -1,10 +1,15 @@
-//! Text boxes, formulas and pictures on a PDF written in place. Other readers show them as
-//! standard annotations; Ductus keeps its own data in them, to edit them again.
+//! Text boxes, formulas and pictures on a PDF written in place. They are drawn into the page
+//! itself, as an export does: many readers and editors skip text annotations. A hidden
+//! annotation per object keeps what Ductus needs to edit it again, and names the content stream
+//! that draws it, which is taken out again when Ductus opens or saves the PDF.
 
 use super::{PageGeometry, fmt, number, path_ops, text};
+use crate::overlay::PageForm;
+use crate::pictures::{dictionary as dictionary_at, draw_ops, own_resources, page_contents};
 use crate::{Error, PdfImage};
 use ductus_core::{Image, MathBox, StrokeId, TextBox, UNITS_PER_POINT};
 use kurbo::{BezPath, PathEl, Point, Rect};
+use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat, dictionary};
 
 pub(super) const KEY_OBJECT: &str = "DuctusObject";
@@ -13,6 +18,15 @@ const KEY_SYNTAX: &str = "DuctusSyntax";
 const KEY_SCALE: &str = "DuctusScale";
 /// Where it sits on its page, in document units: "x y width height".
 const KEY_BOX: &str = "DuctusBox";
+/// On an annotation: the content stream of the page that draws the object.
+const KEY_DRAWN: &str = "DuctusDrawn";
+/// On an annotation: a picture's image.
+const KEY_IMAGE: &str = "DuctusImage";
+/// Marks the stream before the page's own content, which only saves the graphics state.
+const KEY_WRAP: &str = "DuctusWrap";
+const XOBJECT_PREFIX: &str = "DxObject";
+/// Hidden and not viewed: the page content shows the object already.
+const HIDDEN: i64 = 2 | 32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PageObject {
@@ -240,34 +254,176 @@ fn math_appearance(
     form(doc, rect, Dictionary::new(), content.into_bytes())
 }
 
-fn picture_appearance(doc: &mut Document, rect: Rect, png: &[u8]) -> Option<ObjectId> {
-    let image = PdfImage::from_png(png)?.add_to(doc);
-    let content = format!(
-        "q {} 0 0 {} {} {} cm /Im0 Do Q\n",
-        fmt(rect.width()),
-        fmt(rect.height()),
-        fmt(rect.x0),
-        fmt(rect.y0)
-    );
-    let resources = dictionary! { "XObject" => dictionary! { "Im0" => image } };
-    Some(form(doc, rect, resources, content.into_bytes()))
+/// The content stream each of our annotations names, where the page still has it. Another
+/// program may have merged the streams: then the object is part of the page for good.
+fn drawn_by(annot: &Dictionary) -> Option<&Object> {
+    annot.get(KEY_DRAWN.as_bytes()).ok()
 }
 
-pub(super) fn add_object(
-    doc: &mut Document,
+/// Takes what we drew out of the page's contents and resources again.
+pub(super) fn remove_drawn(doc: &Document, page: ObjectId, dict: &mut Dictionary) {
+    let annotations = super::page_annotations(doc, page);
+    let drawn: Vec<&Object> = annotations
+        .iter()
+        .filter_map(|(entry, dict)| drawn_by(dict.or(entry.as_dict().ok())?))
+        .collect();
+    let contents = page_contents(doc, page);
+    if !contents.iter().any(|c| drawn.contains(&c)) {
+        return;
+    }
+    let wraps = |o: &Object| {
+        o.as_reference()
+            .and_then(|r| doc.get_object(r))
+            .and_then(Object::as_stream)
+            .is_ok_and(|s| s.dict.has(KEY_WRAP.as_bytes()))
+    };
+    let kept: Vec<Object> = contents
+        .into_iter()
+        .filter(|c| !drawn.contains(&c) && !wraps(c))
+        .collect();
+    dict.set("Contents", kept);
+    let mut resources = own_resources(doc, page);
+    let used = dictionary_at(doc, resources.get(b"XObject").ok());
+    let xobjects: Dictionary = used
+        .into_iter()
+        .filter(|(name, _)| !name.starts_with(XOBJECT_PREFIX.as_bytes()))
+        .collect();
+    resources.set("XObject", xobjects);
+    dict.set("Resources", resources);
+}
+
+/// Draws the objects on the page (already copied to `new`, without what we drew before) and
+/// returns their annotations. The text boxes are on `text`, if it could be laid out.
+pub(super) fn add_objects(
+    prev: &Document,
+    new: &mut Document,
     page: ObjectId,
     geometry: &PageGeometry,
-    placed: &PlacedObject,
-) -> Option<ObjectId> {
-    let local = placed.object.rect();
-    if local.width() <= 0.0 || local.height() <= 0.0 {
-        return None;
+    objects: &[&PlacedObject],
+    text: Option<PageForm>,
+) -> Result<Vec<Object>, Error> {
+    let mut xobjects: Vec<(String, ObjectId)> = Vec::new();
+    // Closes the state the stream before the page's own content saved.
+    let mut operations = vec![Operation::new("Q", vec![])];
+    let mut draw = |id: ObjectId, ops: &dyn Fn(&str) -> Vec<Operation>| {
+        let name = format!("{XOBJECT_PREFIX}{}", xobjects.len());
+        operations.extend(ops(&name));
+        xobjects.push((name, id));
+    };
+    let mut annots = Vec::new();
+    // In the order they lie on the page: pictures below, text on top.
+    let order = |o: &PageObject| match o {
+        PageObject::Picture(..) => 0,
+        PageObject::Math(_) => 1,
+        PageObject::Text(_) => 2,
+    };
+    let mut sorted: Vec<(usize, &PlacedObject)> = objects.iter().copied().enumerate().collect();
+    sorted.sort_by_key(|(_, o)| order(&o.object));
+    let as_is = |name: &str| {
+        draw_ops(
+            name,
+            Point::ZERO,
+            Point::new(1.0, 0.0),
+            Point::new(0.0, 1.0),
+        )
+    };
+    for (index, placed) in sorted {
+        let local = placed.object.rect();
+        if local.width() <= 0.0 || local.height() <= 0.0 {
+            continue;
+        }
+        let rect = user_rect(geometry, local);
+        let mut image = None;
+        match &placed.object {
+            PageObject::Text(_) if text.is_some() => {}
+            PageObject::Text(t) => {
+                let id = text_appearance(new, rect, t);
+                draw(id, &as_is);
+            }
+            PageObject::Math(m) => {
+                let id = math_appearance(new, geometry, rect, m);
+                draw(id, &as_is);
+            }
+            PageObject::Picture(_, png) => {
+                let Some(pixels) = PdfImage::from_png(png) else {
+                    continue;
+                };
+                let id = pixels.add_to(new);
+                let origin = geometry.to_user(Point::new(local.x0, local.y1));
+                let right = geometry.to_user(Point::new(local.x1, local.y1));
+                let top = geometry.to_user(Point::new(local.x0, local.y0));
+                draw(id, &|name| {
+                    draw_ops(
+                        name,
+                        origin,
+                        (right - origin).to_point(),
+                        (top - origin).to_point(),
+                    )
+                });
+                image = Some(id);
+            }
+        }
+        annots.push((index, annotation(page, rect, local, &placed.object, image)));
     }
-    let rect = user_rect(geometry, local);
+    if let Some(form) = text {
+        draw(form.id, &|name| form.ops(name, geometry));
+    }
+
+    let mut wrap = Dictionary::new();
+    wrap.set(KEY_WRAP, true);
+    let open = new.add_object(Stream::new(wrap, b"q".to_vec()));
+    let ours = new.add_object(Stream::new(
+        Dictionary::new(),
+        Content { operations }.encode()?,
+    ));
+    // What `remove_drawn` left on the page, or the page as it was.
+    let has_own = |key: &[u8]| new.get_dictionary(page).is_ok_and(|d| d.has(key));
+    let mut contents = vec![Object::Reference(open)];
+    contents.extend(match new.get_dictionary(page)?.get(b"Contents") {
+        Ok(Object::Array(items)) => items.clone(),
+        _ => page_contents(prev, page),
+    });
+    contents.push(Object::Reference(ours));
+    let mut resources = if has_own(b"Resources") {
+        match new.get_dictionary(page)?.get(b"Resources")? {
+            Object::Dictionary(d) => d.clone(),
+            _ => own_resources(prev, page),
+        }
+    } else {
+        own_resources(prev, page)
+    };
+    let mut all = dictionary_at(prev, resources.get(b"XObject").ok());
+    for (name, id) in xobjects {
+        all.set(name, id);
+    }
+    resources.set("XObject", all);
+    let dict = new.get_dictionary_mut(page)?;
+    dict.set("Contents", contents);
+    dict.set("Resources", resources);
+
+    // Read back in the order they were given.
+    annots.sort_by_key(|(index, _)| *index);
+    Ok(annots
+        .into_iter()
+        .map(|(_, mut annot)| {
+            annot.set(KEY_DRAWN, ours);
+            Object::Reference(new.add_object(annot))
+        })
+        .collect())
+}
+
+/// The hidden annotation that keeps the object editable.
+fn annotation(
+    page: ObjectId,
+    rect: Rect,
+    local: Rect,
+    object: &PageObject,
+    image: Option<ObjectId>,
+) -> Dictionary {
     let mut annot = dictionary! {
         "Type" => "Annot",
         "Rect" => rect_object(rect),
-        "F" => 4, // printable
+        "F" => HIDDEN,
         "P" => page,
         "T" => literal("Ductus"),
         KEY_BOX => literal(&format!(
@@ -278,7 +434,7 @@ pub(super) fn add_object(
             fmt(local.height())
         )),
     };
-    let appearance = match &placed.object {
+    match object {
         PageObject::Text(t) => {
             let size = TextBox::FONT_SIZE * t.scale / UNITS_PER_POINT;
             annot.set("Subtype", "FreeText");
@@ -287,7 +443,6 @@ pub(super) fn add_object(
             annot.set(KEY_OBJECT, "text");
             annot.set(KEY_SOURCE, literal(&t.markdown));
             annot.set(KEY_SCALE, Object::Real(t.scale as f32));
-            text_appearance(doc, rect, t)
         }
         PageObject::Math(m) => {
             annot.set("Subtype", "Stamp");
@@ -305,18 +460,18 @@ pub(super) fn add_object(
             annot.set(KEY_SOURCE, literal(&m.source));
             annot.set(KEY_SYNTAX, Object::Name(m.syntax.as_bytes().to_vec()));
             annot.set(KEY_SCALE, Object::Real(m.scale as f32));
-            math_appearance(doc, geometry, rect, m)
         }
-        PageObject::Picture(image, png) => {
+        PageObject::Picture(picture, _) => {
             annot.set("Subtype", "Stamp");
             annot.set("Name", "Picture");
             annot.set(KEY_OBJECT, "picture");
-            annot.set(KEY_SOURCE, literal(&image.source));
-            picture_appearance(doc, rect, png)?
+            annot.set(KEY_SOURCE, literal(&picture.source));
+            if let Some(id) = image {
+                annot.set(KEY_IMAGE, id);
+            }
         }
-    };
-    annot.set("AP", dictionary! { "N" => appearance });
-    Some(doc.add_object(annot))
+    }
+    annot
 }
 
 fn resolve<'a>(doc: &'a Document, o: &'a Object) -> Option<&'a Object> {
@@ -326,10 +481,13 @@ fn resolve<'a>(doc: &'a Document, o: &'a Object) -> Option<&'a Object> {
     }
 }
 
-/// The PNG drawn by a picture annotation's appearance.
 const MAX_PICTURE_PIXELS: usize = 8192 * 8192;
 
-fn picture_png(doc: &Document, annot: &Dictionary) -> Option<Vec<u8>> {
+/// The image of a picture; files from before `KEY_IMAGE` have it in the annotation's appearance.
+fn picture_image<'a>(doc: &'a Document, annot: &'a Dictionary) -> Option<&'a Stream> {
+    if let Ok(image) = annot.get(KEY_IMAGE.as_bytes()) {
+        return resolve(doc, image)?.as_stream().ok();
+    }
     let ap = resolve(doc, annot.get(b"AP").ok()?)?.as_dict().ok()?;
     let form = resolve(doc, ap.get(b"N").ok()?)?.as_stream().ok()?;
     let resources = resolve(doc, form.dict.get(b"Resources").ok()?)?
@@ -338,7 +496,12 @@ fn picture_png(doc: &Document, annot: &Dictionary) -> Option<Vec<u8>> {
     let xobjects = resolve(doc, resources.get(b"XObject").ok()?)?
         .as_dict()
         .ok()?;
-    let image = resolve(doc, xobjects.get(b"Im0").ok()?)?.as_stream().ok()?;
+    resolve(doc, xobjects.get(b"Im0").ok()?)?.as_stream().ok()
+}
+
+/// A picture annotation's image as PNG.
+fn picture_png(doc: &Document, annot: &Dictionary) -> Option<Vec<u8>> {
+    let image = picture_image(doc, annot)?;
     let width = u32::try_from(image.dict.get(b"Width").ok()?.as_i64().ok()?).ok()?;
     let height = u32::try_from(image.dict.get(b"Height").ok()?.as_i64().ok()?).ok()?;
     let pixels = width as usize * height as usize;
@@ -395,6 +558,7 @@ pub fn read_objects(bytes: &[u8]) -> Result<Vec<PlacedObject>, Error> {
     let doc = Document::load_mem(bytes)?;
     let mut out = Vec::new();
     for (index, (_, page)) in doc.get_pages().into_iter().enumerate() {
+        let contents = page_contents(&doc, page);
         for entry in super::page_annotations(&doc, page) {
             let dict = match (&entry.0, entry.1) {
                 (_, Some(d)) => d,
@@ -404,6 +568,10 @@ pub fn read_objects(bytes: &[u8]) -> Result<Vec<PlacedObject>, Error> {
             let Some(kind) = string_value(dict, KEY_OBJECT) else {
                 continue;
             };
+            // Part of the page for good: shown as page content, no longer an object.
+            if drawn_by(dict).is_some_and(|d| !contents.contains(d)) {
+                continue;
+            }
             let numbers: Vec<f64> = string_value(dict, KEY_BOX)
                 .unwrap_or_default()
                 .split_whitespace()
@@ -528,10 +696,10 @@ mod tests {
                 object: PageObject::Picture(image, png.clone()),
             },
         ];
-        let saved = super::super::write_annotations(&pdf, &[], &placed).unwrap();
+        let saved = super::super::write_annotations(&pdf, &[], &placed, &[]).unwrap();
         assert_eq!(read_objects(&saved).unwrap(), placed);
         // Saving again replaces them; ink-only saves (export) drop them.
-        let again = super::super::write_annotations(&saved, &[], &placed[..1]).unwrap();
+        let again = super::super::write_annotations(&saved, &[], &placed[..1], &[]).unwrap();
         assert_eq!(read_objects(&again).unwrap(), placed[..1]);
         assert!(
             read_objects(&super::super::write_ink(&again, &[]).unwrap())
@@ -558,6 +726,123 @@ mod tests {
             String::from_utf16(&utf16).unwrap(),
             "Übung\n\u{2022} eins (1)"
         );
+    }
+
+    fn text_at(page: usize, markdown: &str) -> PlacedObject {
+        PlacedObject {
+            page,
+            object: PageObject::Text(TextBox {
+                id: StrokeId(0),
+                markdown: markdown.into(),
+                x: 40.0,
+                y: 60.0,
+                width: 300.0,
+                height: 50.0,
+                scale: 1.0,
+            }),
+        }
+    }
+
+    /// What a reader that ignores annotations draws on the page, forms included.
+    fn content(bytes: &[u8], page: u32) -> String {
+        let doc = Document::load_mem(bytes).unwrap();
+        let page = *doc.get_pages().get(&page).unwrap();
+        let mut out = String::from_utf8_lossy(&doc.get_page_content(page)).into_owned();
+        let resources = own_resources(&doc, page);
+        for (name, form) in &dictionary_at(&doc, resources.get(b"XObject").ok()) {
+            if out.contains(&format!("/{} Do", String::from_utf8_lossy(name))) {
+                let form = resolve(&doc, form).unwrap().as_stream().unwrap();
+                out += &String::from_utf8_lossy(&form.get_plain_content().unwrap());
+            }
+        }
+        out.trim().to_owned()
+    }
+
+    #[test]
+    fn objects_are_page_content_until_ductus_takes_them_out() {
+        let pdf = crate::testpdf::make_pdf(&[(595.0, 842.0, 0)]);
+        let before = content(&pdf, 1);
+        let saved =
+            super::super::write_annotations(&pdf, &[], &[text_at(0, "Zebra")], &[]).unwrap();
+        assert!(content(&saved, 1).contains("Zebra"));
+        // Nothing of it shows a second time as an annotation.
+        let doc = Document::load_mem(&saved).unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        for (_, dict) in super::super::page_annotations(&doc, page) {
+            let dict = dict.unwrap();
+            assert_eq!(dict.get(b"F").unwrap().as_i64().unwrap(), HIDDEN);
+            assert!(!dict.has(b"AP"));
+        }
+        // Ductus draws it itself, so the page it renders is the one before.
+        let shown = super::super::strip_ductus_annotations(&saved).unwrap();
+        assert_eq!(content(&shown, 1), before);
+        // A file another program appended to is the new base: ours must not pile up in it.
+        let mut again = saved;
+        for _ in 0..3 {
+            let mut other = Document::load_mem(&again).unwrap();
+            again.clear();
+            other.save_to(&mut again).unwrap();
+            again =
+                super::super::write_annotations(&again, &[], &[text_at(0, "Lemur")], &[]).unwrap();
+        }
+        let text = content(&again, 1);
+        assert_eq!(text.matches("Lemur").count(), 1);
+        assert!(!text.contains("Zebra"));
+        assert_eq!(read_objects(&again).unwrap().len(), 1);
+        let none = super::super::write_ink(&again, &[]).unwrap();
+        assert_eq!(content(&none, 1), before);
+    }
+
+    #[test]
+    fn text_another_program_merged_into_the_page_stays_there() {
+        let pdf = crate::testpdf::make_pdf(&[(595.0, 842.0, 0)]);
+        let saved =
+            super::super::write_annotations(&pdf, &[], &[text_at(0, "Zebra")], &[]).unwrap();
+        let mut doc = Document::load_mem(&saved).unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let merged = doc.get_page_content(page);
+        let merged = doc.add_object(Stream::new(Dictionary::new(), merged));
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("Contents", merged);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        // Not an object any more: Ductus would show it twice.
+        assert!(read_objects(&bytes).unwrap().is_empty());
+        let shown = super::super::strip_ductus_annotations(&bytes).unwrap();
+        assert!(content(&shown, 1).contains("Zebra"));
+    }
+
+    #[test]
+    fn the_laid_out_text_replaces_the_plain_one() {
+        let pdf = crate::testpdf::make_pdf(&[(595.0, 842.0, 0), (595.0, 842.0, 90)]);
+        let plain = super::super::write_annotations(&pdf, &[], &[text_at(1, "Zebra")], &[]);
+        assert!(content(&plain.unwrap(), 2).contains("Zebra"));
+        let mut layer = Document::load_mem(&pdf).unwrap();
+        let page = *layer.get_pages().get(&2).unwrap();
+        let mark = layer.add_object(Stream::new(Dictionary::new(), b"1 2 3 4 re f".to_vec()));
+        layer
+            .get_dictionary_mut(page)
+            .unwrap()
+            .set("Contents", mark);
+        let mut bytes = Vec::new();
+        layer.save_to(&mut bytes).unwrap();
+        let saved = super::super::write_annotations(&pdf, &[], &[text_at(1, "Zebra")], &bytes);
+        let saved = saved.unwrap();
+        assert!(!content(&saved, 2).contains("Zebra"));
+        let doc = Document::load_mem(&saved).unwrap();
+        let drawn = doc.objects.values().any(|o| {
+            o.as_stream().is_ok_and(|s| {
+                s.dict
+                    .get(b"Subtype")
+                    .and_then(Object::as_name)
+                    .is_ok_and(|n| n == b"Form")
+                    && s.get_plain_content()
+                        .is_ok_and(|c| c.windows(12).any(|w| w == b"1 2 3 4 re f"))
+            })
+        });
+        assert!(drawn);
+        assert_eq!(read_objects(&saved).unwrap(), [text_at(1, "Zebra")]);
     }
 
     #[test]

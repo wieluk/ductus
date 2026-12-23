@@ -266,7 +266,13 @@ public:
     Q_INVOKABLE void clearRecent();
     /// Every folder the sidebar shows, all the way down.
     Q_INVOKABLE void expandAll();
-    Q_INVOKABLE void saveNow();
+    /// Ctrl+S: a text box being typed in is saved too and stays open.
+    Q_INVOKABLE void save();
+    void saveNow();
+    /// Saves both halves; false when one can't be saved, which is then the active one.
+    Q_INVOKABLE bool prepareClose();
+    /// Back to the page as it is on disk; one that is gone closes.
+    Q_INVOKABLE void discardChanges();
     /// Closes the current tab; the one beside it opens.
     Q_INVOKABLE void closePage();
     /// A blank page after the PDF page in the middle of the view.
@@ -309,6 +315,8 @@ Q_SIGNALS:
     void holdRecentChanged();
     void canvasChanged();
     void errorOccurred(const QString &message);
+    /// The active page can't be saved, so what was asked for didn't happen.
+    void saveBlocked(const QString &page, const QString &reason);
     /// A file to open from outside: the command line, another start of Ductus, or an Android intent.
     void openRequested(const QString &fileOrUrl);
     void notice(const QString &message);
@@ -408,6 +416,10 @@ private:
     QTimer m_convertPoll;
     bool m_converting = false;
     bool m_convertMath = false;
+    QPointer<InkCanvas> m_conversionCanvas;
+    quint64 m_conversionGeneration = 0;
+    quint64 m_conversionRevision = 0;
+    QString m_conversionSelection;
     void recognizeOpenPage();
     void pollRecognition();
     void setRecognitionStatus(const QString &status);
@@ -441,6 +453,7 @@ private:
         QString preview;
         QHash<QString, View> views;
         quint64 savedRevision = 0;
+        bool dirty = false;
     };
     Pane m_other;
     quint64 m_savedRevision = 0;
@@ -451,9 +464,11 @@ private:
     QTimer m_saveTimer;
     QTimer m_refreshTimer;
     QFileSystemWatcher m_watcher;
-    /// To tell our own writes from other programs' changes.
-    /// When each file was last written by us, so the watcher can tell our saves from others'.
-    QHash<QString, QDateTime> m_savedTimes;
+    void queueSave();
+    /// Saves the page and waits; false, with `saveBlocked`, when it can't be saved.
+    bool flushPage();
+    QTimer m_retryTimer;
+    QString m_saveError;
     /// While pages are written on the saving thread.
     QTimer m_savePoll;
     void pollSaves();

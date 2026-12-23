@@ -434,6 +434,64 @@ fn text_tag(tag: &str) -> Option<String> {
     Some(format!(r#"<span style="{}">"#, out.join(";")))
 }
 
+/// Markdown as Qt may show it: of its HTML only the tags above, and no pictures. Qt would fetch
+/// those itself, from this computer or the web, for a page that somebody else wrote.
+pub fn safe_markdown(markdown: &str) -> String {
+    let mut out = String::with_capacity(markdown.len());
+    let mut open = 0usize;
+    // A tag alone on its line starts a block of raw HTML, up to the next empty line.
+    let mut block = false;
+    let mut line = 0;
+    let mut i = 0;
+    while let Some(c) = markdown[i..].chars().next() {
+        let rest = &markdown[i..];
+        let after = &rest[c.len_utf8()..];
+        // Between tags Qt takes backslashes off first and reads HTML after that.
+        let raw = open > 0 || block;
+        let mut used = c.len_utf8();
+        match c {
+            '\\' => {
+                let next = after.chars().next();
+                used += next.map_or(0, char::len_utf8);
+                match next {
+                    Some('<') if raw => out.push_str("&lt;"),
+                    Some('>') if raw => out.push_str("&gt;"),
+                    Some('&') if raw => out.push_str("&amp;"),
+                    _ => out.push_str(&rest[..used]),
+                }
+            }
+            '<' => {
+                let end = rest.find('>').map_or(0, |e| e + 1);
+                let closes = rest.starts_with("</");
+                if text_tag(&rest[..end]).is_some() && (open > 0 || !closes) {
+                    open = if closes { open - 1 } else { open + 1 };
+                    used = end;
+                    out.push_str(&rest[..end]);
+                    let alone = rest[end..].lines().next().unwrap_or("").trim().is_empty();
+                    block |= alone && !markdown[line..i].contains(char::is_alphabetic);
+                } else if raw {
+                    out.push_str("&lt;");
+                } else if after.starts_with(|n: char| n.is_ascii_alphabetic() || "/!?".contains(n))
+                {
+                    out.push_str("\\<");
+                } else {
+                    out.push('<');
+                }
+            }
+            '!' if after.starts_with('[') => out.push_str("\\!"),
+            _ => {
+                if c == '\n' {
+                    line = i + 1;
+                    block &= !after.lines().next().unwrap_or("").trim().is_empty();
+                }
+                out.push(c);
+            }
+        }
+        i += used;
+    }
+    out
+}
+
 /// Other raw HTML stays text, keeping the XML well formed; open tags close with their paragraph.
 fn markdown_html(markdown: &str) -> String {
     use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd, html};

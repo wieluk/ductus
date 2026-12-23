@@ -493,3 +493,26 @@ fn compact_outlines_stay_within_two_hundredths() {
         assert!(off < 0.02, "{off} units off at {e:?}");
     }
 }
+
+#[test]
+fn only_our_own_tags_reach_the_screen() {
+    let safe = super::safe_markdown;
+    // What Ductus writes stays as it is.
+    for own in [
+        "# Head\n\n- [ ] a \\< b\n- **x** \\[y\\]",
+        "1 < 2 and <span style=\"color:#d12f2f;font-size:22px\"><u>a &lt; b</u></span>\\\nnext",
+    ] {
+        assert_eq!(safe(own), own);
+    }
+    assert_eq!(safe("<img src=x>"), "\\<img src=x>");
+    assert_eq!(safe("a ![](/etc/x.png)"), "a \\![](/etc/x.png)");
+    assert_eq!(safe("\\![no](x)"), "\\![no](x)");
+    // Escaped, but Qt would read it as HTML there.
+    assert_eq!(safe("<u>\\<img src=x\\></u>"), "<u>&lt;img src=x&gt;</u>");
+    assert_eq!(safe("</u>\\<img/\\>"), "\\</u>\\<img/\\>");
+    assert_eq!(
+        safe("<u>\n</u>\n\\<img/\\>\n\n\\<b"),
+        "<u>\n</u>\n&lt;img/&gt;\n\n\\<b"
+    );
+    assert_eq!(safe("ü<b ö\\"), "ü\\<b ö\\");
+}

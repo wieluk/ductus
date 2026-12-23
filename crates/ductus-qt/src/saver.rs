@@ -8,29 +8,39 @@ use std::thread::JoinHandle;
 
 type Write = Box<dyn FnOnce() -> Result<(), ductus_format::Error> + Send>;
 
+/// A write that ended.
+#[derive(Debug, PartialEq)]
+pub struct Done {
+    pub page: String,
+    /// "" when it was saved.
+    pub error: String,
+    /// It held the user's changes, not only what can be made again, like read handwriting.
+    pub edited: bool,
+}
+
 #[derive(Default)]
 struct State {
     /// Writes queued and not done yet, by page.
     pending: HashMap<String, usize>,
-    /// Pages written since last asked, with the error ("" when saved).
-    done: Vec<(String, String)>,
+    /// Since last asked.
+    done: Vec<Done>,
 }
 
 pub struct Saver {
-    jobs: Option<Sender<(String, Write)>>,
+    jobs: Option<Sender<(String, bool, Write)>>,
     state: Arc<(Mutex<State>, Condvar)>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Saver {
     pub fn new() -> Self {
-        let (jobs, inbox) = channel::<(String, Write)>();
+        let (jobs, inbox) = channel::<(String, bool, Write)>();
         let state = Arc::new((Mutex::new(State::default()), Condvar::new()));
         let shared = Arc::clone(&state);
         let thread = std::thread::Builder::new()
             .name("saving".into())
             .spawn(move || {
-                while let Ok((page, write)) = inbox.recv() {
+                while let Ok((page, edited, write)) = inbox.recv() {
                     // A write that panics must not leave anyone waiting for it.
                     let error = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(write))
                     {
@@ -38,7 +48,14 @@ impl Saver {
                         Ok(Err(e)) => e.to_string(),
                         Err(_) => "Saving failed unexpectedly.".into(),
                     };
-                    finish(&shared, page, error);
+                    finish(
+                        &shared,
+                        Done {
+                            page,
+                            error,
+                            edited,
+                        },
+                    );
                 }
             })
             .expect("a thread can be started");
@@ -56,15 +73,21 @@ impl Saver {
     pub fn queue(
         &self,
         page: &str,
+        edited: bool,
         write: impl FnOnce() -> Result<(), ductus_format::Error> + Send + 'static,
     ) {
         *self.lock().pending.entry(page.to_owned()).or_default() += 1;
-        let sent = self
-            .jobs
-            .as_ref()
-            .is_some_and(|jobs| jobs.send((page.to_owned(), Box::new(write))).is_ok());
+        let sent = self.jobs.as_ref().is_some_and(|jobs| {
+            jobs.send((page.to_owned(), edited, Box::new(write)))
+                .is_ok()
+        });
         if !sent {
-            finish(&self.state, page.to_owned(), "Saving has stopped.".into());
+            let done = Done {
+                page: page.to_owned(),
+                error: "Saving has stopped.".into(),
+                edited,
+            };
+            finish(&self.state, done);
         }
     }
 
@@ -88,20 +111,20 @@ impl Saver {
         !self.lock().pending.is_empty()
     }
 
-    pub fn take_done(&self) -> Vec<(String, String)> {
+    pub fn take_done(&self) -> Vec<Done> {
         std::mem::take(&mut self.lock().done)
     }
 }
 
-fn finish(state: &(Mutex<State>, Condvar), page: String, error: String) {
+fn finish(state: &(Mutex<State>, Condvar), done: Done) {
     let mut s = state.0.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(n) = s.pending.get_mut(&page) {
+    if let Some(n) = s.pending.get_mut(&done.page) {
         *n -= 1;
         if *n == 0 {
-            s.pending.remove(&page);
+            s.pending.remove(&done.page);
         }
     }
-    s.done.push((page, error));
+    s.done.push(done);
     state.1.notify_all();
 }
 

@@ -240,6 +240,7 @@ public:
     CanvasEngine &engine() { return *m_engine; }
     quint64 revision() const;
     void documentReplaced();
+    quint64 documentGeneration() const { return m_documentGeneration; }
 
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
@@ -267,6 +268,8 @@ public:
     Q_INVOKABLE QPointF toDoc(QPointF itemPoint) const;
     Q_INVOKABLE QPointF toScreen(QPointF docPoint) const;
     void finishTextEditing() { Q_EMIT textCommitRequested(); }
+    /// The same for a box that stays open for typing.
+    void commitTextDraft() { Q_EMIT textDraftRequested(); }
     Q_INVOKABLE qint64 addText(QPointF docTopLeft, qreal docWidth, qreal docHeight,
                                const QString &markdown);
     Q_INVOKABLE bool setText(qint64 id, const QString &markdown, qreal docHeight);
@@ -303,6 +306,7 @@ Q_SIGNALS:
     void mathRequested(QPointF position, qint64 id);
     void mathDraftChanged();
     void textCommitRequested();
+    void textDraftRequested();
     void notice(const QString &message, bool error);
     void edited();
     /// Pen, mouse or finger went down on it: its half of a split view becomes the active one.
@@ -372,6 +376,7 @@ private:
     int m_pressureResponse = 1;
     int m_smoothing = 2;
     quint64 m_revision = 0;
+    quint64 m_documentGeneration = 0;
 
     QPointF m_tipPosition;
     bool m_tipVisible = false;
@@ -385,6 +390,7 @@ private:
     bool m_tabletPanning = false;
     QPointF m_lastPanPosition;
     bool m_touchDrawing = false;
+    bool m_ignoreTouch = false;
     bool m_pinching = false;
     qreal m_pinchStartZoom = 1;
     QPointF m_pinchStartOffset;

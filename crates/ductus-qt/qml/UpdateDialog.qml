@@ -28,7 +28,8 @@ AppDialog {
     onAboutToShow: acted = Updater.busy || Updater.restartNeeded
     onAccepted: {
         if (action === "restart") {
-            Updater.restart()
+            if (AppController.prepareClose())
+                Updater.restart()
             return
         }
         Updater.install()

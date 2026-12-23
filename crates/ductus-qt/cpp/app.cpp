@@ -52,7 +52,11 @@ protected:
     QNetworkReply *createRequest(Operation op, const QNetworkRequest &request, QIODevice *data) override
     {
         const QString scheme = request.url().scheme();
-        if (scheme == u"file" || scheme == u"qrc" || scheme == u"data")
+        // A file on another host (\\host\share) would send it the Windows sign-in.
+        const QString path = request.url().toLocalFile();
+        const bool local = scheme == u"file" && request.url().host().isEmpty() && !path.startsWith(u"//")
+            && !path.startsWith(u"\\\\");
+        if (local || scheme == u"qrc" || scheme == u"data")
             return QNetworkAccessManager::createRequest(op, request, data);
         return QNetworkAccessManager::createRequest(op, QNetworkRequest(), data);
     }

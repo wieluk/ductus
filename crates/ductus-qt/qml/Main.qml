@@ -63,6 +63,7 @@ ApplicationWindow {
         if (shown && (state === Window.Maximized || state === Window.Windowed))
             maximized = state === Window.Maximized
     }
+    onClosing: (close) => close.accepted = AppController.prepareClose()
     minimumWidth: 480
     minimumHeight: 320
     visible: true
@@ -197,6 +198,11 @@ ApplicationWindow {
         function onErrorOccurred(message) { toast.show(message, true) }
         function onOpenRequested(file) { window.openFile(file) }
         function onNotice(message) { toast.show(message, false) }
+        function onSaveBlocked(page, reason) {
+            saveBlockedDialog.page = page
+            saveBlockedDialog.reason = reason
+            saveBlockedDialog.open()
+        }
         function onOpenProgramRequested(path, name) {
             openProgramDialog.path = path
             openProgramDialog.name = name
@@ -293,7 +299,7 @@ ApplicationWindow {
         function importFile() { importFileDialog.open() }
         function importFolder() { importFolderDialog.open() }
         function openLibrary() { folderDialog.open() }
-        function save() { AppController.saveNow() }
+        function save() { AppController.save() }
         function closePage() { AppController.closePage() }
         function history() { historyDialog.show(AppController.currentPage) }
         function trash() { trashDialog.show() }
@@ -302,7 +308,7 @@ ApplicationWindow {
         function settings() { settingsDialog.open() }
         function insertPicture() { imageFileDialog.open() }
         function writeOnPdf() { pdfFileDialog.open() }
-        function quit() { Qt.quit() }
+        function quit() { if (AppController.prepareClose()) Qt.quit() }
     }
 
     Shortcut { sequences: [StandardKey.Undo]; onActivated: canvas.undo() }
@@ -892,6 +898,24 @@ ApplicationWindow {
 
     MoveDialog {
         id: moveDialog
+    }
+
+    // The page stays open, with everything on it, until it is saved or given up.
+    AppDialog {
+        id: saveBlockedDialog
+        objectName: "saveBlockedDialog"
+
+        property string page
+        property string reason
+
+        preferredWidth: 520
+        title: qsTr("“%1” couldn't be saved").arg(page)
+        message: qsTr("%1\n\nYour changes are still on the open page. Check that the folder is there and can be written to, then try again.").arg(reason)
+        acceptText: qsTr("Try again")
+        rejectText: qsTr("Keep open")
+        extraText: qsTr("Discard changes")
+        onAccepted: AppController.save()
+        onExtraChosen: AppController.discardChanges()
     }
 
     AppDialog {

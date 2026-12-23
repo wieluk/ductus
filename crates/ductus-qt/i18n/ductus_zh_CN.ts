@@ -64,10 +64,6 @@
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <source>This page was also changed elsewhere. Your version is kept.</source>
-        <translation>此页面在别处也被修改过。你的版本已保留。</translation>
-    </message>
-    <message>
         <source>Page updated from another device.</source>
         <translation>页面已从另一台设备更新。</translation>
     </message>
@@ -110,6 +106,14 @@
     <message>
         <source>New section</source>
         <translation>新建分区</translation>
+    </message>
+    <message>
+        <source>Could not save %1: %2</source>
+        <translation>无法保存 %1：%2</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
+        <translation>另一台设备更改了此页面。其版本已保留为冲突副本。</translation>
     </message>
     <message>
         <source>Imported “%1” into %2.</source>
@@ -172,6 +176,10 @@
     <message>
         <source>The handwriting couldn&apos;t be read: %1</source>
         <translation>无法读取手写内容：%1</translation>
+    </message>
+    <message>
+        <source>The page or selection changed. Your handwriting was left intact.</source>
+        <translation>页面或选区已更改。您的手写内容保持不变。</translation>
     </message>
     <message>
         <source>No handwriting was recognized.</source>
@@ -653,6 +661,30 @@
     <message>
         <source>The original file is only read, never changed.</source>
         <translation>只读取原始文件，绝不修改它。</translation>
+    </message>
+    <message>
+        <source>“%1” couldn&apos;t be saved</source>
+        <translation>无法保存“%1”</translation>
+    </message>
+    <message>
+        <source>%1
+
+Your changes are still on the open page. Check that the folder is there and can be written to, then try again.</source>
+        <translation>%1
+
+您的更改仍在打开的页面上。请检查文件夹是否存在且可写入，然后重试。</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>Keep open</source>
+        <translation>保持打开</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>放弃更改</translation>
     </message>
     <message>
         <source>Run “%1”?</source>

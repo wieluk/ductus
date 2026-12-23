@@ -25,18 +25,21 @@ Item {
     readonly property color ink: "#1a1a1f"
     readonly property int fontSize: 16
 
+    /// Closes the box being edited; returns its id, 0 when there is none.
     function commit() {
         const edit = activeEdit
         if (!edit)
-            return
+            return 0
+        let id = editingId
         // The word a phone keyboard (or an input method) is still composing belongs to the text.
         if (edit.activeFocus)
             Qt.inputMethod.commit()
         // Markdown of our own: Qt's would drop underline, colors and sizes.
         const markdown = formatter.markdown(edit.textDocument)
         if (editingId === -1) {
+            id = 0
             if (markdown.trim().length > 0)
-                canvas.addText(newAt, newWidth, edit.contentHeight, markdown)
+                id = canvas.addText(newAt, newWidth, edit.contentHeight, markdown)
             // Formats would carry over into the next new box otherwise.
             formatter.clear(edit.textDocument)
         } else if (editingId > 0) {
@@ -49,6 +52,34 @@ Item {
         // A closed box must not keep the keyboard, or Ctrl+Z undoes its text instead of the page.
         if (edit.activeFocus)
             canvas.forceActiveFocus()
+        return id
+    }
+
+    /// Puts what is typed so far on the page and goes on typing.
+    function commitDraft() {
+        if (!activeEdit || (editingId === -1 && activeEdit.length === 0))
+            return
+        const position = activeEdit.cursorPosition
+        const id = commit()
+        // Once the page has the box.
+        Qt.callLater(() => {
+            if (id > 0 && editingId === 0)
+                edit(id, box => box.edit.cursorPosition = Math.min(position, box.edit.length))
+        })
+    }
+
+    function edit(id, place) {
+        editingId = id
+        for (let i = 0; i < boxes.count; ++i) {
+            const box = boxes.itemAt(i)
+            if (box && box.textId === id) {
+                activeEdit = box.edit
+                box.edit.forceActiveFocus()
+                place(box)
+                return
+            }
+        }
+        editingId = 0
     }
 
     function beginNew(position) {
@@ -64,16 +95,10 @@ Item {
         function onTextRequested(position, id) {
             overlay.commit()
             if (id > 0) {
-                overlay.editingId = id
-                for (let i = 0; i < boxes.count; ++i) {
-                    const box = boxes.itemAt(i)
-                    if (box && box.textId === id) {
-                        overlay.activeEdit = box.edit
-                        box.edit.forceActiveFocus()
-                        const p = box.edit.mapFromItem(overlay.canvas, position.x, position.y)
-                        box.edit.cursorPosition = box.edit.positionAt(p.x, p.y)
-                    }
-                }
+                overlay.edit(id, box => {
+                    const p = box.edit.mapFromItem(overlay.canvas, position.x, position.y)
+                    box.edit.cursorPosition = box.edit.positionAt(p.x, p.y)
+                })
             } else {
                 overlay.beginNew(position)
             }
@@ -83,6 +108,7 @@ Item {
                 overlay.commit()
         }
         function onTextCommitRequested() { overlay.commit() }
+        function onTextDraftRequested() { overlay.commitDraft() }
     }
 
     // Inline components can't see this file's ids.

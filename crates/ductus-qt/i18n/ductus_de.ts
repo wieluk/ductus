@@ -64,10 +64,6 @@
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <source>This page was also changed elsewhere. Your version is kept.</source>
-        <translation>Diese Seite wurde auch anderswo geändert. Deine Version bleibt erhalten.</translation>
-    </message>
-    <message>
         <source>Page updated from another device.</source>
         <translation>Seite von einem anderen Gerät aktualisiert.</translation>
     </message>
@@ -110,6 +106,14 @@
     <message>
         <source>New section</source>
         <translation>Neuer Abschnitt</translation>
+    </message>
+    <message>
+        <source>Could not save %1: %2</source>
+        <translation>%1 konnte nicht gespeichert werden: %2</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
+        <translation>Ein anderes Gerät hat diese Seite geändert. Seine Version wurde als Konfliktkopie behalten.</translation>
     </message>
     <message>
         <source>Imported “%1” into %2.</source>
@@ -173,6 +177,10 @@
     <message>
         <source>The handwriting couldn&apos;t be read: %1</source>
         <translation>Die Handschrift konnte nicht gelesen werden: %1</translation>
+    </message>
+    <message>
+        <source>The page or selection changed. Your handwriting was left intact.</source>
+        <translation>Die Seite oder Auswahl hat sich geändert. Deine Handschrift blieb unverändert.</translation>
     </message>
     <message>
         <source>No handwriting was recognized.</source>
@@ -658,6 +666,30 @@
     <message>
         <source>The original file is only read, never changed.</source>
         <translation>Die Originaldatei wird nur gelesen, nie verändert.</translation>
+    </message>
+    <message>
+        <source>“%1” couldn&apos;t be saved</source>
+        <translation>„%1“ konnte nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>%1
+
+Your changes are still on the open page. Check that the folder is there and can be written to, then try again.</source>
+        <translation>%1
+
+Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vorhanden und beschreibbar ist, und versuche es dann erneut.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <source>Keep open</source>
+        <translation>Offen lassen</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Änderungen verwerfen</translation>
     </message>
     <message>
         <source>Run “%1”?</source>
