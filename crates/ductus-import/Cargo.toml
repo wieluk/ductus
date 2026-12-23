@@ -24,7 +24,7 @@ typed-path = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
-lopdf = "0.47"
+lopdf = "0.48"
 tempfile = "3"
 
 [lints]
