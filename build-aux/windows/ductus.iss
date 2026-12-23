@@ -3,6 +3,11 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#ifndef Arch
+  #define Arch "x64"
+#endif
+; The x64 build also runs on Windows on ARM.
+#define Allowed Arch == "x64" ? "x64compatible" : Arch
 
 [Setup]
 AppId={{6B0E6C9A-3F1D-4D7B-9A8E-2C5F1D0B7E41}
@@ -14,11 +19,11 @@ DefaultGroupName=Ductus
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Allowed}
+ArchitecturesInstallIn64BitMode={#Allowed}
 LicenseFile={#SourceDir}\LICENSE.txt
 OutputDir={#OutputDir}
-OutputBaseFilename=Ductus-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=Ductus-{#AppVersion}-windows-{#Arch}-setup
 SetupIconFile=..\..\data\icons\app.ductus.Ductus.ico
 UninstallDisplayIcon={app}\ductus.exe
 Compression=lzma2/max

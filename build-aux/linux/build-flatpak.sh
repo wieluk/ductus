@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds dist/Ductus-<version>-linux-x86_64.flatpak.
+# Builds dist/Ductus-<version>-linux-<x86_64|aarch64>.flatpak for this machine's processor.
 #   build-flatpak.sh [binary|package]   (default: both)
 # binary also leaves target/sdk-6.10/release/ductus-test, with the UI test hooks, for ui-tests.sh.
 # Compiles in the KDE SDK (so CI can cache target/) instead of inside flatpak-builder.
@@ -12,6 +12,8 @@ step=${1:-all}
 version=${VERSION:-$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)}
 key=${FLATPAK_GPG_KEY_ID:-}
 build=target/flatpak
+arch=$(uname -m)
+platform=linux-$([ "$arch" = aarch64 ] && echo arm64 || echo x64)
 
 # CI's container has the SDK system-wide; elsewhere it goes into the user installation.
 if flatpak info --system org.kde.Sdk//6.10 > /dev/null 2>&1; then
@@ -28,8 +30,8 @@ if [ "$step" != package ]; then
   build-aux/sdk-run.sh cargo build --release --locked -p ductus-qt --features test-hooks
   cp target/sdk-6.10/release/ductus target/sdk-6.10/release/ductus-test
   build-aux/sdk-run.sh cargo build --release --locked -p ductus-qt
-  build-aux/fetch-pdfium.sh linux-x64 target/pdfium
-  build-aux/fetch-onnxruntime.sh linux-x64 target/onnxruntime
+  build-aux/fetch-pdfium.sh "$platform" target/pdfium
+  build-aux/fetch-onnxruntime.sh "$platform" target/onnxruntime
 fi
 [ "$step" = binary ] && exit 0
 
@@ -47,4 +49,4 @@ if [ -n "$key" ]; then
 fi
 mkdir -p dist
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  ${origin[@]+"${origin[@]}"} "$build/repo" "dist/Ductus-$version-linux-x86_64.flatpak" app.ductus.Ductus
+  ${origin[@]+"${origin[@]}"} "$build/repo" "dist/Ductus-$version-linux-$arch.flatpak" app.ductus.Ductus

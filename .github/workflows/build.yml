@@ -17,6 +17,10 @@ on:
       android:
         type: boolean
         default: true
+      arm:
+        description: Build Linux and Windows for ARM too
+        type: boolean
+        default: true
       android_abi:
         type: string
         default: arm64-v8a
@@ -44,7 +48,11 @@ env:
 jobs:
   linux:
     if: inputs.linux
-    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.arm && '["x64", "arm64"]' || '["x64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 90
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
@@ -73,20 +81,24 @@ jobs:
       - if: inputs.release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ductus-linux
+          name: ductus-linux-${{ matrix.arch }}
           path: dist/*.flatpak
           if-no-files-found: error
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-shots-linux
+          name: ui-shots-linux-${{ matrix.arch }}
           path: target/ui-shots
           # The build may have failed before any UI test ran.
           if-no-files-found: ignore
 
   windows:
     if: inputs.windows
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.arm && '["x64", "arm64"]' || '["x64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2025' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,11 +108,12 @@ jobs:
         uses: ./.github/actions/stamp
       - uses: ./.github/actions/build-windows
         with:
+          arch: ${{ matrix.arch }}
           installer: ${{ inputs.release }}
       - if: inputs.release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ductus-windows
+          name: ductus-windows-${{ matrix.arch }}
           path: |
             dist/*.zip
             dist/*-setup.exe
@@ -108,7 +121,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-shots-windows
+          name: ui-shots-windows-${{ matrix.arch }}
           path: target/ui-shots
           if-no-files-found: ignore
 

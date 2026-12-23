@@ -1,4 +1,4 @@
-# Builds dist/Ductus-<version>-windows-x64.zip and -setup.exe.
+# Builds dist/Ductus-<version>-windows-<x64|arm64>.zip and -setup.exe, for the processor Rust builds for.
 # Needs Rust (MSVC), Qt 6.10 for MSVC (QT_ROOT_DIR), Git Bash and Inno Setup 6.
 #   package.ps1 [-Version 0.2.0] [-SkipTests] [-NoInstaller] [-NoPackage (build and test only)]
 param(
@@ -14,6 +14,7 @@ if (-not $env:QT_ROOT_DIR) { throw "QT_ROOT_DIR must point at Qt for MSVC" }
 if (-not $Version) {
     $Version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
 }
+$arch = if ((rustc -vV) -match '^host: aarch64') { "arm64" } else { "x64" }
 # Git Bash by path: a bare `bash` can be WSL's.
 $bash = Join-Path $env:ProgramFiles "Git\bin\bash.exe"
 $env:QMAKE = "$env:QT_ROOT_DIR\bin\qmake.exe"
@@ -32,10 +33,10 @@ $app = "target\windows\Ductus"
 Remove-Item -Recurse -Force $app -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item target\release\ductus.exe $app\
-& $bash build-aux/fetch-pdfium.sh win-x64 target/pdfium
+& $bash build-aux/fetch-pdfium.sh win-$arch target/pdfium
 if ($LASTEXITCODE -ne 0) { throw "pdfium download failed" }
 Copy-Item target\pdfium\bin\pdfium.dll $app\
-& $bash build-aux/fetch-onnxruntime.sh win-x64 target/onnxruntime
+& $bash build-aux/fetch-onnxruntime.sh win-$arch target/onnxruntime
 if ($LASTEXITCODE -ne 0) { throw "ONNX Runtime download failed" }
 Copy-Item target\onnxruntime\lib\onnxruntime.dll $app\
 Copy-Item LICENSE $app\LICENSE.txt
@@ -45,8 +46,9 @@ Copy-Item target\onnxruntime\LICENSE $app\licenses\onnxruntime.txt
 # The MSVC runtime goes next to ductus.exe, so neither the zip nor the installer needs the
 # VC++ redistributable on the machine (windeployqt would only add its installer).
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-$crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue |
+$tools = "Microsoft.VisualStudio.Component.VC.Tools.$(if ($arch -eq 'arm64') { 'ARM64' } else { 'x86.x64' })"
+$vs = & $vswhere -latest -products * -requires $tools -property installationPath
+$crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\$arch\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue |
     Where-Object { $_.Parent.Parent.Name -match '^\d+(\.\d+)+$' } |
     Sort-Object { [version]$_.Parent.Parent.Name } | Select-Object -Last 1
 if (-not $crt) { throw "MSVC runtime not found under $vs" }
@@ -72,12 +74,12 @@ if (-not $SkipTests) {
 
 if ($NoPackage) { exit 0 }
 New-Item -ItemType Directory -Force dist | Out-Null
-$zip = "dist\Ductus-$Version-windows-x64.zip"
+$zip = "dist\Ductus-$Version-windows-$arch.zip"
 Remove-Item -Force $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path $app -DestinationPath $zip
 if ($NoInstaller) { exit 0 }
 
 $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-& $iscc /Qp "/DAppVersion=$Version" "/DSourceDir=$((Resolve-Path $app).Path)" "/DOutputDir=$((Resolve-Path dist).Path)" build-aux\windows\ductus.iss
+& $iscc /Qp "/DAppVersion=$Version" "/DArch=$arch" "/DSourceDir=$((Resolve-Path $app).Path)" "/DOutputDir=$((Resolve-Path dist).Path)" build-aux\windows\ductus.iss
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }

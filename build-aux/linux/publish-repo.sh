@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Adds a Flatpak bundle to the update repository (ostree, served by GitHub Pages).
-#   publish-repo.sh BUNDLE REPO_DIR   with FLATPAK_GPG_KEY_ID imported
+# Adds Flatpak bundles, one per processor, to the update repository (ostree, served by GitHub Pages).
+#   publish-repo.sh REPO_DIR BUNDLE…   with FLATPAK_GPG_KEY_ID imported
 set -euo pipefail
 
-bundle=$1
-repo=$2
+repo=$1
+shift
 root=$(cd "$(dirname "$0")/../.." && pwd)
 key=${FLATPAK_GPG_KEY_ID:?the repository is signed; set FLATPAK_GPG_KEY_ID}
 repo_url=${FLATPAK_REPO_URL:-https://wieluk.github.io/ductus/repo/}
@@ -14,7 +14,9 @@ if [ ! -d "$repo/objects" ]; then
   ostree init --mode=archive-z2 --repo="$repo"
 fi
 mkdir -p "$repo"/{extensions,objects,state,tmp/cache} "$repo"/refs/{heads,mirrors,remotes}
-flatpak build-import-bundle "$repo" "$bundle"
+for bundle in "$@"; do
+  flatpak build-import-bundle "$repo" "$bundle"
+done
 # Keep a few versions so the repository doesn't grow forever.
 flatpak build-update-repo --gpg-sign="$key" --title=Ductus --default-branch=master \
   --generate-static-deltas --prune --prune-depth=3 "$repo"

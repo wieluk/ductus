@@ -21,8 +21,8 @@ Handwritten notebooks for pen and touch, on Linux, Windows and Android.
 
 Download the file for your system from [Releases](https://github.com/wieluk/ductus/releases):
 
-- **Linux:** `flatpak install --user Ductus-<version>-linux-x86_64.flatpak`
-- **Windows:** run `Ductus-<version>-windows-x64-setup.exe`
+- **Linux:** `flatpak install --user Ductus-<version>-linux-x86_64.flatpak` (ARM: `linux-aarch64`)
+- **Windows:** run `Ductus-<version>-windows-x64-setup.exe` (ARM: `windows-arm64`)
 - **Android:** open `Ductus-<version>-android-arm64.apk` and allow the install
 
 Ductus tells you when a new version is out.

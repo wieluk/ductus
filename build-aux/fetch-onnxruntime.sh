@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Downloads the pinned ONNX Runtime library for PLATFORM into DEST/lib, checked against its digest.
-#   fetch-onnxruntime.sh linux-x64|linux-arm64|win-x64|android-arm64|android-x64 DEST
+#   fetch-onnxruntime.sh linux-x64|linux-arm64|win-x64|win-arm64|android-arm64|android-x64 DEST
 # The handwriting recognizer loads it at runtime (crates/ductus-hwr/src/runtime.rs).
 set -euo pipefail
 
@@ -13,6 +13,7 @@ case $platform in
   linux-x64) file=onnxruntime-linux-x64-$version.tgz; sha=bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503 ;;
   linux-arm64) file=onnxruntime-linux-aarch64-$version.tgz; sha=81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af81a1939 ;;
   win-x64) file=onnxruntime-win-x64-$version.zip; sha=aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127 ;;
+  win-arm64) file=onnxruntime-win-arm64-$version.zip; sha=5eacf4eb3bee0cc99e280ddef563c90c561de61b1e08809fe648922326e3ce50 ;;
   android-arm64 | android-x64) file=onnxruntime-android-$version.aar; sha=8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628
     base=https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$version ;;
   *) echo "unknown platform $platform" >&2; exit 1 ;;
@@ -28,7 +29,7 @@ case $platform in
     tar -xzf "$tmp/$file" -C "$tmp"
     cp "$tmp/${file%.tgz}/lib/libonnxruntime.so.$version" "$dest/lib/libonnxruntime.so"
     cp "$tmp/${file%.tgz}/LICENSE" "$dest/LICENSE" ;;
-  win-x64)
+  win-*)
     # Windows' own tar reads zip files; Git Bash needn't have unzip.
     (cd "$tmp" && "$(cygpath -S)/tar.exe" -xf "$file")
     cp "$tmp/${file%.zip}/lib/onnxruntime.dll" "$dest/lib/"

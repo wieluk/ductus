@@ -37,13 +37,15 @@ if GL="$(flatpak info --show-location "org.freedesktop.Platform.GL.default//$GL_
         --setenv LD_LIBRARY_PATH "$GL_DIR/lib"
         --setenv LIBGL_DRIVERS_PATH "$GL_DIR/lib/dri"
         --setenv __EGL_VENDOR_LIBRARY_DIRS "$GL_DIR/glvnd/egl_vendor.d"
-        --setenv VK_DRIVER_FILES "$GL_DIR/vulkan/icd.d/lvp_icd.x86_64.json"
+        --setenv VK_DRIVER_FILES "$GL_DIR/vulkan/icd.d/lvp_icd.$(uname -m).json"
     )
 fi
 
 # Rust's own lld links (its gcc-ld wrapper): GNU ld.bfd, the SDK's only linker, leaves cxx-qt's
 # initializers undefined. Naming it also keeps cxx-qt from looking for lld, gold or mold.
-LINK_FLAGS="-Clink-arg=-fuse-ld=lld"
+# Rust only shows gcc the way to it on x86_64.
+LLD_DIR="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/gcc-ld"
+LINK_FLAGS="-Clink-arg=-fuse-ld=lld -Clink-arg=-B$LLD_DIR"
 
 extra_args=()
 IFS=: read -ra extra_paths <<<"${SDK_RUN_BIND:-}"

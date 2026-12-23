@@ -7,8 +7,8 @@ Download the file for your system from the
 
 | System | File | Notes |
 | --- | --- | --- |
-| Linux | `.flatpak` | `flatpak install --user Ductus-<version>-linux-x86_64.flatpak` |
-| Windows | `-setup.exe` | For 64-bit Windows. Needs no administrator rights. |
+| Linux | `.flatpak` | `flatpak install --user Ductus-<version>-linux-x86_64.flatpak`. On ARM, take `linux-aarch64`. |
+| Windows | `-setup.exe` | `windows-x64` for most PCs, `windows-arm64` for PCs with a Snapdragon or other ARM processor. Needs no administrator rights. |
 | Android | `.apk` | For 64-bit ARM devices. Android asks you to allow the install. |
 
 On Linux you can also install from the Ductus repository:

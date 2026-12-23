@@ -93,10 +93,13 @@ QString releaseChannel()
     return u"manual"_s;
 }
 
-/// The APK built for this device's processor.
-QString apkSuffix()
+/// How the package for this build's processor ends.
+QString packageSuffix(bool android)
 {
-    return u"-android-%1.apk"_s.arg(QSysInfo::buildCpuArchitecture());
+    const QString cpu = QSysInfo::buildCpuArchitecture();
+    if (android)
+        return u"-android-%1.apk"_s.arg(cpu);
+    return u"-windows-%1-setup.exe"_s.arg(cpu == u"x86_64" ? u"x64"_s : cpu);
 }
 }
 
@@ -226,7 +229,7 @@ void Updater::install()
         flatpakUpdate();
     } else if (m_channel == u"installer" || m_channel == u"android") {
         const bool android = m_channel == u"android";
-        const QString suffix = android ? apkSuffix() : u"-windows-x64-setup.exe"_s;
+        const QString suffix = packageSuffix(android);
         if (toQ(m_handle->asset_url(toStd(suffix))).isEmpty()) {
             openReleasePage();
             setStatus(tr("Version %1 has no package for this device; its release page is open.").arg(m_latest));

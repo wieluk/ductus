@@ -2,7 +2,7 @@
 # (tests/fixtures/update is a release signed with a test key).
 # env: DUCTUS_UPDATE_CHANNEL=installer
 # env: DUCTUS_UPDATE_FEED=tests/fixtures/update/release.json
-# env: DUCTUS_UPDATE_KEY=Hw+4USV0OwUNerAgWEIXU3fpKj3s5qBRWdqT/NQ0SP0=
+# env: DUCTUS_UPDATE_KEY=scg99FYnDRnjlyodVoRb/WrZuHHh5GZyvlaGVzQMRxE=
 # env: DUCTUS_UPDATE_NO_INSTALL=1
 size 1280 800
 click-item tab_file

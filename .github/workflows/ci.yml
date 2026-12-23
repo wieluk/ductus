@@ -48,8 +48,10 @@ jobs:
           fi
           echo "android=$android" >> "$GITHUB_OUTPUT"
 
+  # Pull requests skip ARM; main builds it.
   build:
     needs: changes
     uses: ./.github/workflows/build.yml
     with:
+      arm: ${{ github.event_name != 'pull_request' }}
       android: ${{ needs.changes.outputs.android == 'true' }}
