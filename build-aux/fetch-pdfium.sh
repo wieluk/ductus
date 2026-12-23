@@ -6,13 +6,13 @@ set -euo pipefail
 platform=$1
 dest=$2
 # renovate: datasource=github-releases depName=bblanchon/pdfium-binaries
-build=8125
+build=8218
 case $platform in
-  linux-x64) sha=e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659 ;;
-  linux-arm64) sha=8b8818f2ec57d1b213d952ca6d7f0ffeca9d0110487d0e20ad83ba918bc92efa ;;
-  win-x64) sha=9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b ;;
-  android-arm64) sha=0495e57163429937caaee1bdd9b07924a7098dbd51d1b97645d124e349f097b4 ;;
-  android-x64) sha=bd68707f29f2316c20f9d5c793b8731796a4a65408ac4d3c30bc606390354e41 ;;
+  linux-x64) sha=56a043d7a70a28d990a6dad6a72c84f7587d41c5ed763c830da58e06e3fcbc3b ;;
+  linux-arm64) sha=5acb4dcb2110d5e9fbaea2c8ce2b604418e3ad3a2ca56802a880ae47856d3f4a ;;
+  win-x64) sha=b2618ee0062c49b784d42457f8ec9a7fa600f2068f3a3da29abed81966eae6ec ;;
+  android-arm64) sha=a6c7d074a41e049d61b6ca748fa87baed9da92db2e70f66e84cfd371db425aa3 ;;
+  android-x64) sha=938d8a941e280c494900a64c81e9b3bb184a71774c02db9973d0040ac38c03b2 ;;
   *) echo "unknown platform $platform" >&2; exit 1 ;;
 esac
 [ -f "$dest/.$platform-$build" ] && exit 0
