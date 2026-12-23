@@ -28,12 +28,25 @@ impl ModelInfo {
     }
 }
 
+/// The detector's name in the folder of every text model.
+pub const DETECTOR: &str = "detect.onnx";
+
 const DEHTR: &str = "naeyn/de-htr-web-v2";
 const DEHTR_REV: &str = "6241c1ff0fd42725e0dc46fcd3217469cac851bb";
 const PPOCR: &str = "PaddlePaddle/PP-OCRv6_medium_rec_onnx";
 const PPOCR_REV: &str = "50c7eacafc52fa7bcf4194e8cd08e46f8558504b";
 const TEXTELLER: &str = "onnx-community/TexTeller3-ONNX";
 const TEXTELLER_REV: &str = "ed90c6164810242882ca90863bb85697a76f4841";
+
+/// Comes with every text model, so that scanned pages can be read in any language.
+const FIND_LINES: ModelFile = ModelFile {
+    repo: "PaddlePaddle/PP-OCRv6_tiny_det_onnx",
+    revision: "2ba1506c0380b8f0b03dd142459aac66d4421f6c",
+    path: "inference.onnx",
+    name: DETECTOR,
+    size: 1780590,
+    sha256: "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8",
+};
 
 /// PaddleOCR's recognizer for one script: its ONNX model and the dictionary in its inference.yml.
 macro_rules! script {
@@ -59,6 +72,7 @@ macro_rules! script {
                     size: $yml,
                     sha256: $yml_sha,
                 },
+                FIND_LINES,
             ],
         }
     };
@@ -101,6 +115,7 @@ pub const MODELS: &[ModelInfo] = &[
                 size: 150580,
                 sha256: "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129",
             },
+            FIND_LINES,
         ],
     },
     ModelInfo {
@@ -427,12 +442,15 @@ pub enum Model {
     /// One script's reader (the "text-…" models).
     Script(crate::text::Ctc),
     Formula(crate::formula::FormulaModel),
+    /// Finds the lines on scanned pages; every text model comes with it.
+    Detector(crate::detect::Detector),
 }
 
 impl Model {
-    /// The model in `dir`, a folder named after its id.
+    /// The model in `dir`, a folder named after its id, or the detector's file in one.
     pub fn load(dir: &Path) -> Result<Self, String> {
         match dir.file_name().and_then(|n| n.to_str()) {
+            Some(DETECTOR) => Ok(Self::Detector(crate::detect::Detector::load(dir)?)),
             Some("math") => Ok(Self::Formula(crate::formula::FormulaModel::load(dir)?)),
             Some("text") => Ok(Self::Text(crate::text::TextModel::load(dir)?)),
             Some(id) => Ok(Self::Script(crate::text::Ctc::paddle(
@@ -451,6 +469,15 @@ impl Model {
             Self::Text(m) => m.recognize(image, langs),
             Self::Script(m) => m.read(image),
             Self::Formula(m) => Ok((m.recognize(image)?, 1.0)),
+            Self::Detector(_) => Err("not a reader".into()),
+        }
+    }
+
+    /// Like `recognize`, for a line of print.
+    pub fn read_print(&mut self, image: &Pixmap) -> Result<(String, f64), String> {
+        match self {
+            Self::Text(m) => m.read_print(image),
+            other => other.recognize(image, ""),
         }
     }
 }

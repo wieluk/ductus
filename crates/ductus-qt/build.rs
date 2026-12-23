@@ -34,6 +34,7 @@ fn main() {
         QmlFile::from("qml/MathLayer.qml"),
         QmlFile::from("qml/MathSnippets.qml").singleton(true),
         QmlFile::from("qml/LinePatternIcon.qml"),
+        QmlFile::from("qml/LinkDialog.qml"),
         QmlFile::from("qml/SearchBox.qml"),
         QmlFile::from("qml/UpdateDialog.qml"),
         QmlFile::from("qml/TransferProgress.qml"),

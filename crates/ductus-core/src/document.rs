@@ -277,6 +277,18 @@ impl Document {
         }
     }
 
+    pub(crate) fn rewrite_texts(&mut self, rewrite: &dyn Fn(&str) -> Option<String>) -> bool {
+        let mut changed = false;
+        for text in &mut self.texts {
+            if let Some(markdown) = rewrite(&text.markdown) {
+                text.markdown = markdown;
+                changed = true;
+            }
+        }
+        self.version += u64::from(changed);
+        changed
+    }
+
     pub(crate) fn replace_texts(&mut self, texts: &[TextBox]) {
         self.version += 1;
         for text in texts {

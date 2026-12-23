@@ -1,0 +1,41 @@
+# Tags: coloured, listed by "#" in the search box, found as whole words, searched for with a tap.
+size 1300 900
+click-item tab_insert
+click-item insertText
+click 480,240
+type Read chapter two #exam
+key Escape
+click-item insertText
+click 480,360
+type #example of it
+key Escape
+click-item tab_draw
+click-item toolHand
+wait 1500
+expect-in-file My Notebook/First page.svg | dx:text="Read chapter two #exam"
+expect-in-file My Notebook/First page.svg | dx:text="\#example of it"
+key Ctrl+K
+type #
+wait 400
+expect-text searchResult0 #exam
+expect-text searchResult1 #example
+shot list
+key Return
+wait 300
+expect-prop searchField text #exam
+expect-text searchResult0 First page
+expect-text searchResult1 #example
+shot found
+key Escape
+# With the Hand a tap on a tag looks for it everywhere.
+click 505,370
+wait 400
+expect-prop searchField text #example
+expect-text searchResult0 First page
+shot tapped
+key Escape
+wait 200
+# Beside it, it doesn't.
+click 500,250
+wait 300
+expect-prop searchField text #example

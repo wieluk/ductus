@@ -160,6 +160,18 @@
         <translation>Поисковый индекс: %1</translation>
     </message>
     <message>
+        <source>Reading scanned pages, %1 left…</source>
+        <translation>Чтение отсканированных страниц, осталось: %1…</translation>
+    </message>
+    <message>
+        <source>Some scanned pages couldn&apos;t be read: %1</source>
+        <translation>Некоторые отсканированные страницы не удалось прочитать: %1</translation>
+    </message>
+    <message>
+        <source>“%1” no longer exists.</source>
+        <translation>«%1» больше не существует.</translation>
+    </message>
+    <message>
         <source>Turn on reading handwriting for search in Settings › Handwriting first.</source>
         <translation>Сначала включите чтение рукописного текста для поиска в Настройки › Рукопись.</translation>
     </message>
@@ -544,6 +556,29 @@
     </message>
 </context>
 <context>
+    <name>LinkDialog</name>
+    <message>
+        <source>Link to page</source>
+        <translation>Ссылка на страницу</translation>
+    </message>
+    <message>
+        <source>Insert link</source>
+        <translation>Вставить ссылку</translation>
+    </message>
+    <message>
+        <source>Page name</source>
+        <translation>Название страницы</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>Ничего не найдено.</translation>
+    </message>
+    <message>
+        <source>Page of the PDF</source>
+        <translation>Страница PDF</translation>
+    </message>
+</context>
+<context>
     <name>LocationBar</name>
     <message>
         <source>Notebook in the folder “%1”</source>
@@ -559,6 +594,10 @@
     <message>
         <source>“%1” is in the trash.</source>
         <translation>«%1» в корзине.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Восстановить</translation>
     </message>
     <message>
         <source>Undo</source>
@@ -715,6 +754,10 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Run</source>
         <translation>Запустить</translation>
+    </message>
+    <message>
+        <source>Open this address in the browser?</source>
+        <translation>Открыть этот адрес в браузере?</translation>
     </message>
     <message>
         <source>Import as note pages</source>
@@ -2061,8 +2104,8 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Все страницы</translation>
     </message>
     <message>
-        <source>Names and contents of all pages and PDFs (Ctrl+K)</source>
-        <translation>Названия и содержимое всех страниц и PDF (Ctrl+K)</translation>
+        <source>Names and contents of all pages and PDFs (Ctrl+K); # lists the tags</source>
+        <translation>Названия и содержимое всех страниц и PDF (Ctrl+K); # показывает теги</translation>
     </message>
     <message>
         <source>Search in: %1</source>
@@ -2724,6 +2767,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>установлено</translation>
     </message>
     <message>
+        <source>Read handwriting and scanned pages for search</source>
+        <translation>Читать рукописный текст и отсканированные страницы для поиска</translation>
+    </message>
+    <message>
+        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes. PDF pages without text, such as scans, are read while you are not writing.</source>
+        <translation>После сохранения страницы распознаватель выше читает её новые строки, чтобы поиск их находил. Текст хранится вместе со страницей и читается заново, только если меняются чернила. Страницы PDF без текста, например сканы, читаются, пока вы не пишете.</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>Убрать</translation>
     </message>
@@ -2738,14 +2789,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Search</source>
         <translation>Поиск</translation>
-    </message>
-    <message>
-        <source>Read handwriting for search</source>
-        <translation>Читать рукописный текст для поиска</translation>
-    </message>
-    <message>
-        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes.</source>
-        <translation>После сохранения страницы распознаватель выше читает её новые строки, чтобы поиск их находил. Текст хранится вместе со страницей и читается заново, только если меняются чернила.</translation>
     </message>
     <message>
         <source>Read this page now</source>
@@ -2873,6 +2916,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Checklist: tick a box with the Hand or the Text tool</source>
         <translation>Список дел: отмечайте пункты инструментом «Рука» или «Текст»</translation>
+    </message>
+    <message>
+        <source>Remove link (Ctrl+K)</source>
+        <translation>Убрать ссылку (Ctrl+K)</translation>
+    </message>
+    <message>
+        <source>Link to page… (Ctrl+K)</source>
+        <translation>Ссылка на страницу… (Ctrl+K)</translation>
     </message>
     <message>
         <source>Done</source>

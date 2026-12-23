@@ -82,6 +82,15 @@ impl Canvas {
         true
     }
 
+    /// No undo step either way: undoing goes back to texts rewritten alike.
+    pub fn rewrite_texts(&mut self, rewrite: &dyn Fn(&str) -> Option<String>) -> bool {
+        let changed = self.history.rewrite_texts(&mut self.doc, rewrite);
+        if changed {
+            self.redraw_overlay();
+        }
+        changed
+    }
+
     /// No undo step: fonts or window scaling changed the layout, not the text.
     pub fn set_text_height(&mut self, id: StrokeId, height: f64) {
         if let Some(index) = self.doc.text_index_of(id) {
@@ -153,5 +162,23 @@ mod tests {
         c.undo();
         c.undo();
         assert!(c.document().texts().is_empty());
+    }
+
+    #[test]
+    fn rewritten_texts_stay_rewritten_through_undo() {
+        let mut c = canvas();
+        let id = c.add_text(10.0, 10.0, 100.0, 20.0, "old").unwrap();
+        c.set_text(id, "old and more", 20.0);
+        let revision = c.revision();
+        let rewrite = |t: &str| t.contains("old").then(|| t.replace("old", "new"));
+        assert!(c.rewrite_texts(&rewrite));
+        assert!(!c.rewrite_texts(&rewrite));
+        assert_ne!(c.revision(), revision);
+        assert_eq!(c.document().texts()[0].markdown, "new and more");
+        c.undo();
+        assert_eq!(c.document().texts()[0].markdown, "new");
+        c.undo();
+        c.redo();
+        assert_eq!(c.document().texts()[0].markdown, "new");
     }
 }

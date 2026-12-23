@@ -159,6 +159,18 @@
         <translation>Índice de busca: %1</translation>
     </message>
     <message>
+        <source>Reading scanned pages, %1 left…</source>
+        <translation>Lendo páginas digitalizadas, faltam %1…</translation>
+    </message>
+    <message>
+        <source>Some scanned pages couldn&apos;t be read: %1</source>
+        <translation>Algumas páginas digitalizadas não puderam ser lidas: %1</translation>
+    </message>
+    <message>
+        <source>“%1” no longer exists.</source>
+        <translation>“%1” não existe mais.</translation>
+    </message>
+    <message>
         <source>Turn on reading handwriting for search in Settings › Handwriting first.</source>
         <translation>Primeiro ative a leitura da escrita para a busca em Configurações › Escrita à mão.</translation>
     </message>
@@ -539,6 +551,29 @@
     </message>
 </context>
 <context>
+    <name>LinkDialog</name>
+    <message>
+        <source>Link to page</source>
+        <translation>Vincular a uma página</translation>
+    </message>
+    <message>
+        <source>Insert link</source>
+        <translation>Inserir link</translation>
+    </message>
+    <message>
+        <source>Page name</source>
+        <translation>Nome da página</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>Nada encontrado.</translation>
+    </message>
+    <message>
+        <source>Page of the PDF</source>
+        <translation>Página do PDF</translation>
+    </message>
+</context>
+<context>
     <name>LocationBar</name>
     <message>
         <source>Notebook in the folder “%1”</source>
@@ -554,6 +589,10 @@
     <message>
         <source>“%1” is in the trash.</source>
         <translation>“%1” está na lixeira.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restaurar</translation>
     </message>
     <message>
         <source>Undo</source>
@@ -709,6 +748,10 @@ As suas alterações continuam na página aberta. Verifique se a pasta existe e 
     <message>
         <source>Run</source>
         <translation>Executar</translation>
+    </message>
+    <message>
+        <source>Open this address in the browser?</source>
+        <translation>Abrir este endereço no navegador?</translation>
     </message>
     <message>
         <source>Import as note pages</source>
@@ -2054,8 +2097,8 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Todas as páginas</translation>
     </message>
     <message>
-        <source>Names and contents of all pages and PDFs (Ctrl+K)</source>
-        <translation>Nomes e conteúdos de todas as páginas e PDFs (Ctrl+K)</translation>
+        <source>Names and contents of all pages and PDFs (Ctrl+K); # lists the tags</source>
+        <translation>Nomes e conteúdo de todas as páginas e PDFs (Ctrl+K); # lista as etiquetas</translation>
     </message>
     <message>
         <source>Search in: %1</source>
@@ -2717,6 +2760,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>instalado</translation>
     </message>
     <message>
+        <source>Read handwriting and scanned pages for search</source>
+        <translation>Ler a escrita e as páginas digitalizadas para a busca</translation>
+    </message>
+    <message>
+        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes. PDF pages without text, such as scans, are read while you are not writing.</source>
+        <translation>Depois que uma página é salva, o reconhecedor acima lê as novas linhas para que a busca as encontre. O texto fica com a página e só é lido de novo quando a tinta muda. Páginas de PDF sem texto, como as digitalizadas, são lidas enquanto você não escreve.</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>Remover</translation>
     </message>
@@ -2731,14 +2782,6 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Search</source>
         <translation>Buscar</translation>
-    </message>
-    <message>
-        <source>Read handwriting for search</source>
-        <translation>Ler a escrita para a busca</translation>
-    </message>
-    <message>
-        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes.</source>
-        <translation>Depois que uma página é salva, o reconhecedor acima lê as novas linhas para que a busca as encontre. O texto fica com a página e só é lido de novo quando a tinta muda.</translation>
     </message>
     <message>
         <source>Read this page now</source>
@@ -2866,6 +2909,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Checklist: tick a box with the Hand or the Text tool</source>
         <translation>Lista de verificação: marque uma caixa com a ferramenta Mão ou Texto</translation>
+    </message>
+    <message>
+        <source>Remove link (Ctrl+K)</source>
+        <translation>Remover link (Ctrl+K)</translation>
+    </message>
+    <message>
+        <source>Link to page… (Ctrl+K)</source>
+        <translation>Vincular a uma página… (Ctrl+K)</translation>
     </message>
     <message>
         <source>Done</source>

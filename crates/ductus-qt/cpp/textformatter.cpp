@@ -41,6 +41,19 @@ QString escaped(const QString &text, bool blockStart, bool inTag)
     return out;
 }
 
+/// An address as it may stand in "[…](…)".
+QString linkAddress(const QString &href)
+{
+    QString out;
+    for (const QChar c : href) {
+        if (c.isSpace() || QStringLiteral("()<>\\").contains(c))
+            out += QString::fromLatin1(QString(c).toUtf8().toPercentEncoding());
+        else
+            out += c;
+    }
+    return out;
+}
+
 /// One line of a fragment, its formats around it.
 QString formatted(const QString &text, const QTextCharFormat &c, bool heading, bool blockStart)
 {
@@ -56,7 +69,9 @@ QString formatted(const QString &text, const QTextCharFormat &c, bool heading, b
     QString open;
     QString close;
     QStringList style;
-    if (c.hasProperty(QTextFormat::ForegroundBrush) && c.foreground().style() != Qt::NoBrush)
+    // Links have the look Qt gives them, not one of their own.
+    const bool link = c.isAnchor() && !c.anchorHref().isEmpty();
+    if (!link && c.hasProperty(QTextFormat::ForegroundBrush) && c.foreground().style() != Qt::NoBrush)
         style << QStringLiteral("color:") + c.foreground().color().name();
     if (const int px = c.intProperty(QTextFormat::FontPixelSize); px > 0 && !heading)
         style << QStringLiteral("font-size:%1px").arg(px);
@@ -64,11 +79,15 @@ QString formatted(const QString &text, const QTextCharFormat &c, bool heading, b
         open += QStringLiteral("<span style=\"%1\">").arg(style.join(u';'));
         close.prepend(QStringLiteral("</span>"));
     }
-    if (c.fontUnderline()) {
+    if (c.fontUnderline() && !link) {
         open += QStringLiteral("<u>");
         close.prepend(QStringLiteral("</u>"));
     }
     const bool inTag = !open.isEmpty();
+    if (link) {
+        open.prepend(u'[');
+        close.append(QStringLiteral("](%1)").arg(linkAddress(c.anchorHref())));
+    }
     if (!heading && c.fontWeight() >= QFont::DemiBold) {
         open += QStringLiteral("**");
         close.prepend(QStringLiteral("**"));
@@ -122,11 +141,13 @@ QTextCursor TextFormatter::cursor() const
     if (!m_document)
         return {};
     QTextCursor cursor(m_document->textDocument());
+    // Emptying a document tells of its cursor only afterwards.
+    const int end = m_document->textDocument()->characterCount() - 1;
     if (m_selectionStart != m_selectionEnd) {
-        cursor.setPosition(m_selectionStart);
-        cursor.setPosition(m_selectionEnd, QTextCursor::KeepAnchor);
+        cursor.setPosition(qMin(m_selectionStart, end));
+        cursor.setPosition(qMin(m_selectionEnd, end), QTextCursor::KeepAnchor);
     } else {
-        cursor.setPosition(m_cursorPosition);
+        cursor.setPosition(qMin(m_cursorPosition, end));
     }
     return cursor;
 }
@@ -202,7 +223,7 @@ bool TextFormatter::underline() const
 QString TextFormatter::color() const
 {
     const QTextCharFormat f = charFormat();
-    return f.hasProperty(QTextFormat::ForegroundBrush) && f.foreground().style() != Qt::NoBrush
+    return !f.isAnchor() && f.hasProperty(QTextFormat::ForegroundBrush) && f.foreground().style() != Qt::NoBrush
                ? f.foreground().color().name()
                : QString();
 }
@@ -323,6 +344,62 @@ int TextFormatter::list() const
         return 3;
     const auto style = c.currentList()->format().style();
     return style == QTextListFormat::ListDecimal ? 2 : 1;
+}
+
+QString TextFormatter::link() const
+{
+    return charFormat().anchorHref();
+}
+
+int TextFormatter::insertLink(const QString &url, const QString &name)
+{
+    QTextCursor c = cursor();
+    if (c.isNull())
+        return 0;
+    c.beginEditBlock();
+    if (!c.hasSelection()) {
+        QTextCharFormat plain = c.charFormat();
+        plain.clearProperty(QTextFormat::IsAnchor);
+        plain.clearProperty(QTextFormat::AnchorHref);
+        const int start = c.position();
+        const bool spaced = c.document()->characterAt(start).isSpace() && !c.atBlockEnd();
+        // What is typed next isn't part of the link.
+        c.insertText(spaced ? name : name + u' ', plain);
+        c.setPosition(start);
+        c.setPosition(start + int(name.size()), QTextCursor::KeepAnchor);
+    }
+    const int end = c.selectionEnd();
+    QTextCharFormat link;
+    link.setAnchor(true);
+    link.setAnchorHref(url);
+    c.mergeCharFormat(link);
+    c.endEditBlock();
+    Q_EMIT formatChanged();
+    return end + (c.document()->characterAt(end).isSpace() ? 1 : 0);
+}
+
+void TextFormatter::removeLink()
+{
+    const QString url = link();
+    QTextCursor c = cursor();
+    if (c.isNull() || url.isEmpty())
+        return;
+    // Its parts may differ in format.
+    const QTextBlock block = c.block();
+    c.beginEditBlock();
+    for (int at = 0; at < block.length() - 1; ++at) {
+        QTextCursor letter(block);
+        letter.setPosition(block.position() + at);
+        letter.setPosition(block.position() + at + 1, QTextCursor::KeepAnchor);
+        QTextCharFormat format = letter.charFormat();
+        if (format.anchorHref() != url)
+            continue;
+        for (const int property : {QTextFormat::IsAnchor, QTextFormat::AnchorHref, QTextFormat::ForegroundBrush})
+            format.clearProperty(property);
+        letter.setCharFormat(format);
+    }
+    c.endEditBlock();
+    Q_EMIT formatChanged();
 }
 
 void TextFormatter::toggleBold()

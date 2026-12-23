@@ -7,6 +7,7 @@ use ort::session::Session;
 use std::path::Path;
 use tiny_skia::Pixmap;
 
+pub(crate) const NO_INK: &str = "no ink";
 /// Pixels darker than this count as ink when a line is cut to its strokes.
 const INK: u32 = 160;
 /// White kept around the ink, times its height. Ductus pads lines by a quarter of their height,
@@ -128,7 +129,7 @@ impl Ctc {
 
     /// The text and its confidence: the geometric mean of the probabilities of its characters.
     pub fn read(&mut self, image: &Pixmap) -> Result<(String, f64), String> {
-        let (x0, y0, w, h) = ink_bounds(image, INK).ok_or("no ink")?;
+        let (x0, y0, w, h) = ink_bounds(image, INK).ok_or(NO_INK)?;
         let margin = (h as f32 * MARGIN).round() as u32;
         let (x0, y0) = (x0.saturating_sub(margin), y0.saturating_sub(margin));
         let w = (w + 2 * margin).min(image.width() - x0);
@@ -236,6 +237,11 @@ impl TextModel {
             german: Ctc::dehtr(&dir.join("dehtr.onnx"), &dir.join("dehtr.json"))?,
             latin: Ctc::paddle(&dir.join("ppocr.onnx"), &dir.join("ppocr.yml"), false)?,
         })
+    }
+
+    /// Printed text, which only the second model was trained on.
+    pub fn read_print(&mut self, image: &Pixmap) -> Result<(String, f64), String> {
+        self.latin.read(image)
     }
 
     pub fn recognize(&mut self, image: &Pixmap, langs: &str) -> Result<(String, f64), String> {

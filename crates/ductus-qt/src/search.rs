@@ -1,16 +1,45 @@
 //! SQLite's WAL lets the worker write while searches read.
 
-use crate::ffi::qobject::SearchHit;
+use crate::ffi::qobject::{SearchHit, TagRow};
+use crate::library::LibraryHandle;
+use crate::scans::{ScanConfig, ScanReader};
 use ductus_format::Library;
 use ductus_search::{Index, Progress, Scope};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 enum Job {
     Scan,
     File(String),
+    /// Read scanned pages this way from now on.
+    Reader(ScanConfig),
+}
+
+/// How long after the last input scanned pages are left alone, so the page keeps up.
+const QUIET: Duration = Duration::from_millis(600);
+
+/// When the user last did something.
+struct LastInput {
+    started: Instant,
+    /// Milliseconds after `started`.
+    at: AtomicU64,
+}
+
+impl LastInput {
+    fn now(&self) {
+        let now = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.at.store(now, Ordering::Relaxed);
+    }
+
+    /// How much longer to wait.
+    fn quiet_for(&self) -> Duration {
+        let at = Duration::from_millis(self.at.load(Ordering::Relaxed));
+        QUIET.saturating_sub(self.started.elapsed().saturating_sub(at))
+    }
 }
 
 #[derive(Default)]
@@ -19,6 +48,9 @@ struct Status {
     pending: usize,
     progress: Progress,
     error: String,
+    /// Scanned pages still to be read.
+    scans_left: usize,
+    scan_error: String,
 }
 
 pub struct SearchHandle {
@@ -26,6 +58,8 @@ pub struct SearchHandle {
     jobs: Sender<Job>,
     status: Arc<Mutex<Status>>,
     cancel: Arc<AtomicBool>,
+    input: Arc<LastInput>,
+    scan_config: RefCell<ScanConfig>,
 }
 
 type Result<T> = std::result::Result<T, ductus_search::Error>;
@@ -39,6 +73,11 @@ pub fn open_search(cache_dir: &str, root: &str, data_dir: &str) -> Result<Box<Se
     let cancel = Arc::new(AtomicBool::new(false));
     let worker_status = Arc::clone(&status);
     let worker_cancel = Arc::clone(&cancel);
+    let input = Arc::new(LastInput {
+        started: Instant::now(),
+        at: AtomicU64::new(0),
+    });
+    let worker_input = Arc::clone(&input);
     let root = PathBuf::from(root);
     let data_dir = PathBuf::from(data_dir);
     std::thread::Builder::new()
@@ -65,17 +104,59 @@ pub fn open_search(cache_dir: &str, root: &str, data_dir: &str) -> Result<Box<Se
                     });
                 }
             };
-            while let Ok(job) = inbox.recv() {
+            let mut reader: Option<ScanReader> = None;
+            // Scanned pages may be waiting; they are read while there is nothing else to do.
+            let mut waiting = false;
+            loop {
+                let job = if waiting && reader.is_some() {
+                    match inbox.recv_timeout(worker_input.quiet_for()) {
+                        Ok(job) => Some(job),
+                        Err(RecvTimeoutError::Timeout) => None,
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
+                } else {
+                    match inbox.recv() {
+                        Ok(job) => Some(job),
+                        Err(_) => break,
+                    }
+                };
                 if worker_cancel.load(Ordering::Relaxed) {
                     break;
                 }
+                let Some(job) = job else {
+                    if !worker_input.quiet_for().is_zero() {
+                        continue;
+                    }
+                    if let Some(r) = &mut reader {
+                        let step = r.step(&mut index);
+                        waiting = step.as_ref().map_or(!r.gave_up(), |more| *more);
+                        let left = index.scans_left(&r.models()).unwrap_or(0);
+                        set(&|s| {
+                            s.scans_left = if waiting { left } else { 0 };
+                            if let Err(e) = &step {
+                                s.scan_error.clone_from(e);
+                            }
+                        });
+                    }
+                    continue;
+                };
                 let result = match job {
                     Job::Scan => index.update(&library, &worker_cancel, |p| {
                         set(&|s| s.progress = p);
                     }),
                     Job::File(path) => index.index_file(&library, &path, true),
+                    Job::Reader(config) => {
+                        reader = ScanReader::new(config);
+                        set(&|s| s.scan_error.clear());
+                        Ok(())
+                    }
                 };
+                waiting = true;
+                let left = reader
+                    .as_ref()
+                    .map_or(0, |r| index.scans_left(&r.models()).unwrap_or(0));
                 set(&|s| {
+                    s.scans_left = left;
                     s.pending = s.pending.saturating_sub(1);
                     s.error = result
                         .as_ref()
@@ -91,6 +172,8 @@ pub fn open_search(cache_dir: &str, root: &str, data_dir: &str) -> Result<Box<Se
         jobs,
         status,
         cancel,
+        input,
+        scan_config: RefCell::default(),
     }))
 }
 
@@ -121,6 +204,35 @@ impl SearchHandle {
         self.send(Job::File(path.to_owned()));
     }
 
+    /// `kind` as for the recognizer ("off" for none), with its models in `dir`.
+    pub fn read_scans(&self, kind: &str, dir: &str, langs: &str) {
+        let config = ScanConfig {
+            kind: kind.to_owned(),
+            dir: dir.to_owned(),
+            langs: langs.to_owned(),
+            threads: ductus_hwr::threads(),
+        };
+        if *self.scan_config.borrow() != config {
+            self.scan_config.replace(config.clone());
+            self.send(Job::Reader(config));
+        }
+    }
+
+    pub fn user_active(&self) {
+        self.input.now();
+    }
+
+    pub fn scans_left(&self) -> usize {
+        self.status.lock().map_or(0, |s| s.scans_left)
+    }
+
+    pub fn scan_error(&self) -> String {
+        self.status
+            .lock()
+            .map(|s| s.scan_error.clone())
+            .unwrap_or_default()
+    }
+
     pub fn indexing(&self) -> bool {
         self.status.lock().is_ok_and(|s| s.pending > 0)
     }
@@ -145,6 +257,28 @@ impl SearchHandle {
             "page" => Scope::Page(page),
             _ => Scope::All,
         };
+        self.hits(query, scope, limit)
+    }
+
+    pub fn pages_named(&self, query: &str, limit: usize) -> Vec<SearchHit> {
+        self.hits(query, Scope::Names, limit)
+    }
+
+    pub fn tags(&self, start: &str, page: &str) -> Vec<TagRow> {
+        let page = (!page.is_empty()).then_some(page);
+        let tags = self.reader.tags_like(start, page).unwrap_or_default();
+        tags.into_iter()
+            .map(|(name, pages)| TagRow { name, pages })
+            .collect()
+    }
+
+    pub fn linked_pages(&self, library: &LibraryHandle, path: &str) -> Vec<String> {
+        self.reader
+            .linked_pages(library.lib(), path)
+            .unwrap_or_default()
+    }
+
+    fn hits(&self, query: &str, scope: Scope, limit: usize) -> Vec<SearchHit> {
         let hits = self.reader.search(query, scope, limit).unwrap_or_default();
         hits.into_iter()
             .map(|h| {

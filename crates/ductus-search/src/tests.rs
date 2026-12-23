@@ -146,3 +146,126 @@ fn snippets_mark_words_whose_lowercase_is_longer_or_shorter() {
     assert_eq!(marked, "İİİİ \u{1}word\u{2}");
     assert_eq!(mark("nothing here", &["absent"]), "nothing here");
 }
+
+#[test]
+fn linked_pages_are_known_before_a_move_even_unindexed() {
+    let (dir, mut lib) = library();
+    write_page(&mut lib, "Math/Limits", "[Sums](Sums.svg)", "");
+    write_page(&mut lib, "Math/Sums", "No links", "");
+    write_page(
+        &mut lib,
+        "Other/Plan",
+        "First [these](../Math/Sums.svg)",
+        "",
+    );
+    write_page(&mut lib, "Other/Shop", "Bread", "");
+    let mut index = Index::open(&dir.path().join("index.sqlite")).unwrap();
+    let linking = ["Math/Limits", "Other/Plan"];
+    // Before the first scan, the files themselves tell.
+    assert_eq!(index.linked_pages(&lib, "Math/Sums").unwrap(), linking);
+    index.update(&lib, &AtomicBool::new(false), |_| {}).unwrap();
+    assert_eq!(index.linked_pages(&lib, "Math/Sums").unwrap(), linking);
+    assert_eq!(index.linked_pages(&lib, "Math").unwrap(), linking);
+    assert_eq!(index.linked_pages(&lib, "Other").unwrap(), ["Other/Plan"]);
+    assert!(index.linked_pages(&lib, "Other/Shop").unwrap().is_empty());
+    // Every page can be linked to.
+    assert_eq!(index.search("", Scope::Names, 10).unwrap().len(), 4);
+    assert!(index.search("", Scope::All, 10).unwrap().is_empty());
+}
+
+#[test]
+fn a_scanned_page_is_found_once_read_and_read_only_once() {
+    let scan = include_bytes!("../../../tests/fixtures/scan.pdf");
+    let (dir, mut lib) = library();
+    lib.create_folder("", "Books").unwrap();
+    lib.save_pdf("Books/scan.pdf", scan).unwrap();
+    let mut index = Index::open(&dir.path().join("index.sqlite")).unwrap();
+    let never = AtomicBool::new(false);
+    index.update(&lib, &never, |_| {}).unwrap();
+    assert_eq!(index.scans_left("a").unwrap(), 1);
+    let page = index.next_scan("a", &[]).unwrap().unwrap();
+    assert_eq!((page.path.as_str(), page.page), ("Books/scan.pdf", 0));
+    assert_eq!(index.next_scan("a", &[page.key]).unwrap(), None);
+
+    let line = |text: &str| ScanLine {
+        text: text.into(),
+        rect: (10.0, 20.0, 100.0, 15.0),
+    };
+    let key = page.key;
+    index
+        .finish_scan(key, "a", &[line("Photosynthesis")])
+        .unwrap();
+    assert_eq!(index.next_scan("a", &[]).unwrap(), None);
+    let hits = index.search("synthesis", Scope::All, 10).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!((hits[0].kind, hits[0].page), (Kind::Pdf, Some(0)));
+    let first = hits[0].rect.unwrap();
+
+    // Saved again, and as the second page of another PDF: known at once.
+    index.index_file(&lib, "Books/scan.pdf", true).unwrap();
+    let two = ductus_pdf::merge(&[scan.to_vec(), scan.to_vec()]).unwrap();
+    lib.save_pdf("Books/two.pdf", &two).unwrap();
+    index.update(&lib, &never, |_| {}).unwrap();
+    assert_eq!(index.scans_left("a").unwrap(), 0);
+    let hits = index.search("synthesis", Scope::All, 10).unwrap();
+    assert_eq!(hits.len(), 3);
+    let second = hits.iter().find(|h| h.page == Some(1)).unwrap();
+    assert!(second.rect.unwrap().1 > first.1 + 100.0);
+
+    // Other models read it again, and what they read replaces the rest.
+    assert_eq!(index.scans_left("b").unwrap(), 1);
+    index.finish_scan(key, "b", &[line("Chlorophyll")]).unwrap();
+    assert!(
+        index
+            .search("synthesis", Scope::All, 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(index.search("chloro", Scope::All, 10).unwrap().len(), 3);
+
+    std::fs::remove_file(lib.file_of("Books/two.pdf")).unwrap();
+    index.update(&lib, &never, |_| {}).unwrap();
+    assert_eq!(index.search("chloro", Scope::All, 10).unwrap().len(), 1);
+}
+
+#[test]
+fn tags_are_words_after_a_sign() {
+    assert_eq!(
+        tags("#Exam, (#week-3) and #übung_2. #exam again; #to-do-"),
+        ["exam", "week-3", "übung_2", "to-do"]
+    );
+    assert!(tags("# title, #3, C#, a#b, ##x, &#x41; url/#part # ").is_empty());
+}
+
+#[test]
+fn tags_find_whole_tags_and_are_counted() {
+    let (dir, mut lib) = library();
+    // Escaped as the text boxes store it; a heading is no tag.
+    write_page(&mut lib, "Math/Limits", "\\#exam on Monday", "");
+    write_page(&mut lib, "Math/Sums", "See \\#example", "#Exam");
+    write_page(&mut lib, "Other/Plan", "# exam", "");
+    let mut index = Index::open(&dir.path().join("index.sqlite")).unwrap();
+    index.update(&lib, &AtomicBool::new(false), |_| {}).unwrap();
+    let counted = |start, page| index.tags_like(start, page).unwrap();
+    assert_eq!(
+        counted("#", None),
+        [("exam".into(), 2), ("example".into(), 1)]
+    );
+    assert_eq!(counted("#EXAMP", None), [("example".into(), 1)]);
+    assert_eq!(counted("", Some("Math/Limits")), [("exam".into(), 1)]);
+    let mut hits = index.search("#exam", Scope::All, 10).unwrap();
+    hits.sort_by(|a, b| a.path.cmp(&b.path));
+    let found: Vec<_> = hits.iter().map(|h| (h.path.as_str(), h.kind)).collect();
+    assert_eq!(
+        found,
+        [("Math/Limits", Kind::Text), ("Math/Sums", Kind::Ink)]
+    );
+    assert_eq!(
+        index.search("#exam monday", Scope::All, 10).unwrap().len(),
+        1
+    );
+    assert_eq!(index.search("#exam", Scope::All, 1).unwrap().len(), 1);
+    lib.delete("Math/Sums").unwrap();
+    index.update(&lib, &AtomicBool::new(false), |_| {}).unwrap();
+    assert_eq!(index.tags_like("", None).unwrap(), [("exam".into(), 1)]);
+}

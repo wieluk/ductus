@@ -342,6 +342,15 @@ impl Library {
         p.into()
     }
 
+    /// The file of a page or PDF, going by its path alone.
+    pub fn file_of(&self, rel: &str) -> PathBuf {
+        if pdf_stem(Self::split(rel).1).is_some() {
+            self.abs(rel)
+        } else {
+            self.page_file(rel)
+        }
+    }
+
     fn entry_path(&self, rel: &str) -> Result<(PathBuf, NodeKind), Error> {
         // Otherwise "a/.." would name the library itself.
         if !rel.is_empty() && !rel.split('/').all(is_path_part) {

@@ -159,6 +159,18 @@
         <translation>Suchindex: %1</translation>
     </message>
     <message>
+        <source>Reading scanned pages, %1 left…</source>
+        <translation>Gescannte Seiten werden gelesen, noch %1…</translation>
+    </message>
+    <message>
+        <source>Some scanned pages couldn&apos;t be read: %1</source>
+        <translation>Einige gescannte Seiten konnten nicht gelesen werden: %1</translation>
+    </message>
+    <message>
+        <source>“%1” no longer exists.</source>
+        <translation>„%1“ gibt es nicht mehr.</translation>
+    </message>
+    <message>
         <source>Turn on reading handwriting for search in Settings › Handwriting first.</source>
         <translation>Schalte zuerst unter Einstellungen › Handschrift das Lesen von Handschrift für die Suche ein.</translation>
     </message>
@@ -539,6 +551,29 @@
     </message>
 </context>
 <context>
+    <name>LinkDialog</name>
+    <message>
+        <source>Link to page</source>
+        <translation>Mit Seite verknüpfen</translation>
+    </message>
+    <message>
+        <source>Insert link</source>
+        <translation>Link einfügen</translation>
+    </message>
+    <message>
+        <source>Page name</source>
+        <translation>Seitenname</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>Nichts gefunden.</translation>
+    </message>
+    <message>
+        <source>Page of the PDF</source>
+        <translation>Seite der PDF</translation>
+    </message>
+</context>
+<context>
     <name>LocationBar</name>
     <message>
         <source>Notebook in the folder “%1”</source>
@@ -554,6 +589,10 @@
     <message>
         <source>“%1” is in the trash.</source>
         <translation>„%1“ liegt im Papierkorb.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Wiederherstellen</translation>
     </message>
     <message>
         <source>Undo</source>
@@ -709,6 +748,10 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
     <message>
         <source>Run</source>
         <translation>Ausführen</translation>
+    </message>
+    <message>
+        <source>Open this address in the browser?</source>
+        <translation>Diese Adresse im Browser öffnen?</translation>
     </message>
     <message>
         <source>Import as note pages</source>
@@ -2054,8 +2097,8 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Alle Seiten</translation>
     </message>
     <message>
-        <source>Names and contents of all pages and PDFs (Ctrl+K)</source>
-        <translation>Namen und Inhalte aller Seiten und PDFs (Strg+K)</translation>
+        <source>Names and contents of all pages and PDFs (Ctrl+K); # lists the tags</source>
+        <translation>Namen und Inhalte aller Seiten und PDFs (Strg+K); # listet die Tags auf</translation>
     </message>
     <message>
         <source>Search in: %1</source>
@@ -2717,6 +2760,14 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>installiert</translation>
     </message>
     <message>
+        <source>Read handwriting and scanned pages for search</source>
+        <translation>Handschrift und gescannte Seiten für die Suche lesen</translation>
+    </message>
+    <message>
+        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes. PDF pages without text, such as scans, are read while you are not writing.</source>
+        <translation>Nach dem Speichern einer Seite liest die Erkennung oben ihre neuen Zeilen, damit die Suche sie findet. Der Text bleibt bei der Seite und wird nur neu gelesen, wenn sich die Tinte ändert. PDF-Seiten ohne Text, etwa Scans, werden gelesen, während du nicht schreibst.</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
@@ -2731,14 +2782,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Search</source>
         <translation>Suchen</translation>
-    </message>
-    <message>
-        <source>Read handwriting for search</source>
-        <translation>Handschrift für die Suche lesen</translation>
-    </message>
-    <message>
-        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes.</source>
-        <translation>Nach dem Speichern einer Seite liest die Erkennung oben ihre neuen Zeilen, damit die Suche sie findet. Der Text bleibt bei der Seite und wird nur neu gelesen, wenn sich die Tinte ändert.</translation>
     </message>
     <message>
         <source>Read this page now</source>
@@ -2866,6 +2909,14 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Checklist: tick a box with the Hand or the Text tool</source>
         <translation>Checkliste: Kästchen mit dem Hand- oder dem Textwerkzeug abhaken</translation>
+    </message>
+    <message>
+        <source>Remove link (Ctrl+K)</source>
+        <translation>Link entfernen (Strg+K)</translation>
+    </message>
+    <message>
+        <source>Link to page… (Ctrl+K)</source>
+        <translation>Mit Seite verknüpfen… (Strg+K)</translation>
     </message>
     <message>
         <source>Done</source>

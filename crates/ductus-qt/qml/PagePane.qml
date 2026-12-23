@@ -122,6 +122,8 @@ ColumnLayout {
                 objectName: pane.active ? "textLayer" : ""
                 anchors.fill: parent
                 canvas: pane.canvas
+                page: pane.page
+                onSearchRequested: (text) => pane.searchRequested(text)
                 leftInset: pane.leftInset
                 rightInset: pane.rightInset
             }

@@ -159,6 +159,18 @@
         <translation>Indice di ricerca: %1</translation>
     </message>
     <message>
+        <source>Reading scanned pages, %1 left…</source>
+        <translation>Lettura delle pagine scansionate, ne restano %1…</translation>
+    </message>
+    <message>
+        <source>Some scanned pages couldn&apos;t be read: %1</source>
+        <translation>Alcune pagine scansionate non sono state lette: %1</translation>
+    </message>
+    <message>
+        <source>“%1” no longer exists.</source>
+        <translation>«%1» non esiste più.</translation>
+    </message>
+    <message>
         <source>Turn on reading handwriting for search in Settings › Handwriting first.</source>
         <translation>Prima attiva la lettura della scrittura per la ricerca in Impostazioni › Scrittura a mano.</translation>
     </message>
@@ -539,6 +551,29 @@
     </message>
 </context>
 <context>
+    <name>LinkDialog</name>
+    <message>
+        <source>Link to page</source>
+        <translation>Collega a una pagina</translation>
+    </message>
+    <message>
+        <source>Insert link</source>
+        <translation>Inserisci collegamento</translation>
+    </message>
+    <message>
+        <source>Page name</source>
+        <translation>Nome della pagina</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>Nessun risultato.</translation>
+    </message>
+    <message>
+        <source>Page of the PDF</source>
+        <translation>Pagina del PDF</translation>
+    </message>
+</context>
+<context>
     <name>LocationBar</name>
     <message>
         <source>Notebook in the folder “%1”</source>
@@ -554,6 +589,10 @@
     <message>
         <source>“%1” is in the trash.</source>
         <translation>«%1» è nel cestino.</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Ripristina</translation>
     </message>
     <message>
         <source>Undo</source>
@@ -709,6 +748,10 @@ Le modifiche sono ancora sulla pagina aperta. Controlla che la cartella esista e
     <message>
         <source>Run</source>
         <translation>Esegui</translation>
+    </message>
+    <message>
+        <source>Open this address in the browser?</source>
+        <translation>Aprire questo indirizzo nel browser?</translation>
     </message>
     <message>
         <source>Import as note pages</source>
@@ -2054,8 +2097,8 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <translation>Tutte le pagine</translation>
     </message>
     <message>
-        <source>Names and contents of all pages and PDFs (Ctrl+K)</source>
-        <translation>Nomi e contenuti di tutte le pagine e di tutti i PDF (Ctrl+K)</translation>
+        <source>Names and contents of all pages and PDFs (Ctrl+K); # lists the tags</source>
+        <translation>Nomi e contenuti di tutte le pagine e dei PDF (Ctrl+K); # elenca le etichette</translation>
     </message>
     <message>
         <source>Search in: %1</source>
@@ -2717,6 +2760,14 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <translation>installato</translation>
     </message>
     <message>
+        <source>Read handwriting and scanned pages for search</source>
+        <translation>Leggi la scrittura e le pagine scansionate per la ricerca</translation>
+    </message>
+    <message>
+        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes. PDF pages without text, such as scans, are read while you are not writing.</source>
+        <translation>Dopo il salvataggio di una pagina, il riconoscimento qui sopra ne legge le nuove righe, così la ricerca le trova. Il testo resta con la pagina e viene riletto solo quando l’inchiostro cambia. Le pagine PDF senza testo, come le scansioni, vengono lette mentre non scrivi.</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>Rimuovi</translation>
     </message>
@@ -2731,14 +2782,6 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>Search</source>
         <translation>Cerca</translation>
-    </message>
-    <message>
-        <source>Read handwriting for search</source>
-        <translation>Leggi la scrittura per la ricerca</translation>
-    </message>
-    <message>
-        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes.</source>
-        <translation>Dopo il salvataggio di una pagina, il riconoscimento qui sopra ne legge le nuove righe, così la ricerca le trova. Il testo resta con la pagina e viene riletto solo quando l’inchiostro cambia.</translation>
     </message>
     <message>
         <source>Read this page now</source>
@@ -2866,6 +2909,14 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>Checklist: tick a box with the Hand or the Text tool</source>
         <translation>Elenco di controllo: spunta una casella con lo strumento Mano o Testo</translation>
+    </message>
+    <message>
+        <source>Remove link (Ctrl+K)</source>
+        <translation>Rimuovi collegamento (Ctrl+K)</translation>
+    </message>
+    <message>
+        <source>Link to page… (Ctrl+K)</source>
+        <translation>Collega a una pagina… (Ctrl+K)</translation>
     </message>
     <message>
         <source>Done</source>

@@ -9,6 +9,8 @@ Item {
     id: overlay
 
     required property InkCanvas canvas
+    /// The page shown, which links start from.
+    required property string page
     /// Room taken by the pen bar at the sides, which the format bar keeps clear of.
     property real leftInset: 8
     property real rightInset: 8
@@ -24,6 +26,12 @@ Item {
     /// Dark like ink on light pages, light on dark ones.
     readonly property color ink: canvas.textColor
     readonly property int fontSize: 16
+
+    property int treeVersion: 0
+    Connections {
+        target: AppController.tree
+        function onRowsChanged() { ++overlay.treeVersion }
+    }
 
     /// Closes the box being edited; returns its id, 0 when there is none.
     function commit() {
@@ -97,6 +105,49 @@ Item {
         return false
     }
 
+    signal searchRequested(string text)
+
+    /// Follows the link under a tap, or searches for the tag there; false when there is neither.
+    function follow(position, id, tagsToo) {
+        for (let i = 0; i < boxes.count; ++i) {
+            const box = boxes.itemAt(i)
+            if (!box || box.textId !== id)
+                continue
+            const p = box.edit.mapFromItem(overlay.canvas, position.x, position.y)
+            const url = box.edit.linkAt(p.x, p.y)
+            if (url.length > 0)
+                AppController.followLink(overlay.page, url)
+            // positionAt() finds the nearest letter, however far away.
+            const at = box.edit.positionAt(p.x, p.y)
+            const r = box.edit.positionToRectangle(at)
+            const near = p.y >= r.y && p.y <= r.y + r.height && Math.abs(p.x - r.x) < 20
+            const tag = tagsToo && url.length === 0 && near ? box.edit.tagAt(at) : ""
+            if (tag.length > 0)
+                overlay.searchRequested(tag)
+            return url.length > 0 || tag.length > 0
+        }
+        return false
+    }
+
+    function linkKey() {
+        if (formatter.link.length > 0)
+            formatter.removeLink()
+        else
+            linkDialog.show()
+    }
+
+    LinkDialog {
+        id: linkDialog
+        parent: Overlay.overlay
+        page: overlay.page
+        onPicked: (path, title, sheet) => {
+            const edit = overlay.activeEdit
+            if (edit)
+                edit.cursorPosition = formatter.insertLink(AppController.linkUrl(overlay.page, path, sheet), title)
+        }
+        onClosed: if (overlay.activeEdit) overlay.activeEdit.forceActiveFocus()
+    }
+
     function beginNew(position) {
         newAt = canvas.toDoc(position)
         newWidth = Math.max(120, Math.min(400, (overlay.width - position.x) / canvas.zoom - 16))
@@ -109,7 +160,7 @@ Item {
         target: overlay.canvas
         function onTextRequested(position, id) {
             overlay.commit()
-            if (id > 0 && overlay.tick(position, id))
+            if (id > 0 && (overlay.tick(position, id) || overlay.follow(position, id, false)))
                 return
             if (id > 0) {
                 overlay.edit(id, box => {
@@ -120,7 +171,7 @@ Item {
                 overlay.beginNew(position)
             }
         }
-        function onTextTapped(position, id) { overlay.tick(position, id) }
+        function onTextTapped(position, id) { overlay.tick(position, id) || overlay.follow(position, id, true) }
         function onToolChanged() {
             if (overlay.canvas.tool !== InkCanvas.Text)
                 overlay.commit()
@@ -143,6 +194,9 @@ Item {
         selectionColor: marks.darkPage ? "#4f4691" : "#b9adf0"
         selectedTextColor: color
         property alias darkPage: marks.darkPage
+        property alias missingLinks: marks.missingLinks
+        function tagAt(position) { return marks.tagAt(position) }
+        signal linkRequested()
         TextMarks {
             id: marks
             document: boxEdit.textDocument
@@ -152,6 +206,8 @@ Item {
         transformOrigin: Item.TopLeft
         Keys.onEscapePressed: boxEdit.finished()
         signal spaceTyped(var event)
+        // Outside a text box this key searches.
+        Keys.onShortcutOverride: (event) => event.accepted = event.key === Qt.Key_K && event.modifiers === Qt.ControlModifier
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier) {
                 boxEdit.spaceTyped(event)
@@ -162,6 +218,7 @@ Item {
             if (event.key === Qt.Key_B) { boxEdit.boldRequested(); event.accepted = true }
             else if (event.key === Qt.Key_I) { boxEdit.italicRequested(); event.accepted = true }
             else if (event.key === Qt.Key_U) { boxEdit.underlineRequested(); event.accepted = true }
+            else if (event.key === Qt.Key_K) { boxEdit.linkRequested(); event.accepted = true }
         }
     }
 
@@ -230,6 +287,12 @@ Item {
                 text: box.markdown
                 enabled: box.editing
                 readOnly: !box.editing
+                missingLinks: {
+                    overlay.treeVersion // Pages may have come or gone.
+                    return box.markdown.includes("](") ? AppController.missingLinks(overlay.page, box.markdown) : []
+                }
+                onLinkRequested: overlay.linkKey()
+                onLinkActivated: (url) => AppController.followLink(overlay.page, url)
                 onFinished: overlay.commit()
                 onBoldRequested: formatter.toggleBold()
                 onSpaceTyped: (event) => event.accepted = formatter.autoFormat()
@@ -272,11 +335,13 @@ Item {
             width: overlay.newWidth
             scale: overlay.canvas.zoom
             enabled: newBox.visible
+            onLinkRequested: overlay.linkKey()
             onFinished: overlay.commit()
             // An empty new box closes once the keyboard goes elsewhere, e.g. to search.
             onActiveFocusChanged: if (!activeFocus && length === 0)
                 Qt.callLater(() => {
-                    if (!newEdit.activeFocus && newEdit.length === 0 && !sizeMenu.visible && !colorMenu.visible)
+                    if (!newEdit.activeFocus && newEdit.length === 0 && !sizeMenu.visible && !colorMenu.visible
+                            && !linkDialog.visible)
                         overlay.commit()
                 })
             onBoldRequested: formatter.toggleBold()
@@ -479,6 +544,13 @@ Item {
                     tip: qsTr("Checklist: tick a box with the Hand or the Text tool")
                     checked: formatter.list === 3
                     onClicked: formatter.toggleList(3)
+                }
+                FormatButton {
+                    objectName: "formatLink"
+                    iconName: "link"
+                    tip: checked ? qsTr("Remove link (Ctrl+K)") : qsTr("Link to page… (Ctrl+K)")
+                    checked: formatter.link.length > 0
+                    onClicked: overlay.linkKey()
                 }
                 BarSeparator {}
                 RibbonButton {

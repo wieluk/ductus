@@ -121,6 +121,26 @@ impl Command {
         }
     }
 
+    fn rewrite_texts(&mut self, rewrite: &dyn Fn(&str) -> Option<String>) {
+        let texts: Vec<&mut TextBox> = match self {
+            Command::AddTexts(texts) => texts.iter_mut().collect(),
+            Command::RemoveTexts(texts) => texts.iter_mut().map(|(_, t)| t).collect(),
+            Command::ReplaceTexts { before, after } => before.iter_mut().chain(after).collect(),
+            Command::Batch(commands) => {
+                for cmd in commands {
+                    cmd.rewrite_texts(rewrite);
+                }
+                return;
+            }
+            _ => return,
+        };
+        for text in texts {
+            if let Some(markdown) = rewrite(&text.markdown) {
+                text.markdown = markdown;
+            }
+        }
+    }
+
     pub fn apply(&self, doc: &mut Document) {
         match self {
             Command::AddStroke(stroke) => {
@@ -308,6 +328,20 @@ impl History {
         self.undo.push(cmd);
         self.revision += 1;
         true
+    }
+
+    /// Changes text on the page and in every step kept. True if the page's changed.
+    pub fn rewrite_texts(
+        &mut self,
+        doc: &mut Document,
+        rewrite: &dyn Fn(&str) -> Option<String>,
+    ) -> bool {
+        for cmd in self.undo.iter_mut().chain(&mut self.redo) {
+            cmd.rewrite_texts(rewrite);
+        }
+        let changed = doc.rewrite_texts(rewrite);
+        self.revision += u64::from(changed);
+        changed
     }
 
     pub fn can_undo(&self) -> bool {

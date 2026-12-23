@@ -19,6 +19,7 @@
 #include "rust/cxx.h"
 
 struct LibraryHandle;
+struct SearchHit;
 struct SearchHandle;
 struct RecognitionHandle;
 struct ConvertHandle;
@@ -309,7 +310,20 @@ public:
     /// `scope`: "all", "names" or "page" (the open page).
     Q_INVOKABLE QVariantList search(const QString &query, const QString &scope, int limit = 50);
     Q_INVOKABLE void openSearchHit(const QVariantMap &hit);
+    /// The tags starting with this, with how many pages have them: {tag, pages}.
+    Q_INVOKABLE QVariantList tags(const QString &start, bool onPage);
+    /// Pages and PDFs to link to; all of them for "".
+    Q_INVOKABLE QVariantList pagesNamed(const QString &query);
+    /// `sheet` of a PDF, or -1.
+    Q_INVOKABLE QString linkUrl(const QString &page, const QString &target, int sheet) const;
+    /// The links in a text box on `page` whose page is gone.
+    Q_INVOKABLE QStringList missingLinks(const QString &page, const QString &markdown) const;
+    /// Opens the page a link on `page` leads to; web addresses are asked about first.
+    Q_INVOKABLE void followLink(const QString &page, const QString &url);
+    Q_INVOKABLE void openWebLink(const QString &url);
     Q_INVOKABLE void recognizeNow();
+    /// Reads scanned PDF pages for search as the settings say; again after they or the models change.
+    Q_INVOKABLE void readScans();
     /// Selected handwriting to "text" or "math", or the whole page to text ("page").
     Q_INVOKABLE void convertSelection(const QString &kind);
 
@@ -335,6 +349,8 @@ Q_SIGNALS:
     void unsavedChanged();
     void revealRequested(const QString &path);
     void openProgramRequested(const QString &path, const QString &name);
+    void webLinkRequested(const QString &url);
+    void linkInTrash(const QString &name, const QString &trashId);
     void screenshotTaken(const QString &file);
     void indexStatusChanged();
     void recognitionStatusChanged();
@@ -388,6 +404,10 @@ private:
     QString createPage(const QString &parent, const QString &baseName = {}, const QVariantMap &paper = {});
     bool paintPages(QPrinter &printer);
     QByteArray textOverlay();
+    QByteArray textOverlay(const CanvasEngine &engine);
+    QVariantList hitRows(const rust::Vec<SearchHit> &hits) const;
+    rust::Vec<rust::String> linkedPages(const QString &path);
+    void relinkPages(const rust::Vec<rust::String> &pages, const QString &from, const QString &to);
     /// That canvas's half of a split view becomes the one the ribbon, pen bar and keys act on.
     void activate(InkCanvas *canvas);
 

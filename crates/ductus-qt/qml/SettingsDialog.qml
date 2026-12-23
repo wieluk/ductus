@@ -73,6 +73,22 @@ Dialog {
         property int processor: 50
         /// The handwriting languages, as codes: "de,en"; "" follows the system.
         property string lang: ""
+
+        /// Settings are written a moment late, but AppController looks now.
+        function apply() {
+            setValue("search", search)
+            setValue("processor", processor)
+            setValue("lang", lang)
+            AppController.readScans()
+        }
+    }
+    onClosed: hwr.apply()
+    Connections {
+        target: Models
+        function onChanged() {
+            if (Models.busy === "" && !dialog.opened)
+                hwr.apply()
+        }
     }
 
     Settings {
@@ -874,8 +890,8 @@ Dialog {
                 Heading { text: qsTr("Search") }
                 Toggle {
                     objectName: "hwrSearch"
-                    label: qsTr("Read handwriting for search")
-                    hint: qsTr("After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes.")
+                    label: qsTr("Read handwriting and scanned pages for search")
+                    hint: qsTr("After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes. PDF pages without text, such as scans, are read while you are not writing.")
                     checked: hwr.search
                     onToggled: (on) => hwr.search = on
                 }

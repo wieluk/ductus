@@ -514,7 +514,8 @@ fn markdown_html(markdown: &str) -> String {
     use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd, html};
     let mut open: Vec<&'static str> = Vec::new();
     let mut events = Vec::new();
-    // Browsers open these files too: links only to the web or mail, and no pictures from elsewhere.
+    // Browsers open these files too: links only to other pages, the web or mail, and no pictures
+    // from elsewhere.
     let mut kept_links: Vec<bool> = Vec::new();
     for event in Parser::new_ext(
         markdown,
@@ -522,10 +523,8 @@ fn markdown_html(markdown: &str) -> String {
     ) {
         match event {
             Event::Start(Tag::Link { ref dest_url, .. }) => {
-                let url = dest_url.trim_start().to_ascii_lowercase();
-                let safe = ["https://", "http://", "mailto:"]
-                    .iter()
-                    .any(|scheme| url.starts_with(scheme));
+                // How deep the page lies isn't known here; deep enough for any link of ours.
+                let safe = crate::links::resolve(&"x/".repeat(64), dest_url).is_some();
                 kept_links.push(safe);
                 if safe {
                     events.push(event);

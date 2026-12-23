@@ -1009,6 +1009,13 @@ void InkCanvas::afterEdit()
     repaint();
 }
 
+void InkCanvas::textsRewritten()
+{
+    m_revision = m_engine->revision();
+    refreshTexts();
+    repaint();
+}
+
 quint64 InkCanvas::revision() const
 {
     return m_engine->revision();

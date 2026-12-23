@@ -1,10 +1,12 @@
 use crate::engine::CanvasEngine;
-use crate::ffi::qobject::{ImportResult, SavedPage, TrashRow, TreeRow};
+use crate::ffi::qobject::{ImportResult, LinkTarget, SavedPage, TrashRow, TreeRow};
 use crate::import::ImportHandle;
 use crate::recognize::RecognitionHandle;
 use crate::saver::Saver;
 use ductus_core::{Document, Item, PageKind, PageSettings, Rgba};
+use ductus_format::browse::moved;
 use ductus_format::library::pdf_stem;
+use ductus_format::links::{self, Link};
 use ductus_format::{Filter, Library, Node, NodeKind, PageFile};
 use ductus_pdf::{Additions, PdfFile, PdfPainter};
 use std::collections::HashSet;
@@ -235,6 +237,8 @@ pub struct LibraryHandle {
     open: Option<OpenPage>,
     /// The page in the other half of a side-by-side view; `swap_open` makes it the open one.
     parked: Option<OpenPage>,
+    /// The open page while `open_aside` has another in its place.
+    aside: Option<OpenPage>,
     /// For the page about to be loaded again after its sheets changed.
     next_sheets: SheetHistory,
 }
@@ -252,6 +256,7 @@ pub fn open_library(root: &str, data_dir: &str) -> Result<Box<LibraryHandle>> {
         conflict: Arc::default(),
         open: None,
         parked: None,
+        aside: None,
         next_sheets: SheetHistory::default(),
     }))
 }
@@ -312,15 +317,6 @@ fn relative<'a>(path: &'a str, folder: &str) -> &'a str {
 
 fn is_pdf_path(rel: &str) -> bool {
     pdf_stem(rel.rsplit('/').next().unwrap_or(rel)).is_some()
-}
-
-fn moved(path: &str, from: &str, to: &str) -> Option<String> {
-    if path == from {
-        Some(to.to_owned())
-    } else {
-        path.strip_prefix(&format!("{from}/"))
-            .map(|rest| format!("{to}/{rest}"))
-    }
 }
 
 fn open_pdf(bytes: Vec<u8>) -> Result<Rc<PdfFile>> {
@@ -694,6 +690,72 @@ impl LibraryHandle {
         }
     }
 
+    /// Loads a page that isn't open, to change and save it; `close_aside` ends that.
+    pub fn open_aside(&mut self, path: &str, canvas: &mut CanvasEngine) -> Result<()> {
+        self.aside = self.open.take();
+        self.load_into(path, canvas)
+            .inspect_err(|_| self.close_aside())
+    }
+
+    pub fn close_aside(&mut self) {
+        self.open = self.aside.take();
+    }
+
+    pub fn link_url(&self, page: &str, target: &str, sheet: i32) -> String {
+        links::url(page, target, usize::try_from(sheet).ok())
+    }
+
+    pub fn link_target(&self, page: &str, url: &str) -> LinkTarget {
+        match links::resolve(page, url) {
+            None => LinkTarget::default(),
+            Some(Link::Web(url)) => LinkTarget {
+                kind: "web".into(),
+                path: url,
+                ..LinkTarget::default()
+            },
+            Some(Link::Page { path, sheet }) => {
+                let exists = self.library.exists(&path);
+                LinkTarget {
+                    kind: if exists { "page" } else { "missing" }.into(),
+                    trash_id: if exists {
+                        String::new()
+                    } else {
+                        self.in_trash(&path)
+                    },
+                    sheet: sheet.map_or(-1, |s| s as i32),
+                    path,
+                }
+            }
+        }
+    }
+
+    /// The trash id of what was last deleted at `path`, or "".
+    fn in_trash(&self, path: &str) -> String {
+        // The trash remembers PDFs without their extension too.
+        let (original, kind) = if is_pdf_path(path) {
+            (&path[..path.len() - ".pdf".len()], NodeKind::Pdf)
+        } else {
+            (path, NodeKind::Page)
+        };
+        let trash = self.lib().trash().unwrap_or_default();
+        trash
+            .into_iter()
+            .find(|e| e.kind == kind && e.original == original)
+            .map(|e| e.id)
+            .unwrap_or_default()
+    }
+
+    /// The links in a text box on `page` whose page is gone.
+    pub fn missing_links(&self, page: &str, markdown: &str) -> Vec<String> {
+        links::urls(markdown)
+            .into_iter()
+            .filter(|url| match links::resolve(page, url) {
+                Some(Link::Page { path, .. }) => !self.library.exists(&path),
+                _ => false,
+            })
+            .collect()
+    }
+
     pub fn remove(&mut self, path: &str) -> Result<String> {
         let id = self.lib().delete(path)?;
         for page in [&mut self.open, &mut self.parked] {
@@ -790,13 +852,10 @@ impl LibraryHandle {
     }
 
     pub fn page_file(&self, path: &str) -> String {
-        if is_pdf_path(path) {
-            return self.library.abs(path).to_string_lossy().into_owned();
-        }
-        self.library.page_file(path).to_string_lossy().into_owned()
+        self.library.file_of(path).to_string_lossy().into_owned()
     }
 
-    fn lib(&self) -> &Library {
+    pub(crate) fn lib(&self) -> &Library {
         self.saver.wait();
         &self.library
     }

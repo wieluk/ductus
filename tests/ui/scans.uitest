@@ -1,0 +1,15 @@
+# PDF pages that are only pictures are read in the background, for search.
+# env: DUCTUS_TEST_RECOGNIZER=Photosynthesis
+size 1280 800
+import-pdf annotate tests/fixtures/scan.pdf
+wait 2500
+click-item row_My Notebook/First page
+expect-text pageTitle First page
+key Ctrl+K
+type synthesis
+wait 600
+shot found
+key Return
+wait 600
+expect-text pageTitle scan
+shot opened

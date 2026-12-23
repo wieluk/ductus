@@ -321,6 +321,8 @@ public:
     Q_INVOKABLE void cancelMath();
     void focusDocRect(const QRectF &rect);
     Q_INVOKABLE void focusSheet(int index);
+    /// Shows texts whose links were changed from outside, which counts as no edit.
+    void textsRewritten();
     Q_INVOKABLE QString selectedText() const;
     Q_INVOKABLE void highlightSelectedText(const QColor &color);
     /// Takes hold of one end of the selected text; the next call moves it.

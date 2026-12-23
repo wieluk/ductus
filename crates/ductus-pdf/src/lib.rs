@@ -6,6 +6,7 @@ mod file;
 mod merge;
 mod overlay;
 mod pictures;
+mod scans;
 #[cfg(test)]
 mod testpdf;
 
@@ -24,6 +25,7 @@ pub use file::{PdfFile, PdfPainter};
 pub use merge::{SheetSource, compose, merge};
 pub use overlay::overlay_pages;
 pub use pictures::{PagePicture, PdfImage, pictures_by_page};
+pub use scans::{page_order, scanned_pages};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

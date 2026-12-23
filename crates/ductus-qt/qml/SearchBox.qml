@@ -22,7 +22,7 @@ Item {
         { key: "names", icon: "file", label: qsTr("Page names"),
           tip: qsTr("The names of all pages and PDFs") },
         { key: "all", icon: "notebooks", label: qsTr("All pages"),
-          tip: qsTr("Names and contents of all pages and PDFs (Ctrl+K)") }
+          tip: qsTr("Names and contents of all pages and PDFs (Ctrl+K); # lists the tags") }
     ]
     readonly property var current: scopes.find(s => s.key === scope) || scopes[2]
 
@@ -51,7 +51,13 @@ Item {
     }
 
     function run() {
-        results = AppController.search(field.text, scope)
+        const text = field.text.trim()
+        // "#" lists the tags; one written out in full, or with more words, finds its places too.
+        const tags = /^#\S*$/.test(text) ? AppController.tags(text, onPage) : []
+        const others = tags.filter(t => t.tag !== text.toLowerCase())
+        results = others.map(t => ({ kind: "tag", title: t.tag, pages: t.pages, path: "", location: "", page: -1 }))
+        if (text !== "#" && (text[0] !== "#" || others.length < tags.length || tags.length === 0))
+            results = AppController.search(field.text, scope).concat(results)
         list.currentIndex = results.length > 0 ? 0 : -1
         if (field.activeFocus)
             popup.open()
@@ -62,6 +68,12 @@ Item {
         if (index < 0 || index >= results.length)
             return
         const hit = results[index]
+        if (hit.kind === "tag") {
+            field.text = hit.title
+            field.forceActiveFocus()
+            run()
+            return
+        }
         if (onPage) {
             list.currentIndex = advance ? (index + 1) % results.length : index
             AppController.openSearchHit(hit)
@@ -275,6 +287,8 @@ Item {
                     text: modelData.title
                     width: ListView.view.width
                     height: content.implicitHeight + 12
+                    topPadding: 6
+                    bottomPadding: 6
                     focusPolicy: Qt.NoFocus
                     onClicked: box.openResult(index, false)
                     background: Rectangle {
@@ -286,7 +300,6 @@ Item {
                         spacing: 10
                         IconImage {
                             Layout.alignment: Qt.AlignTop
-                            Layout.topMargin: 2
                             Layout.leftMargin: 6
                             Layout.preferredWidth: 18
                             Layout.preferredHeight: 18
@@ -294,7 +307,7 @@ Item {
                             color: Theme.textMuted
                             source: Qt.resolvedUrl("icons/" + ({
                                 title: result.modelData.path.toLowerCase().endsWith(".pdf") ? "pdf" : "page",
-                                text: "text", math: "math", ink: "pen", pdf: "pdf"
+                                text: "text", math: "math", ink: "pen", pdf: "pdf", tag: "tag"
                             })[result.modelData.kind] + ".svg")
                         }
                         ColumnLayout {
@@ -303,9 +316,10 @@ Item {
                             // On this page its name and place would only repeat.
                             RowLayout {
                                 Layout.fillWidth: true
-                                visible: !box.onPage || result.modelData.page >= 0
+                                readonly property bool isTag: result.modelData.kind === "tag"
+                                visible: !box.onPage || isTag || result.modelData.page >= 0
                                 Label {
-                                    visible: !box.onPage
+                                    visible: !box.onPage || parent.isTag
                                     text: result.modelData.title
                                     textFormat: Text.PlainText
                                     color: Theme.text
@@ -316,7 +330,8 @@ Item {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: [box.onPage ? "" : result.modelData.location,
+                                    text: parent.isTag ? (box.onPage ? "" : result.modelData.pages)
+                                          : [box.onPage ? "" : result.modelData.location,
                                            result.modelData.page >= 0
                                            ? qsTr("page %1").arg(result.modelData.page + 1) : ""]
                                           .filter(t => t.length > 0).join("  ·  ")
@@ -328,8 +343,8 @@ Item {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                visible: result.modelData.kind !== "title"
-                                text: result.modelData.snippet
+                                visible: result.modelData.kind !== "title" && result.modelData.kind !== "tag"
+                                text: result.modelData.snippet || ""
                                 textFormat: Text.StyledText
                                 color: box.onPage ? Theme.text : Theme.textMuted
                                 font.pixelSize: box.onPage ? 13 : 12
@@ -348,7 +363,7 @@ Item {
                 Layout.leftMargin: 6
                 visible: text.length > 0
                 text: field.text.trim().length === 0 ? box.current.tip
-                      : AppController.indexing ? AppController.indexStatus
+                      : AppController.indexStatus.length > 0 ? AppController.indexStatus
                       : AppController.recognitionStatus.length > 0 ? AppController.recognitionStatus
                       : (box.results.length === 0 ? qsTr("Nothing found.") : "")
                 color: Theme.textMuted

@@ -33,6 +33,8 @@ class TextFormatter : public QObject
     Q_PROPERTY(int heading READ heading NOTIFY formatChanged)
     /// 0 none, 1 bullets, 2 numbers, 3 checkboxes.
     Q_PROPERTY(int list READ list NOTIFY formatChanged)
+    /// The address the cursor's link leads to, or "".
+    Q_PROPERTY(QString link READ link NOTIFY formatChanged)
 
 public:
     using QObject::QObject;
@@ -48,6 +50,7 @@ public:
     int size() const;
     int heading() const;
     int list() const;
+    QString link() const;
 
     Q_INVOKABLE void toggleBold();
     Q_INVOKABLE void toggleItalic();
@@ -61,6 +64,10 @@ public:
     /// Empties a document, formats included, so a new box starts as plain text.
     Q_INVOKABLE void clear(QQuickTextDocument *document);
     Q_INVOKABLE void setHeading(int level);
+    /// Makes the selection a link, or writes `name` as one; returns where to go on typing.
+    Q_INVOKABLE int insertLink(const QString &url, const QString &name);
+    /// Takes the link at the cursor away and leaves its text.
+    Q_INVOKABLE void removeLink();
     Q_INVOKABLE void toggleList(int kind);
     /// Ticks or unticks the checkbox at a point of the document; false when there is none.
     Q_INVOKABLE bool toggleCheckbox(QQuickTextDocument *document, QPointF at) const;

@@ -66,7 +66,8 @@ fn depth(rel: &str) -> usize {
     rel.split('/').filter(|p| !p.is_empty()).count()
 }
 
-fn moved(path: &str, from: &str, to: &str) -> Option<String> {
+/// Where `path` is once `from` has become `to`; None if that leaves it alone.
+pub fn moved(path: &str, from: &str, to: &str) -> Option<String> {
     if path == from {
         Some(to.to_owned())
     } else {

@@ -14,6 +14,7 @@ mod models;
 mod priority;
 mod recognize;
 mod saver;
+mod scans;
 mod search;
 mod update;
 

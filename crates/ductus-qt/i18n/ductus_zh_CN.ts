@@ -158,6 +158,18 @@
         <translation>搜索索引：%1</translation>
     </message>
     <message>
+        <source>Reading scanned pages, %1 left…</source>
+        <translation>正在读取扫描页面，剩余 %1…</translation>
+    </message>
+    <message>
+        <source>Some scanned pages couldn&apos;t be read: %1</source>
+        <translation>部分扫描页面无法读取：%1</translation>
+    </message>
+    <message>
+        <source>“%1” no longer exists.</source>
+        <translation>“%1”已不存在。</translation>
+    </message>
+    <message>
         <source>Turn on reading handwriting for search in Settings › Handwriting first.</source>
         <translation>请先在 设置 › 手写 中开启“读取手写内容以供搜索”。</translation>
     </message>
@@ -534,6 +546,29 @@
     </message>
 </context>
 <context>
+    <name>LinkDialog</name>
+    <message>
+        <source>Link to page</source>
+        <translation>链接到页面</translation>
+    </message>
+    <message>
+        <source>Insert link</source>
+        <translation>插入链接</translation>
+    </message>
+    <message>
+        <source>Page name</source>
+        <translation>页面名称</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>未找到任何内容。</translation>
+    </message>
+    <message>
+        <source>Page of the PDF</source>
+        <translation>PDF 页码</translation>
+    </message>
+</context>
+<context>
     <name>LocationBar</name>
     <message>
         <source>Notebook in the folder “%1”</source>
@@ -549,6 +584,10 @@
     <message>
         <source>“%1” is in the trash.</source>
         <translation>“%1”已移到回收站。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>恢复</translation>
     </message>
     <message>
         <source>Undo</source>
@@ -703,6 +742,10 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Run</source>
         <translation>运行</translation>
+    </message>
+    <message>
+        <source>Open this address in the browser?</source>
+        <translation>在浏览器中打开此地址？</translation>
     </message>
     <message>
         <source>Import as note pages</source>
@@ -2047,8 +2090,8 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>所有页面</translation>
     </message>
     <message>
-        <source>Names and contents of all pages and PDFs (Ctrl+K)</source>
-        <translation>所有页面和 PDF 的名称与内容 (Ctrl+K)</translation>
+        <source>Names and contents of all pages and PDFs (Ctrl+K); # lists the tags</source>
+        <translation>所有页面和 PDF 的名称与内容（Ctrl+K）；输入 # 列出标签</translation>
     </message>
     <message>
         <source>Search in: %1</source>
@@ -2710,6 +2753,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>已安装</translation>
     </message>
     <message>
+        <source>Read handwriting and scanned pages for search</source>
+        <translation>读取手写内容和扫描页面以供搜索</translation>
+    </message>
+    <message>
+        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes. PDF pages without text, such as scans, are read while you are not writing.</source>
+        <translation>保存页面后，上面的识别器会读取新写的行，以便搜索能找到它们。文字随页面保存，只有笔迹改变时才会重新读取。没有文字的 PDF 页面（例如扫描件）会在您不书写时读取。</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
@@ -2724,14 +2775,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Search</source>
         <translation>搜索</translation>
-    </message>
-    <message>
-        <source>Read handwriting for search</source>
-        <translation>读取手写内容以供搜索</translation>
-    </message>
-    <message>
-        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes.</source>
-        <translation>保存页面后，上面的识别器会读取新写的行，以便搜索能找到它们。文字随页面保存，只有笔迹改变时才会重新读取。</translation>
     </message>
     <message>
         <source>Read this page now</source>
@@ -2859,6 +2902,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Checklist: tick a box with the Hand or the Text tool</source>
         <translation>清单：用手形或文本工具勾选方框</translation>
+    </message>
+    <message>
+        <source>Remove link (Ctrl+K)</source>
+        <translation>移除链接（Ctrl+K）</translation>
+    </message>
+    <message>
+        <source>Link to page… (Ctrl+K)</source>
+        <translation>链接到页面…（Ctrl+K）</translation>
     </message>
     <message>
         <source>Done</source>

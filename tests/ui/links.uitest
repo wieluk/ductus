@@ -1,0 +1,114 @@
+# Links between pages: picked by name, followed with a tap, kept through renames, shown as broken.
+size 1300 900
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 500
+click-item row_My Notebook/First page
+wait 300
+click-item tab_insert
+click-item insertText
+click 480,240
+type See
+key Space
+key Ctrl+K
+wait 400
+expect-text linkTarget0 lecture
+shot dialog
+type lect
+wait 200
+click-item linkSheet
+type 2
+click-item linkConfirm
+wait 300
+type for the proof
+shot editing
+key Escape
+wait 1200
+expect-in-file My Notebook/First page.svg | dx:text="See [lecture](lecture.pdf#page=2) for the proof"
+expect-in-file My Notebook/First page.svg | <a href="lecture.pdf#page=2">lecture</a>
+# A tap follows it, to the page of the PDF.
+click 545,250
+wait 500
+expect-prop canvas currentSheet 1
+# And a text box on the PDF links back.
+click-item insertText
+click 520,420
+type Back
+key Home
+key Shift+End
+click-item formatLink
+wait 300
+expect-text linkTarget0 First page
+key Down
+key Up
+key Return
+wait 300
+key Escape
+wait 1500
+shot on-pdf
+click 535,430
+wait 500
+expect-prop canvas currentSheet -1
+expect-in-file My Notebook/lecture.pdf | First%20page.svg
+# Renamed, both links go on working; the one named after the page is renamed too.
+right-click-item row_My Notebook/lecture.pdf
+click-item menuRename
+wait 200
+key Ctrl+A
+type Script
+key Return
+wait 1500
+expect-in-file My Notebook/First page.svg | dx:text="See [Script](Script.pdf#page=2) for the proof"
+shot renamed
+right-click-item row_My Notebook/First page
+click-item menuRename
+wait 200
+key Ctrl+A
+type Start
+key Return
+wait 1500
+expect-in-file My Notebook/Script.pdf | (Start.svg)
+# So does moving one out of the notebook.
+right-click-item row_My Notebook/Start
+click-item menuMoveTo
+wait 300
+click-item placeUp
+click-item moveConfirm
+wait 1500
+expect-in-file Start.svg | (My%20Notebook/Script.pdf#page=2)
+expect-in-file My Notebook/Script.pdf | (../Start.svg)
+shot moved
+# A link whose page is in the trash is struck through; a tap offers to restore it.
+right-click-item row_My Notebook/Script.pdf
+click-item menuDelete
+click-item confirmDelete
+wait 600
+expect-no-file My Notebook/Script.pdf
+shot missing
+click 545,250
+wait 300
+expect-text toastAction Restore
+click-item toastAction
+wait 800
+expect-file My Notebook/Script.pdf
+expect-text pageTitle Script
+# The key takes a link away again, leaving its text.
+click-item recent_Start
+wait 400
+click 545,250
+wait 500
+expect-prop canvas currentSheet 1
+click-item tab_insert
+click-item insertText
+click 620,430
+wait 200
+key Home
+key Right
+key Ctrl+K
+wait 200
+shot plain
+key Escape
+wait 1500
+click 535,430
+wait 300
+expect-text pageTitle Script
+expect-prop textFormatBar visible true

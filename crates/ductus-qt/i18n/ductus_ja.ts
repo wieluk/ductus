@@ -158,6 +158,18 @@
         <translation>検索インデックス：%1</translation>
     </message>
     <message>
+        <source>Reading scanned pages, %1 left…</source>
+        <translation>スキャンページを読み取り中、残り %1…</translation>
+    </message>
+    <message>
+        <source>Some scanned pages couldn&apos;t be read: %1</source>
+        <translation>一部のスキャンページを読み取れませんでした: %1</translation>
+    </message>
+    <message>
+        <source>“%1” no longer exists.</source>
+        <translation>“%1”はもうありません。</translation>
+    </message>
+    <message>
         <source>Turn on reading handwriting for search in Settings › Handwriting first.</source>
         <translation>まず 設定 › 手書き で検索用の手書きの読み取りをオンにしてください。</translation>
     </message>
@@ -534,6 +546,29 @@
     </message>
 </context>
 <context>
+    <name>LinkDialog</name>
+    <message>
+        <source>Link to page</source>
+        <translation>ページへのリンク</translation>
+    </message>
+    <message>
+        <source>Insert link</source>
+        <translation>リンクを挿入</translation>
+    </message>
+    <message>
+        <source>Page name</source>
+        <translation>ページ名</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>見つかりませんでした。</translation>
+    </message>
+    <message>
+        <source>Page of the PDF</source>
+        <translation>PDF のページ</translation>
+    </message>
+</context>
+<context>
     <name>LocationBar</name>
     <message>
         <source>Notebook in the folder “%1”</source>
@@ -549,6 +584,10 @@
     <message>
         <source>“%1” is in the trash.</source>
         <translation>「%1」をごみ箱に移動しました。</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>復元</translation>
     </message>
     <message>
         <source>Undo</source>
@@ -703,6 +742,10 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Run</source>
         <translation>実行</translation>
+    </message>
+    <message>
+        <source>Open this address in the browser?</source>
+        <translation>このアドレスをブラウザーで開きますか？</translation>
     </message>
     <message>
         <source>Import as note pages</source>
@@ -2047,8 +2090,8 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>すべてのページ</translation>
     </message>
     <message>
-        <source>Names and contents of all pages and PDFs (Ctrl+K)</source>
-        <translation>すべてのページと PDF の名前と内容 (Ctrl+K)</translation>
+        <source>Names and contents of all pages and PDFs (Ctrl+K); # lists the tags</source>
+        <translation>すべてのページと PDF の名前と内容 (Ctrl+K)。# でタグを一覧表示</translation>
     </message>
     <message>
         <source>Search in: %1</source>
@@ -2710,6 +2753,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>インストール済み</translation>
     </message>
     <message>
+        <source>Read handwriting and scanned pages for search</source>
+        <translation>検索のために手書きとスキャンページを読み取る</translation>
+    </message>
+    <message>
+        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes. PDF pages without text, such as scans, are read while you are not writing.</source>
+        <translation>ページが保存されると、上の認識エンジンが新しい行を読み取り、検索で見つかるようにします。テキストはページと一緒に保存され、インクが変わったときだけ読み直されます。スキャンなどテキストのない PDF ページは、書いていない間に読み取られます。</translation>
+    </message>
+    <message>
         <source>Remove</source>
         <translation>削除</translation>
     </message>
@@ -2724,14 +2775,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Search</source>
         <translation>検索</translation>
-    </message>
-    <message>
-        <source>Read handwriting for search</source>
-        <translation>検索のために手書きを読み取る</translation>
-    </message>
-    <message>
-        <source>After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes.</source>
-        <translation>ページが保存されると、上の認識エンジンが新しい行を読み取り、検索で見つかるようにします。テキストはページと一緒に保存され、インクが変わったときだけ読み直されます。</translation>
     </message>
     <message>
         <source>Read this page now</source>
@@ -2859,6 +2902,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Checklist: tick a box with the Hand or the Text tool</source>
         <translation>チェックリスト：手のひらツールかテキストツールでチェックを付けます</translation>
+    </message>
+    <message>
+        <source>Remove link (Ctrl+K)</source>
+        <translation>リンクを解除 (Ctrl+K)</translation>
+    </message>
+    <message>
+        <source>Link to page… (Ctrl+K)</source>
+        <translation>ページへのリンク… (Ctrl+K)</translation>
     </message>
     <message>
         <source>Done</source>

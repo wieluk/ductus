@@ -85,9 +85,18 @@ pub mod qobject {
         pixels: Vec<u8>,
     }
 
-    /// An entry of a PDF's table of contents.
+    /// Where a link leads: `kind` "page", "missing" (with `trash_id`, if it is there), "web"
+    /// (`path` is the address) or "" for nowhere; `sheet` -1: no page of a PDF named.
     #[derive(Debug, Default)]
+    struct LinkTarget {
+        kind: String,
+        path: String,
+        sheet: i32,
+        trash_id: String,
+    }
+
     /// `sheet` -1: the page has none.
+    #[derive(Debug, Default)]
     struct BookmarkRow {
         title: String,
         sheet: i32,
@@ -101,6 +110,7 @@ pub mod qobject {
         blank: bool,
     }
 
+    /// An entry of a PDF's table of contents.
     struct ContentsRow {
         depth: u32,
         title: String,
@@ -121,6 +131,13 @@ pub mod qobject {
         h: f64,
         /// The match is between \u{1} and \u{2}.
         snippet: String,
+    }
+
+    /// A `#tag`, without its sign, and how many pages have it.
+    #[derive(Debug, Default)]
+    struct TagRow {
+        name: String,
+        pages: usize,
     }
 
     #[derive(Debug, Default)]
@@ -295,6 +312,12 @@ pub mod qobject {
         fn indexing(self: &SearchHandle) -> bool;
         fn index_progress(self: &SearchHandle) -> Vec<u64>;
         fn index_error(self: &SearchHandle) -> String;
+        /// Reads scanned pages for search from now on; `kind` "off" doesn't.
+        fn read_scans(self: &SearchHandle, kind: &str, dir: &str, langs: &str);
+        /// The user scrolled, wrote or typed just now: scanned pages wait.
+        fn user_active(self: &SearchHandle);
+        fn scans_left(self: &SearchHandle) -> usize;
+        fn scan_error(self: &SearchHandle) -> String;
         /// `scope`: "all", "names" or "page" (only `page`).
         fn search(
             self: &SearchHandle,
@@ -303,6 +326,12 @@ pub mod qobject {
             page: &str,
             limit: usize,
         ) -> Vec<SearchHit>;
+        /// The tags starting with `start`, the most used first; `page` "" for all pages.
+        fn tags(self: &SearchHandle, start: &str, page: &str) -> Vec<TagRow>;
+        /// The pages and PDFs named like this; all for "".
+        fn pages_named(self: &SearchHandle, query: &str, limit: usize) -> Vec<SearchHit>;
+        /// The pages whose links change when `path` is renamed or moved; ask before that.
+        fn linked_pages(self: &SearchHandle, library: &LibraryHandle, path: &str) -> Vec<String>;
     }
 
     extern "Rust" {
@@ -373,6 +402,18 @@ pub mod qobject {
             parent: &str,
             index: i32,
         ) -> Result<String>;
+        /// Loads a page that isn't open, to change and save it; `close_aside` ends that.
+        fn open_aside(
+            self: &mut LibraryHandle,
+            path: &str,
+            canvas: &mut CanvasEngine,
+        ) -> Result<()>;
+        fn close_aside(self: &mut LibraryHandle);
+        /// `sheet` of a PDF, or -1.
+        fn link_url(self: &LibraryHandle, page: &str, target: &str, sheet: i32) -> String;
+        fn link_target(self: &LibraryHandle, page: &str, url: &str) -> LinkTarget;
+        /// The links in a text box on `page` whose page is gone.
+        fn missing_links(self: &LibraryHandle, page: &str, markdown: &str) -> Vec<String>;
         /// Returns the trash id `restore` takes.
         fn remove(self: &mut LibraryHandle, path: &str) -> Result<String>;
         /// The pages and PDFs in a folder and its subfolders, in tree order.
@@ -597,6 +638,14 @@ pub mod qobject {
             markdown: &str,
         ) -> u64;
         fn set_text(self: &mut CanvasEngine, id: u64, markdown: &str, height: f64) -> bool;
+        /// Links on this page, which was at `before` and is at `page`, follow what moved.
+        fn follow_move(
+            self: &mut CanvasEngine,
+            before: &str,
+            page: &str,
+            from: &str,
+            to: &str,
+        ) -> bool;
         fn set_text_height(self: &mut CanvasEngine, id: u64, height: f64);
         fn text_at(self: &CanvasEngine, x: f64, y: f64) -> u64;
         fn to_doc(self: &CanvasEngine, x: f64, y: f64) -> Vec<f64>;

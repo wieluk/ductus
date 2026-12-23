@@ -234,6 +234,14 @@ ApplicationWindow {
             openProgramDialog.name = name
             openProgramDialog.open()
         }
+        function onWebLinkRequested(url) {
+            webLinkDialog.url = url
+            webLinkDialog.open()
+        }
+        function onLinkInTrash(name, trashId) {
+            toast.show(qsTr("\u201c%1\u201d is in the trash.").arg(name), false, qsTr("Restore"),
+                       () => AppController.restoreFromTrash(trashId))
+        }
         function onImportReady(kind, name, pages, sections, location) {
             // "Importing…" is over: the dialog says what was read.
             toast.hide()
@@ -970,6 +978,18 @@ ApplicationWindow {
         acceptText: qsTr("Run")
         destructive: true
         onAccepted: AppController.openExternally(path, true)
+    }
+
+    AppDialog {
+        id: webLinkDialog
+        objectName: "webLinkDialog"
+
+        property string url
+
+        title: qsTr("Open this address in the browser?")
+        message: url
+        acceptText: qsTr("Open")
+        onAccepted: AppController.openWebLink(url)
     }
 
     SettingsDialog {

@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QQuickTextDocument>
+#include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
 class QSyntaxHighlighter;
@@ -19,6 +20,8 @@ class TextMarks : public QObject
     Q_PROPERTY(QQuickTextDocument *document READ document WRITE setDocument NOTIFY changed)
     /// Colours chosen for white paper are shown as dark pages show them.
     Q_PROPERTY(bool darkPage READ darkPage WRITE setDarkPage NOTIFY changed)
+    /// Addresses of links whose page is gone, which are struck through.
+    Q_PROPERTY(QStringList missingLinks READ missingLinks WRITE setMissingLinks NOTIFY changed)
 
 public:
     using QObject::QObject;
@@ -27,17 +30,28 @@ public:
     void setDocument(QQuickTextDocument *document);
     bool darkPage() const { return m_darkPage; }
     void setDarkPage(bool on);
+    QStringList missingLinks() const { return m_missingLinks; }
+    void setMissingLinks(const QStringList &links);
+
+    /// The tag at a position of the text, with its "#", or "".
+    Q_INVOKABLE QString tagAt(int position) const;
 
 Q_SIGNALS:
     void changed();
 
 private:
     void apply();
+    /// What is typed right after a link isn't part of it.
+    void leaveLink(int position, int removed, int added);
 
     QPointer<QQuickTextDocument> m_document;
     QPointer<QSyntaxHighlighter> m_highlighter;
     bool m_darkPage = false;
+    QStringList m_missingLinks;
 };
+
+/// How links are written.
+QColor linkColor(bool darkPage);
 
 /// A colour as dark pages show it.
 QColor darkPageColor(const QColor &color);

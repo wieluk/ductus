@@ -31,6 +31,7 @@
 #include <QPrintDialog>
 #include <QPrinter>
 #endif
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
@@ -319,6 +320,8 @@ bool AppController::eventFilter(QObject *watched, QEvent *event)
         if (m_recognizer && (!m_lastInput.isValid() || m_lastInput.elapsed() > 100)) {
             m_lastInput.start();
             (*m_recognizer)->user_active();
+            if (m_search)
+                (*m_search)->user_active();
         }
         break;
     default:
@@ -530,6 +533,7 @@ void AppController::openLibrary(const QString &pathOrUrl)
         cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     attempt([&] { m_search.emplace(open_search(toStd(cache), toStd(path), toStd(dataDir()))); });
     refreshIndex();
+    readScans();
     Q_EMIT libraryChanged();
 
     // Both halves start empty, the first canvas on the left as the active one.
@@ -1285,6 +1289,7 @@ QString AppController::rename(const QString &path, const QString &name)
         return {};
     if (!prepareClose())
         return {};
+    const rust::Vec<rust::String> linked = linkedPages(path);
     QString renamed;
     attempt([&] { renamed = toQ((*m_library)->rename(toStd(path), toStd(name))); });
     if (renamed.isEmpty())
@@ -1298,6 +1303,7 @@ QString AppController::rename(const QString &path, const QString &name)
     m_expanded = updated;
     storeExpanded();
     followMove(path, renamed);
+    relinkPages(linked, path, renamed);
     if (!currentPage().isEmpty())
         storePanes();
     refreshTree();
@@ -1312,6 +1318,7 @@ QString AppController::moveTo(const QString &path, const QString &parent)
         return {};
     if (!prepareClose())
         return {};
+    const rust::Vec<rust::String> linked = linkedPages(path);
     QString moved;
     if (!attempt([&] { moved = toQ((*m_library)->move_to(toStd(path), toStd(parent), -1)); }))
         return {};
@@ -1324,6 +1331,7 @@ QString AppController::moveTo(const QString &path, const QString &parent)
     m_expanded = updated;
     storeExpanded();
     followMove(path, moved);
+    relinkPages(linked, path, moved);
     m_keepVisible = moved;
     if (!currentPage().isEmpty())
         storePanes();
@@ -2191,15 +2199,21 @@ void AppController::pollIndex()
         m_indexTimer.stop();
         return;
     }
-    const bool busy = (*m_search)->indexing();
+    const bool indexing = (*m_search)->indexing();
+    const std::size_t scans = (*m_search)->scans_left();
+    const bool busy = indexing || scans > 0;
     const rust::Vec<std::uint64_t> p = (*m_search)->index_progress();
     QString status;
-    if (busy && p.size() == 2 && p[1] > 0)
+    if (indexing && p.size() == 2 && p[1] > 0)
         status = tr("Indexing %1 of %2 files…").arg(p[0]).arg(p[1]);
-    else if (busy)
+    else if (indexing)
         status = tr("Indexing…");
     else if (const QString error = toQ((*m_search)->index_error()); !error.isEmpty())
         status = tr("Search index: %1").arg(error);
+    else if (scans > 0)
+        status = tr("Reading scanned pages, %1 left…").arg(scans);
+    else if (const QString error = toQ((*m_search)->scan_error()); !error.isEmpty())
+        status = tr("Some scanned pages couldn't be read: %1").arg(error);
     // Also once when done: a quick job may finish between two polls, and open results go stale.
     if (busy != m_indexing || status != m_indexStatus || !busy) {
         m_indexing = busy;
@@ -2225,6 +2239,12 @@ QVariantList AppController::search(const QString &query, const QString &scope, i
     }
     const rust::Vec<SearchHit> hits = (*m_search)->search(toStd(query), toStd(scope), toStd(currentPage()),
                                                           static_cast<std::size_t>(limit));
+    return hitRows(hits);
+}
+
+QVariantList AppController::hitRows(const rust::Vec<SearchHit> &hits) const
+{
+    QVariantList out;
     for (const SearchHit &h : hits) {
         QString snippet = toQ(h.snippet).toHtmlEscaped();
         snippet.replace(QChar(1), QStringLiteral("<b>")).replace(QChar(2), QStringLiteral("</b>"));
@@ -2252,6 +2272,106 @@ QVariantList AppController::search(const QString &query, const QString &scope, i
         });
     }
     return out;
+}
+
+QVariantList AppController::tags(const QString &start, bool onPage)
+{
+    QVariantList out;
+    if (!m_search || (onPage && currentPage().isEmpty()))
+        return out;
+    for (const TagRow &t : (*m_search)->tags(toStd(start), onPage ? toStd(currentPage()) : std::string()))
+        out.append(QVariantMap{{QStringLiteral("tag"), QLatin1Char('#') + toQ(t.name)},
+                               {QStringLiteral("pages"), static_cast<int>(t.pages)}});
+    return out;
+}
+
+QVariantList AppController::pagesNamed(const QString &query)
+{
+    return m_search ? hitRows((*m_search)->pages_named(toStd(query), 200)) : QVariantList();
+}
+
+QString AppController::linkUrl(const QString &page, const QString &target, int sheet) const
+{
+    return m_library ? toQ((*m_library)->link_url(toStd(page), toStd(target), sheet)) : QString();
+}
+
+QStringList AppController::missingLinks(const QString &page, const QString &markdown) const
+{
+    QStringList out;
+    if (m_library) {
+        for (const rust::String &url : (*m_library)->missing_links(toStd(page), toStd(markdown)))
+            out << toQ(url);
+    }
+    return out;
+}
+
+void AppController::followLink(const QString &page, const QString &url)
+{
+    if (!m_library || !m_canvas)
+        return;
+    const LinkTarget target = (*m_library)->link_target(toStd(page), toStd(url));
+    const QString path = toQ(target.path);
+    if (target.kind == "web") {
+        Q_EMIT webLinkRequested(path);
+    } else if (target.kind == "missing") {
+        if (target.trash_id.empty())
+            Q_EMIT notice(tr("“%1” no longer exists.").arg(displayName(path)));
+        else
+            Q_EMIT linkInTrash(displayName(path), toQ(target.trash_id));
+    } else if (target.kind == "page") {
+        if (path != currentPage())
+            openPage(path);
+        if (path == currentPage() && target.sheet >= 0)
+            m_canvas->focusSheet(target.sheet);
+    }
+}
+
+void AppController::openWebLink(const QString &url)
+{
+    const QUrl address(url);
+    static const QStringList schemes{QStringLiteral("http"), QStringLiteral("https"), QStringLiteral("mailto")};
+    if (schemes.contains(address.scheme().toLower()) && !QDesktopServices::openUrl(address))
+        Q_EMIT errorOccurred(tr("No program is set up to open %1.").arg(url));
+}
+
+rust::Vec<rust::String> AppController::linkedPages(const QString &path)
+{
+    return m_search ? (*m_search)->linked_pages(**m_library, toStd(path)) : rust::Vec<rust::String>();
+}
+
+void AppController::relinkPages(const rust::Vec<rust::String> &pages, const QString &from, const QString &to)
+{
+    auto relink = [&](CanvasEngine &engine, const QString &before, const QString &page) {
+        if (!engine.follow_move(toStd(before), toStd(page), toStd(from), toStd(to)))
+            return;
+        const bool pdf = page.endsWith(QLatin1String(".pdf"), Qt::CaseInsensitive);
+        const QByteArray texts = pdf ? textOverlay(engine) : QByteArray();
+        (*m_library)->save_from(engine, bytes(texts), true);
+        m_savePoll.start();
+    };
+    for (const rust::String &linked : pages) {
+        const QString before = toQ(linked);
+        const QString page = moved(before, from, to);
+        attempt([&] {
+            if (page == currentPage()) {
+                relink(m_canvas->engine(), before, page);
+                m_canvas->textsRewritten();
+                m_savedRevision = m_canvas->revision();
+            } else if (page == otherPage()) {
+                (*m_library)->swap_open();
+                const auto back = qScopeGuard([this] { (*m_library)->swap_open(); });
+                relink(m_other.canvas->engine(), before, page);
+                m_other.canvas->textsRewritten();
+                m_other.savedRevision = m_other.canvas->revision();
+            } else {
+                rust::Box<CanvasEngine> engine = new_canvas_engine();
+                (*m_library)->open_aside(toStd(page), *engine);
+                const auto back = qScopeGuard([this] { (*m_library)->close_aside(); });
+                relink(*engine, before, page);
+            }
+        });
+    }
+    finishSaves();
 }
 
 void AppController::openSearchHit(const QVariantMap &hit)
@@ -2302,6 +2422,18 @@ void AppController::recognizeNow()
     }
     saveNow();
     recognizeOpenPage();
+}
+
+void AppController::readScans()
+{
+    if (!m_search)
+        return;
+    QString kind = recognizerKind();
+    if (kind == u"builtin" && !missingTextModel().isEmpty())
+        kind = QStringLiteral("off");
+    set_processor_share(QSettings().value(QStringLiteral("hwr/processor"), 50).toUInt());
+    (*m_search)->read_scans(toStd(kind), toStd(Models::dir()), toStd(Models::languages()));
+    m_indexTimer.start();
 }
 
 void AppController::recognizeOpenPage()
@@ -2522,8 +2654,13 @@ void AppController::onScreenshotResponse(uint response, const QVariantMap &resul
 
 QByteArray AppController::textOverlay()
 {
-    const rust::Vec<TextRow> texts = m_canvas->engine().texts_of_page();
-    const rust::Vec<double> areas = (*m_library)->export_areas(m_canvas->engine());
+    return textOverlay(m_canvas->engine());
+}
+
+QByteArray AppController::textOverlay(const CanvasEngine &engine)
+{
+    const rust::Vec<TextRow> texts = engine.texts_of_page();
+    const rust::Vec<double> areas = (*m_library)->export_areas(engine);
     if (texts.empty() || areas.size() < 4)
         return {};
     // Text boxes only, one page per exported page; at 72 dpi a unit is a point.

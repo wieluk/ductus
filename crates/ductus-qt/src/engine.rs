@@ -439,6 +439,12 @@ impl CanvasEngine {
             .map_or(0, |id| id.0)
     }
 
+    pub fn follow_move(&mut self, before: &str, page: &str, from: &str, to: &str) -> bool {
+        self.0.rewrite_texts(&|markdown| {
+            ductus_format::links::follow_move(markdown, before, page, from, to)
+        })
+    }
+
     pub fn set_text(&mut self, id: u64, markdown: &str, height: f64) -> bool {
         self.0.set_text(StrokeId(id), markdown, height)
     }
