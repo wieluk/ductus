@@ -19,11 +19,9 @@ ColumnLayout {
 
     spacing: 6
 
-    Label {
+    Note {
         Layout.topMargin: 8
         text: picker.title
-        color: Theme.textMuted
-        font.pixelSize: 12
     }
     RowLayout {
         Layout.fillWidth: true
@@ -58,15 +56,12 @@ ColumnLayout {
             text: qsTr("Up one folder")
             onClicked: picker.location = AppController.parentOf(picker.location)
         }
-        ListView {
+        AppListView {
             id: folderList
             objectName: "placeFolders"
             Layout.fillWidth: true
             Layout.preferredHeight: picker.alwaysOpen ? 200 : 150
-            clip: true
             model: picker.folders
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
             delegate: ItemDelegate {
                 required property var modelData
                 objectName: "placeFolder_" + modelData.name
@@ -79,21 +74,18 @@ ColumnLayout {
                 font.pixelSize: 13
                 rightPadding: 28
                 onClicked: picker.location = modelData.path
-                Label {
+                Note {
                     anchors.right: parent.right
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     text: "›"
-                    color: Theme.textMuted
                     font.pixelSize: 16
                 }
             }
-            Label {
+            Note {
                 anchors.centerIn: parent
                 visible: folderList.count === 0
                 text: qsTr("No folders in here")
-                color: Theme.textMuted
-                font.pixelSize: 12
             }
         }
     }

@@ -44,18 +44,21 @@ Rectangle {
         }
     }
 
+    component TitleButton: RibbonButton {
+        onTitleBar: true
+        implicitHeight: Theme.titleHeight - 4
+    }
+
     RowLayout {
         id: head
         x: 4
         height: parent.height
         spacing: 2
 
-        RibbonButton {
+        TitleButton {
             objectName: "appMenuButton"
             iconName: "menu"
             tip: qsTr("Menu")
-            onTitleBar: true
-            implicitHeight: Theme.titleHeight - 4
             onClicked: appMenu.popup(this, 0, height)
 
             AppMenu {
@@ -81,12 +84,10 @@ Rectangle {
             }
         }
 
-        RibbonButton {
+        TitleButton {
             objectName: "sidebarToggle"
             iconName: "sidebar"
             tip: qsTr("Show or hide notebooks (%1)").arg("Ctrl+\\")
-            onTitleBar: true
-            implicitHeight: Theme.titleHeight - 4
             onClicked: bar.sidebarToggled()
         }
     }
@@ -215,23 +216,19 @@ Rectangle {
             onClicked: bar.updateRequested()
         }
 
-        RibbonButton {
+        TitleButton {
             objectName: "undoButton"
             visible: bar.width >= 480 || bar.mobile
             iconName: "undo"
             tip: qsTr("Undo (Ctrl+Z)")
-            onTitleBar: true
-            implicitHeight: Theme.titleHeight - 4
             enabled: bar.canvas.canUndo
             onClicked: bar.canvas.undo()
         }
-        RibbonButton {
+        TitleButton {
             objectName: "redoButton"
             visible: bar.width >= 480 || bar.mobile
             iconName: "redo"
             tip: qsTr("Redo (Ctrl+Shift+Z)")
-            onTitleBar: true
-            implicitHeight: Theme.titleHeight - 4
             enabled: bar.canvas.canRedo
             onClicked: bar.canvas.redo()
         }

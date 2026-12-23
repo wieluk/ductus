@@ -43,13 +43,11 @@ AppDialog {
 
     contentItem: ColumnLayout {
         spacing: 10
-        Label {
+        Note {
             Layout.fillWidth: true
             Layout.preferredWidth: dialog.width - dialog.leftPadding - dialog.rightPadding
             text: qsTr("You have version %1.").arg(Updater.currentVersion)
-            color: Theme.textMuted
             font.pixelSize: 13
-            wrapMode: Text.WordWrap
         }
         // A Flickable, so the pen drags the notes too (see SettingsDialog's Section).
         Flickable {
@@ -80,15 +78,12 @@ AppDialog {
             value: Updater.progress
             onCancelled: Updater.cancel()
         }
-        Label {
+        Note {
             objectName: "updateStatus"
             Layout.fillWidth: true
             Layout.preferredWidth: dialog.width - dialog.leftPadding - dialog.rightPadding
             visible: dialog.acted && text.length > 0 && !Updater.downloading
             text: Updater.status
-            color: Theme.textMuted
-            font.pixelSize: 12
-            wrapMode: Text.WordWrap
         }
     }
 }

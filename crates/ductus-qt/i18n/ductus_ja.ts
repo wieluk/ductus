@@ -252,6 +252,33 @@
     </message>
 </context>
 <context>
+    <name>EraserMenu</name>
+    <message>
+        <source>Erase only what you touch</source>
+        <translation>触れた部分だけ消す</translation>
+    </message>
+    <message>
+        <source>Erase whole strokes</source>
+        <translation>線全体を消す</translation>
+    </message>
+    <message>
+        <source>Small eraser</source>
+        <translation>小さい消しゴム</translation>
+    </message>
+    <message>
+        <source>Medium eraser</source>
+        <translation>中くらいの消しゴム</translation>
+    </message>
+    <message>
+        <source>Large eraser</source>
+        <translation>大きい消しゴム</translation>
+    </message>
+    <message>
+        <source>Extra large eraser</source>
+        <translation>特大の消しゴム</translation>
+    </message>
+</context>
+<context>
     <name>HelpButton</name>
     <message>
         <source>Open the documentation</source>
@@ -1547,30 +1574,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>既定のバーに戻す</translation>
     </message>
     <message>
-        <source>Erase only what you touch</source>
-        <translation>触れた部分だけ消す</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>線全体を消す</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>小さい消しゴム</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>中くらいの消しゴム</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>大きい消しゴム</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>特大の消しゴム</translation>
-    </message>
-    <message>
         <source>Remove from the bar</source>
         <translation>バーから削除</translation>
     </message>
@@ -1766,30 +1769,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Notebook folder…</source>
         <translation>ノートのフォルダー…</translation>
-    </message>
-    <message>
-        <source>Erase only what you touch</source>
-        <translation>触れた部分だけ消す</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>線全体を消す</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>小さい消しゴム</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>中くらいの消しゴム</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>大きい消しゴム</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>特大の消しゴム</translation>
     </message>
     <message>
         <source>New page</source>

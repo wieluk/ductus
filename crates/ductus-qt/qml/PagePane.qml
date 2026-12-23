@@ -9,6 +9,7 @@ ColumnLayout {
 
     /// Declared by the window, which keeps its settings; it lies under this half's layers.
     required property InkCanvas canvas
+    required property ApplicationWindow window
     default property alias pageContent: area.data
     property alias mathSyntax: mathLayer.syntax
     property alias mathFavorites: mathLayer.favoritesJson
@@ -16,26 +17,16 @@ ColumnLayout {
     readonly property alias area: area
     /// Its top edge, below the tabs.
     readonly property real areaTop: areaRow.y
-    property bool pagesPanelVisible: false
-    /// On the side the pen bar isn't.
-    property bool pagesPanelLeft: false
     /// The ribbon, pen bar and keys act on this half.
     readonly property bool active: AppController.canvas === pane.canvas
     readonly property var pages: active ? AppController.openPages : AppController.otherPages
     readonly property string page: active ? AppController.currentPage : AppController.otherPage
-    property string pageTitle
-    property bool fullScreen: false
-    /// A short window (a phone held sideways) leaves out the location bar: the page needs the room.
-    property bool lowWindow: false
-    /// Beside another half: the active one is outlined.
-    property bool split: false
     /// Room the selection bar leaves for the pen bar.
     property real leftInset: 8
     property real rightInset: 8
     /// Where a dragged tab would go: "" nowhere, "pane" this half, "left" or "right" a new half there.
     property string dropHint
 
-    signal showInSidebar(string path, string view)
     signal newPageRequested()
     signal searchRequested(string text)
     signal tabDragged(string path, point scenePosition, bool dropped)
@@ -49,12 +40,12 @@ ColumnLayout {
 
     PageTabs {
         Layout.fillWidth: true
-        visible: pane.pages.length > 0 && !pane.fullScreen
+        visible: pane.pages.length > 0 && !pane.window.fullScreen
         pages: pane.pages
         current: pane.page
         preview: pane.active ? AppController.previewPage : AppController.otherPreview
         focused: pane.active
-        pageTitle: pane.active ? pane.pageTitle : AppController.displayName(pane.page)
+        pageTitle: pane.active ? pane.window.pageTitle : AppController.displayName(pane.page)
         onTabDragged: (path, scenePosition, dropped) => pane.tabDragged(path, scenePosition, dropped)
     }
 
@@ -62,15 +53,18 @@ ColumnLayout {
         objectName: pane.active ? "locationBar" : ""
         Layout.fillWidth: true
         page: pane.page
-        visible: pane.page.length > 0 && !pane.fullScreen && !pane.lowWindow
-        onShowRequested: (path, view) => pane.showInSidebar(path, view)
+        visible: pane.page.length > 0 && !pane.window.fullScreen
+                 // The page needs the room on a phone held sideways.
+                 && pane.window.height >= 560
+        onShowRequested: (path, view) => pane.window.showInSidebar(path, view)
     }
 
     RowLayout {
         id: areaRow
         Layout.fillWidth: true
         Layout.fillHeight: true
-        layoutDirection: pane.pagesPanelLeft ? Qt.RightToLeft : Qt.LeftToRight
+        // The pages panel goes on the side the pen bar isn't.
+        layoutDirection: pane.window.penBarRight ? Qt.RightToLeft : Qt.LeftToRight
         spacing: 0
 
         Item {
@@ -101,12 +95,10 @@ ColumnLayout {
                     font.pixelSize: 18
                     font.weight: Font.DemiBold
                 }
-                Label {
+                Note {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
                     text: qsTr("Pick a page in the notebook list, or start a new one.")
-                    color: Theme.textMuted
                     font.pixelSize: 13
                 }
                 RibbonButton {
@@ -160,7 +152,7 @@ ColumnLayout {
             // In a split, the half the ribbon and keys act on.
             Rectangle {
                 anchors.fill: parent
-                visible: pane.split && pane.active
+                visible: pane.window.split && pane.active
                 color: "transparent"
                 border.width: 2
                 border.color: Qt.alpha(Theme.accent, 0.6)
@@ -183,11 +175,11 @@ ColumnLayout {
             objectName: pane.active ? "pagesPanel" : ""
             Layout.preferredWidth: 156
             Layout.fillHeight: true
-            visible: pane.pagesPanelVisible && pane.canvas.enabled
+            visible: pane.window.pagesPanelVisible && pane.canvas.enabled
                      // On an endless page there are only bookmarks to show.
                      && (pane.canvas.sheetCount > 0 || pane.canvas.bookmarks.length > 0)
             canvas: pane.canvas
-            onLeft: pane.pagesPanelLeft
+            onLeft: pane.window.penBarRight
         }
     }
 }

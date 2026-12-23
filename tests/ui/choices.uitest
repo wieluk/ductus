@@ -1,0 +1,15 @@
+# Pressing the chosen one of several again leaves it marked, though nothing changes.
+size 1280 800
+click-item toolLasso
+click-item toolLasso
+expect-prop toolLasso checked true
+click-item toolPen
+expect-prop toolLasso checked false
+expect-prop toolPen checked true
+click-item tab_page
+click-item page_a4
+click-item page_a4
+expect-prop page_a4 checked true
+click-item page_endless
+expect-prop page_a4 checked false
+expect-prop page_endless checked true

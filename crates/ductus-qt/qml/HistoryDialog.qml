@@ -37,22 +37,16 @@ AppDialog {
 
     contentItem: ColumnLayout {
         spacing: 8
-        Label {
+        Note {
             Layout.fillWidth: true
             text: qsTr("Ductus keeps a version from each session and every 10 minutes while you work. Restoring keeps the current state as a version too.")
-            wrapMode: Text.WordWrap
-            color: Theme.textMuted
-            font.pixelSize: 12
         }
-        ListView {
+        AppListView {
             id: list
             objectName: "historyList"
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(320, Math.max(64, contentHeight))
-            clip: true
             model: dialog.versions
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
             delegate: Item {
                 id: item
                 required property var modelData
@@ -62,21 +56,9 @@ AppDialog {
                 RowLayout {
                     anchors.fill: parent
                     spacing: 8
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 1
-                        Label {
-                            Layout.fillWidth: true
-                            text: item.modelData.date.toLocaleString(Qt.locale(), Locale.ShortFormat)
-                            elide: Text.ElideRight
-                            color: Theme.text
-                            font.pixelSize: 13
-                        }
-                        Label {
-                            text: dialog.ago(item.modelData.date)
-                            color: Theme.textMuted
-                            font.pixelSize: 11
-                        }
+                    RowText {
+                        title: item.modelData.date.toLocaleString(Qt.locale(), Locale.ShortFormat)
+                        detail: dialog.ago(item.modelData.date)
                     }
                     RibbonButton {
                         objectName: "historyRestore" + item.index
@@ -97,14 +79,12 @@ AppDialog {
                     }
                 }
             }
-            Label {
+            Note {
                 anchors.centerIn: parent
                 width: list.width
                 visible: list.count === 0
                 horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
                 text: qsTr("No earlier versions yet. One is kept the first time it changes in a session.")
-                color: Theme.textMuted
                 font.pixelSize: 13
             }
         }

@@ -76,57 +76,53 @@ Item {
         })
     }
 
+    function boxOf(id) {
+        for (let i = 0; i < boxes.count; ++i)
+            if (boxes.itemAt(i)?.textId === id)
+                return boxes.itemAt(i)
+        return null
+    }
+
     function edit(id, place) {
-        editingId = id
-        for (let i = 0; i < boxes.count; ++i) {
-            const box = boxes.itemAt(i)
-            if (box && box.textId === id) {
-                activeEdit = box.edit
-                box.edit.forceActiveFocus()
-                place(box)
-                return
-            }
-        }
-        editingId = 0
+        const box = boxOf(id)
+        editingId = box ? id : 0
+        if (!box)
+            return
+        activeEdit = box.edit
+        box.edit.forceActiveFocus()
+        place(box)
     }
 
     /// Ticks the checkbox under a tap; false when there is none.
     function tick(position, id) {
-        for (let i = 0; i < boxes.count; ++i) {
-            const box = boxes.itemAt(i)
-            if (!box || box.textId !== id)
-                continue
-            const p = box.edit.mapFromItem(overlay.canvas, position.x, position.y)
-            if (!formatter.toggleCheckbox(box.edit.textDocument, p))
-                return false
-            canvas.setText(id, formatter.markdown(box.edit.textDocument), box.edit.contentHeight * box.docScale)
-            return true
-        }
-        return false
+        const box = boxOf(id)
+        if (!box || !formatter.toggleCheckbox(box.edit.textDocument, box.edit.mapFromItem(canvas, position)))
+            return false
+        canvas.setText(id, formatter.markdown(box.edit.textDocument), box.edit.contentHeight * box.docScale)
+        return true
     }
 
     signal searchRequested(string text)
 
     /// Follows the link under a tap, or searches for the tag there; false when there is neither.
     function follow(position, id, tagsToo) {
-        for (let i = 0; i < boxes.count; ++i) {
-            const box = boxes.itemAt(i)
-            if (!box || box.textId !== id)
-                continue
-            const p = box.edit.mapFromItem(overlay.canvas, position.x, position.y)
-            const url = box.edit.linkAt(p.x, p.y)
-            if (url.length > 0)
-                AppController.followLink(overlay.page, url)
-            // positionAt() finds the nearest letter, however far away.
-            const at = box.edit.positionAt(p.x, p.y)
-            const r = box.edit.positionToRectangle(at)
-            const near = p.y >= r.y && p.y <= r.y + r.height && Math.abs(p.x - r.x) < 20
-            const tag = tagsToo && url.length === 0 && near ? box.edit.tagAt(at) : ""
-            if (tag.length > 0)
-                overlay.searchRequested(tag)
-            return url.length > 0 || tag.length > 0
+        const box = boxOf(id)
+        if (!box)
+            return false
+        const p = box.edit.mapFromItem(canvas, position)
+        const url = box.edit.linkAt(p.x, p.y)
+        if (url.length > 0) {
+            AppController.followLink(page, url)
+            return true
         }
-        return false
+        // positionAt() finds the nearest letter, however far away.
+        const at = box.edit.positionAt(p.x, p.y)
+        const r = box.edit.positionToRectangle(at)
+        const near = p.y >= r.y && p.y <= r.y + r.height && Math.abs(p.x - r.x) < 20
+        const tag = tagsToo && near ? box.edit.tagAt(at) : ""
+        if (tag.length > 0)
+            searchRequested(tag)
+        return tag.length > 0
     }
 
     function linkKey() {
@@ -164,7 +160,7 @@ Item {
                 return
             if (id > 0) {
                 overlay.edit(id, box => {
-                    const p = box.edit.mapFromItem(overlay.canvas, position.x, position.y)
+                    const p = box.edit.mapFromItem(overlay.canvas, position)
                     box.edit.cursorPosition = box.edit.positionAt(p.x, p.y)
                 })
             } else {
@@ -180,13 +176,21 @@ Item {
         function onTextDraftRequested() { overlay.commitDraft() }
     }
 
+    component EditFrame: Rectangle {
+        anchors.fill: parent
+        anchors.margins: -4
+        color: "transparent"
+        radius: 3
+        border.width: 1
+        border.color: Theme.accent
+    }
+
     // Inline components can't see this file's ids.
     component BoxEdit: TextEdit {
         id: boxEdit
+        required property TextFormatter format
         signal finished()
-        signal boldRequested()
-        signal italicRequested()
-        signal underlineRequested()
+        signal linkRequested()
         textFormat: TextEdit.MarkdownText
         wrapMode: TextEdit.Wrap
         font.pixelSize: 16
@@ -196,7 +200,6 @@ Item {
         property alias darkPage: marks.darkPage
         property alias missingLinks: marks.missingLinks
         function tagAt(position) { return marks.tagAt(position) }
-        signal linkRequested()
         TextMarks {
             id: marks
             document: boxEdit.textDocument
@@ -205,20 +208,23 @@ Item {
         persistentSelection: true
         transformOrigin: Item.TopLeft
         Keys.onEscapePressed: boxEdit.finished()
-        signal spaceTyped(var event)
         // Outside a text box this key searches.
         Keys.onShortcutOverride: (event) => event.accepted = event.key === Qt.Key_K && event.modifiers === Qt.ControlModifier
         Keys.onPressed: (event) => {
             if (event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier) {
-                boxEdit.spaceTyped(event)
+                event.accepted = format.autoFormat()
                 return
             }
             if (!(event.modifiers & Qt.ControlModifier))
                 return
-            if (event.key === Qt.Key_B) { boxEdit.boldRequested(); event.accepted = true }
-            else if (event.key === Qt.Key_I) { boxEdit.italicRequested(); event.accepted = true }
-            else if (event.key === Qt.Key_U) { boxEdit.underlineRequested(); event.accepted = true }
-            else if (event.key === Qt.Key_K) { boxEdit.linkRequested(); event.accepted = true }
+            switch (event.key) {
+            case Qt.Key_B: format.toggleBold(); break
+            case Qt.Key_I: format.toggleItalic(); break
+            case Qt.Key_U: format.toggleUnderline(); break
+            case Qt.Key_K: linkRequested(); break
+            default: return
+            }
+            event.accepted = true
         }
     }
 
@@ -267,19 +273,12 @@ Item {
             width: boxWidth
             height: editing ? edit.contentHeight * zoomScale : boxHeight
 
-            Rectangle {
-                visible: box.editing
-                anchors.fill: parent
-                anchors.margins: -4
-                color: "transparent"
-                radius: 3
-                border.width: 1
-                border.color: Theme.accent
-            }
+            EditFrame { visible: box.editing }
 
             BoxEdit {
                 id: edit
                 objectName: "textEdit_" + box.textId
+                format: formatter
                 darkPage: overlay.canvas.darkPages
                 color: overlay.ink
                 width: box.boxWidth / box.zoomScale
@@ -294,10 +293,6 @@ Item {
                 onLinkRequested: overlay.linkKey()
                 onLinkActivated: (url) => AppController.followLink(overlay.page, url)
                 onFinished: overlay.commit()
-                onBoldRequested: formatter.toggleBold()
-                onSpaceTyped: (event) => event.accepted = formatter.autoFormat()
-                onItalicRequested: formatter.toggleItalic()
-                onUnderlineRequested: formatter.toggleUnderline()
                 // Another machine's fonts may lay the same text out differently.
                 onContentHeightChanged: if (overlay.canvas && !box.editing && contentHeight > 0)
                     overlay.canvas.setTextHeight(box.textId, contentHeight * box.docScale)
@@ -319,17 +314,11 @@ Item {
         width: overlay.newWidth * overlay.canvas.zoom
         height: Math.max(newEdit.contentHeight, overlay.fontSize * 1.3) * overlay.canvas.zoom
 
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -4
-            color: "transparent"
-            radius: 3
-            border.width: 1
-            border.color: Theme.accent
-        }
+        EditFrame {}
         BoxEdit {
             id: newEdit
             objectName: "newTextEdit"
+            format: formatter
             darkPage: overlay.canvas.darkPages
             color: overlay.ink
             width: overlay.newWidth
@@ -344,37 +333,28 @@ Item {
                             && !linkDialog.visible)
                         overlay.commit()
                 })
-            onBoldRequested: formatter.toggleBold()
-            onItalicRequested: formatter.toggleItalic()
-            onUnderlineRequested: formatter.toggleUnderline()
-            onSpaceTyped: (event) => event.accepted = formatter.autoFormat()
         }
     }
 
     TextFormatter {
         id: formatter
-        document: overlay.activeEdit ? overlay.activeEdit.textDocument : null
-        selectionStart: overlay.activeEdit ? overlay.activeEdit.selectionStart : 0
-        selectionEnd: overlay.activeEdit ? overlay.activeEdit.selectionEnd : 0
-        cursorPosition: overlay.activeEdit ? overlay.activeEdit.cursorPosition : 0
+        document: overlay.activeEdit?.textDocument ?? null
+        selectionStart: overlay.activeEdit?.selectionStart ?? 0
+        selectionEnd: overlay.activeEdit?.selectionEnd ?? 0
+        cursorPosition: overlay.activeEdit?.cursorPosition ?? 0
     }
 
-    Rectangle {
+    PopupFrame {
         id: formatBar
         objectName: "textFormatBar"
         z: overlay.topZ + 1
-        readonly property Item target: overlay.editingId === -1 ? newBox
-                                       : (overlay.activeEdit ? overlay.activeEdit.parent : null)
+        readonly property Item target: overlay.editingId === -1 ? newBox : overlay.activeEdit?.parent ?? null
         visible: overlay.activeEdit !== null && target !== null
         x: target ? Math.max(overlay.leftInset, Math.min(target.x, overlay.width - width - overlay.rightInset)) : 0
         y: target ? (target.y - height - 12 >= 8 ? target.y - height - 12
                                                   : target.y + target.height + 12) : 0
         width: Math.min(formatRow.implicitWidth + 12, overlay.width - overlay.leftInset - overlay.rightInset)
         height: formatRow.implicitHeight + 8
-        radius: 10
-        color: Theme.popup
-        border.width: 1
-        border.color: Theme.ribbonBorder
 
         component FormatButton: RibbonButton {
             implicitWidth: 34
@@ -459,7 +439,7 @@ Item {
                                 required property int index
                                 objectName: "formatSize" + index
                                 text: modelData
-                                checkable: true
+                                choice: true
                                 checked: formatter.size === index
                                 onTriggered: formatter.setSize(index)
                             }

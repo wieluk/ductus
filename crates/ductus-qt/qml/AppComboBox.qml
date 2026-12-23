@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import Ductus
 
 ComboBox {
@@ -18,11 +17,11 @@ ComboBox {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
-    indicator: IconImage {
+    indicator: Icon {
+        size: 14
         x: box.width - width - 8
         y: (box.height - height) / 2
-        source: Qt.resolvedUrl("icons/chevron.svg")
-        sourceSize: Qt.size(14, 14)
+        icon: "chevron"
         rotation: 90
         color: box.enabled ? Theme.textMuted : Theme.textDisabled
     }
@@ -66,19 +65,11 @@ ComboBox {
         bottomPadding: 6
         leftPadding: 0
         rightPadding: 0
-        contentItem: ListView {
-            clip: true
+        contentItem: AppListView {
             implicitHeight: contentHeight
             model: box.delegateModel
             currentIndex: box.highlightedIndex
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
         }
-        background: Rectangle {
-            radius: 8
-            color: Theme.popup
-            border.width: 1
-            border.color: Theme.ribbonBorder
-        }
+        background: PopupFrame { radius: 8 }
     }
 }

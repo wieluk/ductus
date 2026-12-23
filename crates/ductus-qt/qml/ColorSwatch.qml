@@ -2,25 +2,17 @@ import QtQuick
 import QtQuick.Controls
 import Ductus
 
-AbstractButton {
+TipButton {
     id: control
 
     property color swatch
     property bool selected: false
-    property string tip: swatch.toString()
 
     implicitWidth: 28
     implicitHeight: 28
-    focusPolicy: Qt.NoFocus
+    tip: swatch.toString()
     opacity: enabled ? 1 : 0.35
 
-    // Hidden once pressed, until the pointer leaves.
-    property bool tipDismissed: false
-    onPressed: tipDismissed = true
-    onHoveredChanged: if (!hovered) tipDismissed = false
-    ToolTip.visible: hovered && !tipDismissed
-    ToolTip.delay: 600
-    ToolTip.text: tip
 
     contentItem: Item {}
     background: Item {

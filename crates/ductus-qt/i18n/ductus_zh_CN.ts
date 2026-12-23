@@ -252,6 +252,33 @@
     </message>
 </context>
 <context>
+    <name>EraserMenu</name>
+    <message>
+        <source>Erase only what you touch</source>
+        <translation>只擦除触碰到的部分</translation>
+    </message>
+    <message>
+        <source>Erase whole strokes</source>
+        <translation>擦除整条笔画</translation>
+    </message>
+    <message>
+        <source>Small eraser</source>
+        <translation>小号橡皮擦</translation>
+    </message>
+    <message>
+        <source>Medium eraser</source>
+        <translation>中号橡皮擦</translation>
+    </message>
+    <message>
+        <source>Large eraser</source>
+        <translation>大号橡皮擦</translation>
+    </message>
+    <message>
+        <source>Extra large eraser</source>
+        <translation>特大橡皮擦</translation>
+    </message>
+</context>
+<context>
     <name>HelpButton</name>
     <message>
         <source>Open the documentation</source>
@@ -1547,30 +1574,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>恢复默认笔栏</translation>
     </message>
     <message>
-        <source>Erase only what you touch</source>
-        <translation>只擦除触碰到的部分</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>擦除整条笔画</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>小号橡皮擦</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>中号橡皮擦</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>大号橡皮擦</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>特大橡皮擦</translation>
-    </message>
-    <message>
         <source>Remove from the bar</source>
         <translation>从栏中移除</translation>
     </message>
@@ -1766,30 +1769,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Notebook folder…</source>
         <translation>笔记本文件夹…</translation>
-    </message>
-    <message>
-        <source>Erase only what you touch</source>
-        <translation>只擦除触碰到的部分</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>擦除整条笔画</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>小号橡皮擦</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>中号橡皮擦</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>大号橡皮擦</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>特大橡皮擦</translation>
     </message>
     <message>
         <source>New page</source>

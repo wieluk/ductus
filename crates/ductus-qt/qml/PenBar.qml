@@ -1,10 +1,9 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Ductus
 
-Rectangle {
+PopupFrame {
     id: bar
 
     required property InkCanvas canvas
@@ -26,14 +25,16 @@ Rectangle {
     signal pictureRequested()
     signal fullScreenToggled()
 
+    /// `mode`: the canvas tool it picks; the others act.
     readonly property var tools: [
-        { tool: "lasso", icon: "lasso", label: qsTr("Lasso") },
-        { tool: "hand", icon: "hand", label: qsTr("Hand: move text, formulas and pictures, or scroll") },
-        { tool: "eraser", icon: "eraser", label: qsTr("Eraser") },
-        { tool: "space", icon: "space", label: qsTr("Insert space") },
-        { tool: "text", icon: "text", label: qsTr("Text") },
-        { tool: "math", icon: "math", label: qsTr("Math") },
-        { tool: "selectText", icon: "select-text", label: qsTr("Select PDF text") },
+        { tool: "lasso", mode: InkCanvas.Lasso, icon: "lasso", label: qsTr("Lasso") },
+        { tool: "hand", mode: InkCanvas.Hand, icon: "hand",
+          label: qsTr("Hand: move text, formulas and pictures, or scroll") },
+        { tool: "eraser", mode: InkCanvas.Eraser, icon: "eraser", label: qsTr("Eraser") },
+        { tool: "space", mode: InkCanvas.Space, icon: "space", label: qsTr("Insert space") },
+        { tool: "text", mode: InkCanvas.Text, icon: "text", label: qsTr("Text") },
+        { tool: "math", mode: InkCanvas.Math, icon: "math", label: qsTr("Math") },
+        { tool: "selectText", mode: InkCanvas.SelectText, icon: "select-text", label: qsTr("Select PDF text") },
         { tool: "screenshot", icon: "screenshot", label: qsTr("Screenshot") },
         { tool: "picture", icon: "image", label: qsTr("Picture…") },
         { tool: "paste", icon: "paste", label: qsTr("Paste") },
@@ -104,15 +105,10 @@ Rectangle {
             && (hl || (p.pattern || "solid") === canvas.penPattern)
     }
 
-    function toolChecked(name) {
-        switch (name) {
-        case "lasso": return canvas.shownTool === InkCanvas.Lasso
-        case "hand": return canvas.shownTool === InkCanvas.Hand
-        case "eraser": return canvas.shownTool === InkCanvas.Eraser
-        case "space": return canvas.shownTool === InkCanvas.Space
-        case "text": return canvas.shownTool === InkCanvas.Text
-        case "math": return canvas.shownTool === InkCanvas.Math
-        case "selectText": return canvas.shownTool === InkCanvas.SelectText
+    function toolChecked(info) {
+        if (info.mode !== undefined)
+            return canvas.shownTool === info.mode
+        switch (info.tool) {
         case "shapes": return canvas.shapeAssist
         case "ruler": return canvas.rulerVisible
         case "touch": return canvas.touchMode === 2
@@ -120,15 +116,12 @@ Rectangle {
         }
     }
 
-    function runTool(name) {
-        switch (name) {
-        case "lasso": canvas.tool = InkCanvas.Lasso; break
-        case "hand": canvas.tool = InkCanvas.Hand; break
-        case "eraser": canvas.tool = InkCanvas.Eraser; break
-        case "space": canvas.tool = InkCanvas.Space; break
-        case "text": canvas.tool = InkCanvas.Text; break
-        case "math": canvas.tool = InkCanvas.Math; break
-        case "selectText": canvas.tool = InkCanvas.SelectText; break
+    function runTool(info) {
+        if (info.mode !== undefined) {
+            canvas.tool = info.mode
+            return
+        }
+        switch (info.tool) {
         case "screenshot": screenshotRequested(); break
         case "picture": pictureRequested(); break
         case "paste": canvas.paste(); break
@@ -173,8 +166,19 @@ Rectangle {
         store(list)
     }
 
-    function add(item) {
-        store(items.concat([item]))
+    function add(item) { store(items.concat([item])) }
+
+    function addPen(pen) {
+        add(pen)
+        apply(pen)
+    }
+
+    /// The tool a menu is open for.
+    property int menuIndex: -1
+    function openToolMenu(index, item) {
+        menuIndex = index
+        const menu = items[index].tool === "eraser" ? eraserMenu : toolMenu
+        menu.popup(item, onRight ? -menu.width : item.width, 0)
     }
 
     function openEditor(index, anchor) {
@@ -206,10 +210,6 @@ Rectangle {
 
     width: 48
     implicitHeight: column.implicitHeight + footer.implicitHeight + 12
-    radius: 10
-    color: Theme.popup
-    border.width: 1
-    border.color: Theme.ribbonBorder
 
     // A short window (a phone held sideways) scrolls the tools instead of cutting them off;
     // undo, redo and + stay put below them.
@@ -266,7 +266,7 @@ Rectangle {
                         color: Theme.separator
                     }
 
-                    AbstractButton {
+                    TipButton {
                         id: item
                         readonly property var modelData: cell.modelData
                         readonly property int index: cell.index
@@ -279,34 +279,29 @@ Rectangle {
                         readonly property var info: isTool ? bar.toolInfo(modelData.tool) : null
                         readonly property color ink: bar.canvas.darkPages && modelData.type === "pen" ? bar.canvas.pageColor(modelData.color)
                                                                                      : modelData.color ?? "transparent"
-                        readonly property bool active: isTool ? bar.toolChecked(modelData.tool)
+                        readonly property bool active: isTool ? bar.toolChecked(info)
                                                               : bar.isActive(modelData)
                         readonly property bool dragged: bar.dragFrom === index
+                        readonly property bool solid: (modelData.pattern || "solid") === "solid"
                         objectName: bar.itemName(modelData)
                         y: cell.divided ? 9 : 0
                         width: Theme.buttonSize
                         height: Theme.buttonSize
-                        focusPolicy: Qt.NoFocus
                         onClicked: {
                             if (bar.arranging)
                                 return
                             if (isTool && modelData.tool === "eraser" && active)
-                                toolMenu.show(index, item)   // Tapping the active eraser sets it up.
+                                bar.openToolMenu(index, item)   // Tapping the active eraser sets it up.
                             else if (isTool)
-                                bar.runTool(modelData.tool)
+                                bar.runTool(info)
                             else if (active)
                                 bar.openEditor(index, item)   // Tapping the active pen edits it.
                             else
                                 bar.apply(modelData)
                         }
-                        property bool tipDismissed: false
-                        onPressed: tipDismissed = true
-                        onHoveredChanged: if (!hovered) tipDismissed = false
-                        ToolTip.visible: hovered && !tipDismissed && !bar.arranging
-                        ToolTip.delay: 600
-                        ToolTip.text: isTool ? info.label
-                                             : (highlighter ? qsTr("Highlighter") : qsTr("Pen")) + " · " + modelData.width
-                        Accessible.name: ToolTip.text
+                        quiet: bar.arranging
+                        tip: isTool ? info.label
+                                    : (highlighter ? qsTr("Highlighter") : qsTr("Pen")) + " · " + modelData.width
 
                         // The others make room while one is dragged past them.
                         transform: Translate {
@@ -345,7 +340,7 @@ Rectangle {
                         TapHandler {
                             enabled: !bar.arranging
                             acceptedButtons: Qt.RightButton
-                            onTapped: item.isTool ? toolMenu.show(item.index, item)
+                            onTapped: item.isTool ? bar.openToolMenu(item.index, item)
                                                   : bar.openEditor(item.index, item)
                         }
                         // Holding an item starts arranging, as on a phone's home screen.
@@ -364,8 +359,7 @@ Rectangle {
                         }
                         contentItem: Item {
                             LinePatternIcon {
-                                visible: !item.isTool && !item.highlighter
-                                         && (item.modelData.pattern || "solid") !== "solid"
+                                visible: !item.isTool && !item.highlighter && !item.solid
                                 anchors.centerIn: parent
                                 rotation: -35
                                 pattern: item.modelData.pattern || "solid"
@@ -374,7 +368,7 @@ Rectangle {
                             // A light halo keeps dark pens visible on the dark bar, without a white chip.
                             Rectangle {
                                 visible: Theme.dark && !item.isTool
-                                         && (item.highlighter || !bar.canvas.darkPages && (item.modelData.pattern || "solid") === "solid")
+                                         && (item.highlighter || !bar.canvas.darkPages && item.solid)
                                 anchors.centerIn: parent
                                 width: 26
                                 height: item.swatchHeight + 4
@@ -383,8 +377,7 @@ Rectangle {
                                 color: Qt.rgba(1, 1, 1, 0.32)
                             }
                             Rectangle {
-                                visible: !item.isTool && (item.highlighter
-                                         || (item.modelData.pattern || "solid") === "solid")
+                                visible: !item.isTool && (item.highlighter || item.solid)
                                 anchors.centerIn: parent
                                 width: 22
                                 height: item.swatchHeight
@@ -393,13 +386,11 @@ Rectangle {
                                 color: item.ink
                                 opacity: item.highlighter ? 0.6 : 1
                             }
-                            IconImage {
+                            Icon {
                                 visible: item.isTool
                                 anchors.centerIn: parent
-                                width: 20
-                                height: 20
-                                sourceSize: Qt.size(20, 20)
-                                source: item.isTool ? Qt.resolvedUrl("icons/" + item.info.icon + ".svg") : ""
+                                size: 20
+                                icon: item.info?.icon ?? ""
                                 color: Theme.text
                             }
                         }
@@ -420,9 +411,9 @@ Rectangle {
                                 border.width: 1
                                 border.color: Theme.separator
                             }
-                            contentItem: IconImage {
-                                source: Qt.resolvedUrl("icons/close.svg")
-                                sourceSize: Qt.size(10, 10)
+                            contentItem: Icon {
+                                size: 10
+                                icon: "close"
                                 color: Theme.text
                             }
                         }
@@ -458,12 +449,11 @@ Rectangle {
             Accessible.name: end.atEnd ? qsTr("More") : qsTr("Back")
             onClicked: barScroller.scrollBy((end.atEnd ? 1 : -1) * barScroller.height * 0.7)
             contentItem: Item {
-                IconImage {
+                Icon {
+                    size: 14
                     anchors.centerIn: parent
-                    source: Qt.resolvedUrl("icons/chevron.svg")
-                    sourceSize: Qt.size(14, 14)
+                    icon: "chevron"
                     rotation: end.atEnd ? 90 : -90
-                    color: Theme.textMuted
                 }
             }
             background: Rectangle {
@@ -482,11 +472,10 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 2
 
-        Rectangle {
+        Item {
             x: 6
             width: Theme.buttonSize - 12
             height: 9
-            color: "transparent"
             Rectangle {
                 y: 4
                 width: parent.width
@@ -545,18 +534,12 @@ Rectangle {
         AppMenuItem {
             objectName: "addPen"
             text: qsTr("New pen")
-            onTriggered: {
-                bar.add({ type: "pen", color: "#1f4fd1", width: 2 })
-                bar.apply(bar.items[bar.items.length - 1])
-            }
+            onTriggered: bar.addPen({ type: "pen", color: "#1f4fd1", width: 2 })
         }
         AppMenuItem {
             objectName: "addHighlighter"
             text: qsTr("New highlighter")
-            onTriggered: {
-                bar.add({ type: "highlighter", color: "#ffd91a", width: 18 })
-                bar.apply(bar.items[bar.items.length - 1])
-            }
+            onTriggered: bar.addPen({ type: "highlighter", color: "#ffd91a", width: 18 })
         }
         AppMenuSeparator {}
         Repeater {
@@ -590,81 +573,34 @@ Rectangle {
         }
     }
 
+    component RemoveItem: AppMenuItem {
+        objectName: "toolRemove"
+        text: qsTr("Remove from the bar")
+        onTriggered: bar.remove(bar.menuIndex)
+    }
     AppMenu {
         id: toolMenu
-        property int index: -1
-        readonly property bool eraser: index >= 0 && index < bar.items.length
-                                       && bar.items[index].tool === "eraser"
-        function show(index, item) {
-            toolMenu.index = index
-            popup(item, bar.onRight ? -width : item.width, 0)
-        }
-        // The eraser's own settings come first.
-        AppMenuItem {
-            objectName: "barEraserPartial"
-            visible: toolMenu.eraser
-            text: qsTr("Erase only what you touch")
-            checkable: true
-            checked: !bar.canvas.eraserWholeStrokes
-            onTriggered: {
-                bar.canvas.eraserWholeStrokes = false
-                bar.canvas.tool = InkCanvas.Eraser
-            }
-        }
-        AppMenuItem {
-            objectName: "barEraserWhole"
-            visible: toolMenu.eraser
-            text: qsTr("Erase whole strokes")
-            checkable: true
-            checked: bar.canvas.eraserWholeStrokes
-            onTriggered: {
-                bar.canvas.eraserWholeStrokes = true
-                bar.canvas.tool = InkCanvas.Eraser
-            }
-        }
-        Repeater {
-            model: [{ size: 4, label: qsTr("Small eraser") }, { size: 8, label: qsTr("Medium eraser") },
-                    { size: 16, label: qsTr("Large eraser") }, { size: 30, label: qsTr("Extra large eraser") }]
-            delegate: AppMenuItem {
-                required property var modelData
-                objectName: "barEraserSize" + modelData.size
-                visible: toolMenu.eraser
-                text: modelData.label
-                checkable: true
-                checked: bar.canvas.eraserSize === modelData.size
-                onTriggered: {
-                    bar.canvas.eraserSize = modelData.size
-                    bar.canvas.tool = InkCanvas.Eraser
-                }
-            }
-        }
-        AppMenuSeparator {
-            visible: toolMenu.eraser
-        }
-        AppMenuItem {
-            objectName: "toolRemove"
-            text: qsTr("Remove from the bar")
-            onTriggered: bar.remove(toolMenu.index)
-        }
+        RemoveItem {}
     }
-
+    EraserMenu {
+        id: eraserMenu
+        canvas: bar.canvas
+        namePrefix: "barEraser"
+        AppMenuSeparator {}
+        RemoveItem {}
+    }
 
     Popup {
         id: editor
         objectName: "penEditor"
         property int index: -1
-        readonly property var pen: index >= 0 && index < bar.items.length ? bar.items[index] : null
-        readonly property bool highlighter: pen !== null && pen.type === "highlighter"
+        readonly property var pen: bar.items[index] ?? null
+        readonly property bool highlighter: pen?.type === "highlighter"
         width: 264
         padding: 12
         modal: false
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle {
-            radius: 10
-            color: Theme.popup
-            border.width: 1
-            border.color: Theme.ribbonBorder
-        }
+        background: PopupFrame {}
 
         contentItem: ColumnLayout {
             spacing: 10
@@ -678,8 +614,8 @@ Rectangle {
                         required property var modelData
                         objectName: "editorType_" + modelData.type
                         text: modelData.label
-                        checkable: true
-                        checked: editor.pen !== null && editor.pen.type === modelData.type
+                        choice: true
+                        checked: editor.pen?.type === modelData.type
                         onClicked: {
                             if (editor.pen.type === modelData.type)
                                 return
@@ -696,9 +632,9 @@ Rectangle {
                 id: editorOptions
                 namePrefix: "editor"
                 highlighter: editor.highlighter
-                color: editor.pen !== null ? editor.pen.color : "black"
-                strokeWidth: editor.pen !== null ? editor.pen.width : 0
-                pattern: editor.pen !== null ? editor.pen.pattern || "solid" : "solid"
+                color: editor.pen?.color ?? "black"
+                strokeWidth: editor.pen?.width ?? 0
+                pattern: editor.pen?.pattern ?? "solid"
                 onPicked: (change) => bar.update(editor.index, change)
             }
 

@@ -254,6 +254,33 @@
     </message>
 </context>
 <context>
+    <name>EraserMenu</name>
+    <message>
+        <source>Erase only what you touch</source>
+        <translation>Nur Berührtes radieren</translation>
+    </message>
+    <message>
+        <source>Erase whole strokes</source>
+        <translation>Ganze Striche radieren</translation>
+    </message>
+    <message>
+        <source>Small eraser</source>
+        <translation>Kleiner Radierer</translation>
+    </message>
+    <message>
+        <source>Medium eraser</source>
+        <translation>Mittlerer Radierer</translation>
+    </message>
+    <message>
+        <source>Large eraser</source>
+        <translation>Großer Radierer</translation>
+    </message>
+    <message>
+        <source>Extra large eraser</source>
+        <translation>Sehr großer Radierer</translation>
+    </message>
+</context>
+<context>
     <name>HelpButton</name>
     <message>
         <source>Open the documentation</source>
@@ -1554,30 +1581,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Standardleiste wiederherstellen</translation>
     </message>
     <message>
-        <source>Erase only what you touch</source>
-        <translation>Nur Berührtes radieren</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Ganze Striche radieren</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Kleiner Radierer</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Mittlerer Radierer</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Großer Radierer</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Sehr großer Radierer</translation>
-    </message>
-    <message>
         <source>Remove from the bar</source>
         <translation>Aus der Leiste entfernen</translation>
     </message>
@@ -1773,30 +1776,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Notebook folder…</source>
         <translation>Notizbuchordner…</translation>
-    </message>
-    <message>
-        <source>Erase only what you touch</source>
-        <translation>Nur Berührtes radieren</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Ganze Striche radieren</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Kleiner Radierer</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Mittlerer Radierer</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Großer Radierer</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Sehr großer Radierer</translation>
     </message>
     <message>
         <source>New page</source>

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Ductus
 
@@ -11,7 +10,7 @@ AppDialog {
     property var rows: []
 
     function show() {
-        rows = AppController.trashRows()
+        reload()
         open()
     }
 
@@ -28,22 +27,16 @@ AppDialog {
 
     contentItem: ColumnLayout {
         spacing: 8
-        Label {
+        Note {
             Layout.fillWidth: true
             text: qsTr("Deleted items stay here, on this device, until you delete them for good.")
-            wrapMode: Text.WordWrap
-            color: Theme.textMuted
-            font.pixelSize: 12
         }
-        ListView {
+        AppListView {
             id: list
             objectName: "trashList"
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(320, Math.max(64, contentHeight))
-            clip: true
             model: dialog.rows
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
             delegate: Item {
                 id: item
                 required property var modelData
@@ -53,37 +46,16 @@ AppDialog {
                 RowLayout {
                     anchors.fill: parent
                     spacing: 8
-                    IconImage {
-                        Layout.preferredWidth: 18
-                        Layout.preferredHeight: 18
-                        source: Qt.resolvedUrl("icons/" + (item.modelData.kind === "folder" ? "folder"
-                                                          : item.modelData.kind === "pdf" ? "pdf" : "page") + ".svg")
-                        sourceSize: Qt.size(18, 18)
-                        color: Theme.textMuted
+                    Icon {
+                        size: 18
+                        icon: ["folder", "pdf"].includes(item.modelData.kind) ? item.modelData.kind : "page"
                     }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 1
-                        Label {
-                            Layout.fillWidth: true
-                            text: item.modelData.name
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            color: Theme.text
-                            font.pixelSize: 13
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: {
-                                AppController.libraryPath // displayName() follows it.
-                                const from = item.modelData.location.length > 0 ? item.modelData.location
-                                                                                : AppController.displayName("")
-                                return qsTr("From %1 · %2").arg(from)
-                                    .arg(item.modelData.deleted.toLocaleString(Qt.locale(), Locale.ShortFormat))
-                            }
-                            elide: Text.ElideMiddle
-                            color: Theme.textMuted
-                            font.pixelSize: 11
+                    RowText {
+                        title: item.modelData.name
+                        detail: {
+                            AppController.libraryPath // displayName() follows it.
+                            return qsTr("From %1 · %2").arg(item.modelData.location || AppController.displayName(""))
+                                .arg(item.modelData.deleted.toLocaleString(Qt.locale(), Locale.ShortFormat))
                         }
                     }
                     RibbonButton {
@@ -105,11 +77,10 @@ AppDialog {
                     }
                 }
             }
-            Label {
+            Note {
                 anchors.centerIn: parent
                 visible: list.count === 0
                 text: qsTr("The trash is empty.")
-                color: Theme.textMuted
                 font.pixelSize: 13
             }
         }

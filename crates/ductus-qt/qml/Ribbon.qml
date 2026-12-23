@@ -21,6 +21,13 @@ Rectangle {
         color: Theme.ribbonBorder
     }
 
+    /// `change` holds a color, width or pattern.
+    function changePen(pen, change, tool) {
+        for (const what in change)
+            canvas[pen + what[0].toUpperCase() + what.slice(1)] = change[what]
+        canvas.tool = tool
+    }
+
     function openBelow(popup, item) {
         const at = item.mapToItem(ribbon, 0, item.height)
         popup.x = at.x
@@ -55,31 +62,32 @@ Rectangle {
         rotation: 90
     }
 
+    component ToolChoice: RibbonButton {
+        required property int tool
+        choice: true
+        checked: ribbon.canvas.shownTool === tool
+        onClicked: ribbon.canvas.tool = tool
+    }
+
     component ToolButtons: RowLayout {
         spacing: 2
-        RibbonButton {
+        ToolChoice {
             objectName: "toolLasso"
             iconName: "lasso"
             tip: qsTr("Lasso: circle ink to select it, then drag, copy or delete it")
-            checkable: true
-            checked: ribbon.canvas.shownTool === InkCanvas.Lasso
-            onClicked: ribbon.canvas.tool = InkCanvas.Lasso
+            tool: InkCanvas.Lasso
         }
-        RibbonButton {
+        ToolChoice {
             objectName: "toolHand"
             iconName: "hand"
             tip: qsTr("Hand: drag text, formulas and pictures to move them, their corners to resize; elsewhere it scrolls")
-            checkable: true
-            checked: ribbon.canvas.shownTool === InkCanvas.Hand
-            onClicked: ribbon.canvas.tool = InkCanvas.Hand
+            tool: InkCanvas.Hand
         }
-        RibbonButton {
+        ToolChoice {
             objectName: "toolPen"
             iconName: "pen"
             tip: qsTr("Pen")
-            checkable: true
-            checked: ribbon.canvas.shownTool === InkCanvas.Pen
-            onClicked: ribbon.canvas.tool = InkCanvas.Pen
+            tool: InkCanvas.Pen
             ColorMark { color: ribbon.canvas.darkPages ? ribbon.canvas.pageColor(ribbon.canvas.penColor) : ribbon.canvas.penColor }
         }
         OptionsButton {
@@ -87,13 +95,11 @@ Rectangle {
             tip: qsTr("Pen color, width and line")
             onClicked: ribbon.openBelow(penPopup, this)
         }
-        RibbonButton {
+        ToolChoice {
             objectName: "toolHighlighter"
             iconName: "highlighter"
             tip: qsTr("Highlighter")
-            checkable: true
-            checked: ribbon.canvas.shownTool === InkCanvas.Highlighter
-            onClicked: ribbon.canvas.tool = InkCanvas.Highlighter
+            tool: InkCanvas.Highlighter
             ColorMark { color: ribbon.canvas.highlighterColor }
         }
         OptionsButton {
@@ -101,53 +107,49 @@ Rectangle {
             tip: qsTr("Highlighter color and width")
             onClicked: ribbon.openBelow(highlighterPopup, this)
         }
-        RibbonButton {
+        ToolChoice {
             objectName: "toolEraser"
             iconName: "eraser"
             tip: ribbon.canvas.eraserWholeStrokes
                  ? qsTr("Eraser: removes whole strokes (also: pen eraser end or barrel button)")
                  : qsTr("Eraser: removes the ink it touches (also: pen eraser end or barrel button)")
-            checkable: true
-            checked: ribbon.canvas.shownTool === InkCanvas.Eraser
-            onClicked: ribbon.canvas.tool = InkCanvas.Eraser
+            tool: InkCanvas.Eraser
         }
         OptionsButton {
             objectName: "eraserOptions"
             tip: qsTr("Eraser options")
             onClicked: eraserMenu.popup(this, 0, height)
         }
-        RibbonButton {
+        ToolChoice {
             objectName: "toolSpace"
             iconName: "space"
             tip: qsTr("Insert space: drag down to push everything below the pen further down, or up to close a gap")
-            checkable: true
-            checked: ribbon.canvas.shownTool === InkCanvas.Space
-            onClicked: ribbon.canvas.tool = InkCanvas.Space
+            tool: InkCanvas.Space
         }
-        RibbonButton {
+        ToolChoice {
             objectName: "toolText"
             iconName: "text"
             tip: qsTr("Text: click on the page to type; click a text box to edit it")
-            checkable: true
-            checked: ribbon.canvas.shownTool === InkCanvas.Text
-            onClicked: ribbon.canvas.tool = InkCanvas.Text
+            tool: InkCanvas.Text
         }
-        RibbonButton {
+        ToolChoice {
             objectName: "toolSelectText"
             // Only a PDF has text to select.
             visible: ribbon.canvas.pageKind === "pdf" || checked
             iconName: "select-text"
             tip: qsTr("Select the PDF's text: drag over it to copy, highlight or search for it; double-click for a word")
-            checkable: true
-            checked: ribbon.canvas.shownTool === InkCanvas.SelectText
-            onClicked: ribbon.canvas.tool = InkCanvas.SelectText
+            tool: InkCanvas.SelectText
         }
     }
 
     component PatternButton: RibbonButton {
-        property string key
+        required property var modelData
+        readonly property string key: modelData.key
         objectName: "pattern_" + key
-        checkable: true
+        text: modelData.label
+        iconName: "pattern-" + key
+        tip: modelData.tip
+        choice: true
         enabled: ribbon.canvas.pageKind !== "pdf"
         checked: enabled && ribbon.canvas.pagePattern === key
         onClicked: ribbon.canvas.setPageStyle("", ribbon.canvas.pageLandscape, key)
@@ -167,44 +169,9 @@ Rectangle {
         }
     }
 
-    AppMenu {
+    EraserMenu {
         id: eraserMenu
-        AppMenuItem {
-            objectName: "eraserPartial"
-            text: qsTr("Erase only what you touch")
-            checkable: true
-            checked: !ribbon.canvas.eraserWholeStrokes
-            onTriggered: {
-                ribbon.canvas.eraserWholeStrokes = false
-                ribbon.canvas.tool = InkCanvas.Eraser
-            }
-        }
-        AppMenuItem {
-            objectName: "eraserWhole"
-            text: qsTr("Erase whole strokes")
-            checkable: true
-            checked: ribbon.canvas.eraserWholeStrokes
-            onTriggered: {
-                ribbon.canvas.eraserWholeStrokes = true
-                ribbon.canvas.tool = InkCanvas.Eraser
-            }
-        }
-        AppMenuSeparator {}
-        Repeater {
-            model: [{ size: 4, label: qsTr("Small eraser") }, { size: 8, label: qsTr("Medium eraser") },
-                    { size: 16, label: qsTr("Large eraser") }, { size: 30, label: qsTr("Extra large eraser") }]
-            delegate: AppMenuItem {
-                required property var modelData
-                objectName: "eraserSize" + modelData.size
-                text: modelData.label
-                checkable: true
-                checked: ribbon.canvas.eraserSize === modelData.size
-                onTriggered: {
-                    ribbon.canvas.eraserSize = modelData.size
-                    ribbon.canvas.tool = InkCanvas.Eraser
-                }
-            }
-        }
+        canvas: ribbon.canvas
     }
 
     component OptionsPopup: Popup {
@@ -214,12 +181,7 @@ Rectangle {
         dim: false
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle {
-            radius: 10
-            color: Theme.popup
-            border.width: 1
-            border.color: Theme.ribbonBorder
-        }
+        background: PopupFrame {}
     }
 
     OptionsPopup {
@@ -229,15 +191,7 @@ Rectangle {
             color: ribbon.canvas.penColor
             strokeWidth: ribbon.canvas.penWidth
             pattern: ribbon.canvas.penPattern
-            onPicked: (change) => {
-                if (change.color !== undefined)
-                    ribbon.canvas.penColor = change.color
-                if (change.width !== undefined)
-                    ribbon.canvas.penWidth = change.width
-                if (change.pattern !== undefined)
-                    ribbon.canvas.penPattern = change.pattern
-                ribbon.canvas.tool = InkCanvas.Pen
-            }
+            onPicked: (change) => ribbon.changePen("pen", change, InkCanvas.Pen)
         }
     }
 
@@ -248,13 +202,7 @@ Rectangle {
             highlighter: true
             color: ribbon.canvas.highlighterColor
             strokeWidth: ribbon.canvas.highlighterWidth
-            onPicked: (change) => {
-                if (change.color !== undefined)
-                    ribbon.canvas.highlighterColor = change.color
-                if (change.width !== undefined)
-                    ribbon.canvas.highlighterWidth = change.width
-                ribbon.canvas.tool = InkCanvas.Highlighter
-            }
+            onPicked: (change) => ribbon.changePen("highlighter", change, InkCanvas.Highlighter)
         }
     }
 
@@ -500,25 +448,21 @@ Rectangle {
                     onClicked: ribbon.commands.writeOnPdf()
                 }
                 Separator {}
-                RibbonButton {
+                ToolChoice {
                     objectName: "insertText"
                     iconName: "text"
                     text: qsTr("Text")
                     tip: qsTr("Type on the page: click where the text should go")
-                    checkable: true
-                    checked: ribbon.canvas.shownTool === InkCanvas.Text
+                    tool: InkCanvas.Text
                     enabled: ribbon.canvas.enabled
-                    onClicked: ribbon.canvas.tool = InkCanvas.Text
                 }
-                RibbonButton {
+                ToolChoice {
                     objectName: "insertMath"
                     iconName: "math"
                     text: qsTr("Math")
                     tip: qsTr("Write a formula in LaTeX or Typst: click where it should go, or on a formula to change it")
-                    checkable: true
-                    checked: ribbon.canvas.shownTool === InkCanvas.Math
+                    tool: InkCanvas.Math
                     enabled: ribbon.canvas.enabled
-                    onClicked: ribbon.canvas.tool = InkCanvas.Math
                 }
                 Separator {}
                 RibbonButton {
@@ -548,7 +492,7 @@ Rectangle {
                         objectName: "page_" + modelData.key
                         text: modelData.label
                         tip: modelData.tip
-                        checkable: true
+                        choice: true
                         enabled: ribbon.canvas.pageKind !== "pdf"
                         checked: ribbon.canvas.pageKind === modelData.key
                         onClicked: ribbon.canvas.setPageStyle(modelData.key, ribbon.canvas.pageLandscape, "")
@@ -566,13 +510,7 @@ Rectangle {
                 Separator {}
                 Repeater {
                     model: Papers.patterns
-                    delegate: PatternButton {
-                        required property var modelData
-                        key: modelData.key
-                        text: modelData.label
-                        iconName: "pattern-" + modelData.key
-                        tip: modelData.tip
-                    }
+                    delegate: PatternButton {}
                 }
                 Separator {}
                 Repeater {
@@ -585,7 +523,7 @@ Rectangle {
                         text: modelData.label
                         tip: ["lined", "cornell", "music"].includes(ribbon.canvas.pagePattern) ? qsTr("Space between the lines")
                                                                    : qsTr("Space between the grid lines or dots")
-                        checkable: true
+                        choice: true
                         enabled: ribbon.canvas.pageKind !== "pdf" && ribbon.canvas.pagePattern !== "blank"
                         checked: enabled && ribbon.canvas.pageSpacing === modelData.level
                         onClicked: ribbon.canvas.pageSpacing = modelData.level
@@ -601,11 +539,9 @@ Rectangle {
                     onClicked: AppController.insertBlankPage()
                 }
                 Item { Layout.fillWidth: true }
-                Label {
+                Note {
                     visible: ribbon.canvas.pageKind === "pdf"
                     text: qsTr("The PDF sets the paper of this page.")
-                    color: Theme.textMuted
-                    font.pixelSize: 12
                 }
             }
 
@@ -706,5 +642,4 @@ Rectangle {
             }
         }
     }
-
 }

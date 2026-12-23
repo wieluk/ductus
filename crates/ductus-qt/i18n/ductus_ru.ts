@@ -256,6 +256,33 @@
     </message>
 </context>
 <context>
+    <name>EraserMenu</name>
+    <message>
+        <source>Erase only what you touch</source>
+        <translation>Стирать только то, чего касаетесь</translation>
+    </message>
+    <message>
+        <source>Erase whole strokes</source>
+        <translation>Стирать штрихи целиком</translation>
+    </message>
+    <message>
+        <source>Small eraser</source>
+        <translation>Маленький ластик</translation>
+    </message>
+    <message>
+        <source>Medium eraser</source>
+        <translation>Средний ластик</translation>
+    </message>
+    <message>
+        <source>Large eraser</source>
+        <translation>Большой ластик</translation>
+    </message>
+    <message>
+        <source>Extra large eraser</source>
+        <translation>Очень большой ластик</translation>
+    </message>
+</context>
+<context>
     <name>HelpButton</name>
     <message>
         <source>Open the documentation</source>
@@ -1561,30 +1588,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Вернуть панель по умолчанию</translation>
     </message>
     <message>
-        <source>Erase only what you touch</source>
-        <translation>Стирать только то, чего касаетесь</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Стирать штрихи целиком</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Маленький ластик</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Средний ластик</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Большой ластик</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Очень большой ластик</translation>
-    </message>
-    <message>
         <source>Remove from the bar</source>
         <translation>Убрать с панели</translation>
     </message>
@@ -1780,30 +1783,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Notebook folder…</source>
         <translation>Папка блокнота…</translation>
-    </message>
-    <message>
-        <source>Erase only what you touch</source>
-        <translation>Стирать только то, чего касаетесь</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Стирать штрихи целиком</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Маленький ластик</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Средний ластик</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Большой ластик</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Очень большой ластик</translation>
     </message>
     <message>
         <source>New page</source>

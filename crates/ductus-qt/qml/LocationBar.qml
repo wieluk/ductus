@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Ductus
 
@@ -61,7 +60,7 @@ Rectangle {
         // The page and its notebook matter most.
         onCountChanged: positionViewAtEnd()
         onWidthChanged: positionViewAtEnd()
-        delegate: AbstractButton {
+        delegate: TipButton {
             id: crumb
             required property var modelData
             required property int index
@@ -70,33 +69,24 @@ Rectangle {
             text: modelData.name
             height: crumbs.height
             implicitWidth: row.implicitWidth + 8
-            focusPolicy: Qt.NoFocus
             onClicked: bar.showRequested(modelData.path, modelData.notebook ? "notebooks"
                                                          : last ? "" : "folders")
-            // Hidden once pressed, until the pointer leaves.
-            property bool tipDismissed: false
-            onPressed: tipDismissed = true
-            onHoveredChanged: if (!hovered) tipDismissed = false
-            ToolTip.visible: hovered && !tipDismissed && (last || modelData.notebook && modelData.folder !== modelData.name)
-            ToolTip.delay: 600
-            ToolTip.text: last ? qsTr("Show in the sidebar") : qsTr("Notebook in the folder “%1”").arg(modelData.folder)
+            tip: last ? qsTr("Show in the sidebar")
+                 : modelData.notebook && modelData.folder !== modelData.name
+                   ? qsTr("Notebook in the folder “%1”").arg(modelData.folder) : ""
             contentItem: Row {
                 id: row
                 spacing: 4
-                Label {
+                Note {
                     visible: crumb.index > 0
                     anchors.verticalCenter: parent.verticalCenter
                     text: "›"
-                    color: Theme.textMuted
-                    font.pixelSize: 12
                 }
-                IconImage {
+                Icon {
+                    size: 14
                     visible: crumb.modelData.notebook
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 14
-                    height: 14
-                    source: Qt.resolvedUrl("icons/notebooks.svg")
-                    sourceSize: Qt.size(14, 14)
+                    icon: "notebooks"
                     color: Theme.accent
                 }
                 Label {

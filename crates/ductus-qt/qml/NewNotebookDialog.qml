@@ -32,19 +32,17 @@ AppDialog {
     help: "notebooks"
     title: markOnly ? qsTr("Make this folder a notebook") : qsTr("New notebook")
     acceptText: markOnly ? qsTr("Make notebook") : qsTr("Create")
-    // The library folder itself is no notebook.
-    // Only a new folder takes the name on disk; a marked folder just shows it.
+    /// Only a new folder takes the name on disk; a marked one just shows it.
     readonly property bool newFolder: ownFolder.checked && !markOnly
+    // The library folder itself is no notebook.
     acceptButton.enabled: nameField.valid && (newFolder || location.length > 0)
     onOpened: nameField.focusAll()
-    onAccepted: AppController.addNotebook(location, nameField.text, ownFolder.checked && !markOnly)
+    onAccepted: AppController.addNotebook(location, nameField.text, newFolder)
 
     contentItem: ColumnLayout {
         spacing: 6
-        Label {
+        Note {
             text: qsTr("Name")
-            color: Theme.textMuted
-            font.pixelSize: 12
         }
         NameField {
             id: nameField
@@ -66,13 +64,11 @@ AppDialog {
             checked: true
             text: qsTr("In a new folder with its name")
         }
-        Label {
+        Note {
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            text: dialog.markOnly || !ownFolder.checked
+            text: !dialog.newFolder
                   ? qsTr("The folder keeps its name on disk; the notebook shows as “%1”.").arg(nameField.text.trim())
                   : qsTr("Creates the folder “%1” with a first page.").arg(AppController.placeLabel(dialog.location) + " › " + nameField.text.trim())
-            color: Theme.textMuted
             font.pixelSize: 11
         }
     }

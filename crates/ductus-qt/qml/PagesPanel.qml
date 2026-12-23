@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Ductus
 
@@ -42,6 +41,7 @@ Rectangle {
         pageField.selectAll()
     }
 
+    readonly property alias sheets: pages
     /// A PDF's pages can be moved, turned, deleted and added.
     readonly property bool arrangeable: canvas.pageKind === "pdf"
     /// Pages picked with Ctrl or Shift, which are arranged together.
@@ -141,6 +141,9 @@ Rectangle {
         menu.popup(item, x, y)
     }
 
+    // Only a PDF's pages can be arranged.
+    component ArrangeItem: AppMenuItem { visible: panel.arrangeable }
+
     AppMenu {
         id: menu
         objectName: "sheetMenu"
@@ -152,43 +155,37 @@ Rectangle {
             onTriggered: panel.canvas.toggleBookmark(panel.held)
         }
         AppMenuSeparator { visible: panel.arrangeable }
-        AppMenuItem {
+        ArrangeItem {
             objectName: "sheetTurnLeft"
-            visible: panel.arrangeable
             text: qsTr("Rotate left")
             onTriggered: panel.turn(3)
         }
-        AppMenuItem {
+        ArrangeItem {
             objectName: "sheetTurnRight"
-            visible: panel.arrangeable
             text: qsTr("Rotate right")
             onTriggered: panel.turn(1)
         }
         AppMenuSeparator { visible: panel.arrangeable }
-        AppMenuItem {
+        ArrangeItem {
             objectName: "sheetUp"
-            visible: panel.arrangeable
             text: qsTr("Move up")
             enabled: menu.sheets[0] > 0
             onTriggered: panel.moveTo(menu.sheets[0] - 1)
         }
-        AppMenuItem {
+        ArrangeItem {
             objectName: "sheetDown"
-            visible: panel.arrangeable
             text: qsTr("Move down")
             enabled: menu.last < panel.canvas.sheetCount - 1
             onTriggered: panel.moveTo(menu.last + 2)
         }
         AppMenuSeparator { visible: panel.arrangeable }
-        AppMenuItem {
+        ArrangeItem {
             objectName: "sheetAddBlank"
-            visible: panel.arrangeable
             text: qsTr("Add blank page after")
             onTriggered: panel.addBlank()
         }
-        AppMenuItem {
+        ArrangeItem {
             objectName: "sheetDelete"
-            visible: panel.arrangeable
             text: menu.sheets.length > 1 ? qsTr("Delete %n page(s)", "", menu.sheets.length) : qsTr("Delete page")
             enabled: menu.sheets.length < panel.canvas.sheetCount
             onTriggered: panel.remove()
@@ -253,17 +250,14 @@ Rectangle {
             }
         }
 
-        ListView {
+        AppListView {
             id: pages
             objectName: "pagesList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: panel.shown === "pages"
-            clip: true
             spacing: 10
             model: panel.visible ? panel.canvas.sheetCount : 0
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
 
             Rectangle {
                 parent: pages
@@ -276,17 +270,11 @@ Rectangle {
                 radius: 1.5
                 color: Theme.accent
             }
-            // Dragging near an edge scrolls.
-            Timer {
-                readonly property int edge: 40
-                interval: 16
-                repeat: true
-                running: panel.dragging && (panel.dragY < edge || panel.dragY > pages.height - edge)
-                onTriggered: {
-                    const step = panel.dragY < edge ? -12 : 12
-                    const end = pages.originY + Math.max(0, pages.contentHeight - pages.height)
-                    pages.contentY = Math.max(pages.originY, Math.min(end, pages.contentY + step))
-                }
+            EdgeScroller {
+                list: panel.sheets
+                dragging: panel.dragging
+                at: panel.dragY
+                edge: 40
             }
 
             delegate: Item {
@@ -380,14 +368,14 @@ Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 2
                     }
-                    IconImage {
+                    Icon {
+                        size: 18
                         objectName: "sheetFlag_" + page.index
                         visible: panel.bookmarked(page.index)
                         anchors.right: picture.right
                         anchors.rightMargin: 2
                         y: -1
-                        sourceSize: Qt.size(18, 18)
-                        source: Qt.resolvedUrl("icons/bookmark-set.svg")
+                        icon: "bookmark-set"
                         color: Theme.accent
                     }
                     Label {
@@ -404,23 +392,19 @@ Rectangle {
             }
         }
 
-        ListView {
+        AppListView {
             objectName: "contentsList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: panel.shown === "contents"
-            clip: true
             model: panel.shown === "contents" ? panel.contents : []
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
-            delegate: AbstractButton {
+            delegate: TipButton {
                 id: entry
                 required property var modelData
                 required property int index
                 objectName: "contents_" + index
                 width: ListView.view.width
                 height: 28
-                focusPolicy: Qt.NoFocus
                 onClicked: panel.canvas.focusSheet(modelData.sheet)
                 contentItem: Label {
                     leftPadding: 6 + 10 * entry.modelData.depth
@@ -436,31 +420,23 @@ Rectangle {
                     radius: Theme.radius
                     color: entry.hovered ? Theme.hover : "transparent"
                 }
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("%1, page %2").arg(modelData.title).arg(modelData.sheet + 1)
+                tip: qsTr("%1, page %2").arg(modelData.title).arg(modelData.sheet + 1)
             }
         }
 
-        Label {
+        Note {
             visible: panel.shown === "bookmarks" && panel.canvas.bookmarks.length === 0
             Layout.fillWidth: true
             Layout.margins: 6
             text: qsTr("Mark a page to find it again quickly.")
-            wrapMode: Text.WordWrap
-            color: Theme.textMuted
-            font.pixelSize: 12
         }
-        ListView {
+        AppListView {
             id: bookmarkList
             objectName: "bookmarksList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: panel.shown === "bookmarks"
-            clip: true
             model: panel.canvas.bookmarks
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
             delegate: AbstractButton {
                 id: mark
                 required property var modelData
@@ -566,11 +542,9 @@ Rectangle {
                 onActiveFocusChanged: if (!activeFocus) follow()
                 Keys.onEscapePressed: panel.canvas.forceActiveFocus()
             }
-            Label {
+            Note {
                 objectName: "pageCount"
                 text: "/ " + panel.canvas.sheetCount
-                color: Theme.textMuted
-                font.pixelSize: 12
             }
             RibbonButton {
                 id: arrange

@@ -1,7 +1,6 @@
 import QtCore
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Ductus
 
@@ -145,12 +144,9 @@ Item {
         }
         contentItem: Row {
             spacing: 4
-            IconImage {
+            Icon {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 16
-                height: 16
-                sourceSize: Qt.size(16, 16)
-                source: Qt.resolvedUrl("icons/search.svg")
+                icon: "search"
                 color: chip.tint
             }
             Label {
@@ -162,14 +158,12 @@ Item {
                 font.weight: Font.DemiBold
                 color: field.activeFocus ? Theme.accent : Theme.titleText
             }
-            IconImage {
+            Icon {
+                size: 12
                 anchors.verticalCenter: parent.verticalCenter
                 visible: chip.showLabel
-                width: 12
-                height: 12
-                sourceSize: Qt.size(12, 12)
                 rotation: 90
-                source: Qt.resolvedUrl("icons/chevron.svg")
+                icon: "chevron"
                 color: chip.tint
             }
         }
@@ -231,12 +225,7 @@ Item {
         height: Math.min(480, column.implicitHeight + 16)
         padding: 8
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-        background: Rectangle {
-            radius: 10
-            color: Theme.popup
-            border.width: 1
-            border.color: Theme.ribbonBorder
-        }
+        background: PopupFrame {}
 
         contentItem: ColumnLayout {
             id: column
@@ -275,15 +264,12 @@ Item {
                 visible: box.results.length > 0
             }
 
-            ListView {
+            AppListView {
                 id: list
                 objectName: "searchList"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(contentHeight, 380)
-                clip: true
                 model: box.results
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: AppScrollBar {}
                 delegate: AbstractButton {
                     id: result
                     required property var modelData
@@ -303,17 +289,12 @@ Item {
                     contentItem: RowLayout {
                         id: content
                         spacing: 10
-                        IconImage {
+                        Icon {
                             Layout.alignment: Qt.AlignTop
                             Layout.leftMargin: 6
-                            Layout.preferredWidth: 18
-                            Layout.preferredHeight: 18
-                            sourceSize: Qt.size(18, 18)
-                            color: Theme.textMuted
-                            source: Qt.resolvedUrl("icons/" + ({
-                                title: result.modelData.path.toLowerCase().endsWith(".pdf") ? "pdf" : "page",
-                                text: "text", math: "math", ink: "pen", pdf: "pdf", tag: "tag"
-                            })[result.modelData.kind] + ".svg")
+                            size: 18
+                            icon: ({ title: AppController.isPdf(result.modelData.path) ? "pdf" : "page",
+                                     text: "text", math: "math", ink: "pen", pdf: "pdf", tag: "tag" })[result.modelData.kind]
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -362,7 +343,7 @@ Item {
                 }
             }
 
-            Label {
+            Note {
                 objectName: "searchStatus"
                 Layout.fillWidth: true
                 Layout.leftMargin: 6
@@ -371,8 +352,6 @@ Item {
                       : AppController.indexStatus.length > 0 ? AppController.indexStatus
                       : AppController.recognitionStatus.length > 0 ? AppController.recognitionStatus
                       : (box.results.length === 0 ? qsTr("Nothing found.") : "")
-                color: Theme.textMuted
-                font.pixelSize: 12
             }
         }
     }

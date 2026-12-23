@@ -63,11 +63,9 @@ AppDialog {
             color: Theme.text
             font.pixelSize: 13
         }
-        Label {
+        Note {
             Layout.topMargin: 8
             text: qsTr("Name")
-            color: Theme.textMuted
-            font.pixelSize: 12
         }
         NameField {
             id: nameField
@@ -79,16 +77,14 @@ AppDialog {
             id: place
             Layout.fillWidth: true
         }
-        Label {
+        Note {
             objectName: "importNote"
             Layout.fillWidth: true
             textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
             text: dialog.savedAs.length > 0 && dialog.savedAs !== dialog.name
                   ? qsTr("“%1” already exists there, so this is saved as “%2”. Nothing is overwritten.")
                         .arg(dialog.name).arg(dialog.savedAs)
                   : qsTr("What you import from is only read, never changed.")
-            color: Theme.textMuted
             font.pixelSize: 11
         }
     }

@@ -254,6 +254,33 @@
     </message>
 </context>
 <context>
+    <name>EraserMenu</name>
+    <message>
+        <source>Erase only what you touch</source>
+        <translation>Borrar solo lo que tocas</translation>
+    </message>
+    <message>
+        <source>Erase whole strokes</source>
+        <translation>Borrar trazos enteros</translation>
+    </message>
+    <message>
+        <source>Small eraser</source>
+        <translation>Borrador pequeño</translation>
+    </message>
+    <message>
+        <source>Medium eraser</source>
+        <translation>Borrador mediano</translation>
+    </message>
+    <message>
+        <source>Large eraser</source>
+        <translation>Borrador grande</translation>
+    </message>
+    <message>
+        <source>Extra large eraser</source>
+        <translation>Borrador extragrande</translation>
+    </message>
+</context>
+<context>
     <name>HelpButton</name>
     <message>
         <source>Open the documentation</source>
@@ -1554,30 +1581,6 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <translation>Restaurar la barra predeterminada</translation>
     </message>
     <message>
-        <source>Erase only what you touch</source>
-        <translation>Borrar solo lo que tocas</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Borrar trazos enteros</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Borrador pequeño</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Borrador mediano</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Borrador grande</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Borrador extragrande</translation>
-    </message>
-    <message>
         <source>Remove from the bar</source>
         <translation>Quitar de la barra</translation>
     </message>
@@ -1773,30 +1776,6 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
     <message>
         <source>Notebook folder…</source>
         <translation>Carpeta de cuaderno…</translation>
-    </message>
-    <message>
-        <source>Erase only what you touch</source>
-        <translation>Borrar solo lo que tocas</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Borrar trazos enteros</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Borrador pequeño</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Borrador mediano</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Borrador grande</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Borrador extragrande</translation>
     </message>
     <message>
         <source>New page</source>

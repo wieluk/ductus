@@ -7,36 +7,23 @@ Item {
     property string pattern: "solid"
     property color color: Theme.text
 
-    // A light rim keeps dark pen colors visible on the dark theme.
-    readonly property color outline: Theme.dark ? Qt.rgba(1, 1, 1, 0.5) : "transparent"
-
     implicitWidth: 24
     implicitHeight: 24
 
     Row {
         anchors.centerIn: parent
-        spacing: icon.pattern === "dotted" ? 3 : 3
-        visible: icon.pattern !== "solid"
+        spacing: 3
         Repeater {
-            model: icon.pattern === "dotted" ? 5 : 3
+            model: ({ solid: 1, dashed: 3, dotted: 5 })[icon.pattern] ?? 3
             delegate: Rectangle {
-                width: icon.pattern === "dotted" ? 3 : 6
+                width: ({ solid: 22, dotted: 3 })[icon.pattern] ?? 6
                 height: 3
                 radius: 1.5
                 color: icon.color
+                // A light rim keeps dark pen colors visible on the dark theme.
                 border.width: Theme.dark ? 0.75 : 0
-                border.color: icon.outline
+                border.color: Qt.rgba(1, 1, 1, 0.5)
             }
         }
-    }
-    Rectangle {
-        visible: icon.pattern === "solid"
-        anchors.centerIn: parent
-        width: 22
-        height: 3
-        radius: 1.5
-        color: icon.color
-        border.width: Theme.dark ? 0.75 : 0
-        border.color: icon.outline
     }
 }

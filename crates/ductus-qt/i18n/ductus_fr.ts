@@ -254,6 +254,33 @@
     </message>
 </context>
 <context>
+    <name>EraserMenu</name>
+    <message>
+        <source>Erase only what you touch</source>
+        <translation>Effacer seulement ce que vous touchez</translation>
+    </message>
+    <message>
+        <source>Erase whole strokes</source>
+        <translation>Effacer des traits entiers</translation>
+    </message>
+    <message>
+        <source>Small eraser</source>
+        <translation>Petite gomme</translation>
+    </message>
+    <message>
+        <source>Medium eraser</source>
+        <translation>Gomme moyenne</translation>
+    </message>
+    <message>
+        <source>Large eraser</source>
+        <translation>Grande gomme</translation>
+    </message>
+    <message>
+        <source>Extra large eraser</source>
+        <translation>Très grande gomme</translation>
+    </message>
+</context>
+<context>
     <name>HelpButton</name>
     <message>
         <source>Open the documentation</source>
@@ -1554,30 +1581,6 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Restaurer la barre par défaut</translation>
     </message>
     <message>
-        <source>Erase only what you touch</source>
-        <translation>Effacer seulement ce que vous touchez</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Effacer des traits entiers</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Petite gomme</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Gomme moyenne</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Grande gomme</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Très grande gomme</translation>
-    </message>
-    <message>
         <source>Remove from the bar</source>
         <translation>Retirer de la barre</translation>
     </message>
@@ -1773,30 +1776,6 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Notebook folder…</source>
         <translation>Dossier de carnet…</translation>
-    </message>
-    <message>
-        <source>Erase only what you touch</source>
-        <translation>Effacer seulement ce que vous touchez</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Effacer des traits entiers</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Petite gomme</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Gomme moyenne</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Grande gomme</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Très grande gomme</translation>
     </message>
     <message>
         <source>New page</source>

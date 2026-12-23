@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Layouts
 import QtQml.Models
 import Ductus
@@ -9,7 +8,7 @@ Rectangle {
     id: sidebar
 
     property string renaming: ""
-    /// The row just shown from elsewhere (location bar, a new folder), highlighted briefly.
+    /// The row just shown from elsewhere, highlighted briefly.
     property string flashPath: ""
     Timer {
         id: flashTimer
@@ -17,6 +16,7 @@ Rectangle {
         onTriggered: sidebar.flashPath = ""
     }
     property bool onRight: false
+    readonly property alias rows: list
 
     /// Row menus open now; their rows must not be rebuilt under them.
     property int openMenus: 0
@@ -45,17 +45,11 @@ Rectangle {
         dragging = ""
         if (!target)
             return
-        if (target.isFolder || target.placeholder) {
-            if (target.path !== AppController.parentOf(path))
-                AppController.moveTo(path, target.path)
-            return
-        }
-        const folder = AppController.parentOf(target.path)
-        if (folder !== AppController.parentOf(path)) {
-            AppController.moveTo(path, folder)
-            return
-        }
-        AppController.moveBeside(path, target.path)
+        const into = target.isFolder || target.placeholder ? target.path : AppController.parentOf(target.path)
+        if (into !== AppController.parentOf(path))
+            AppController.moveTo(path, into)
+        else if (!target.isFolder && !target.placeholder)
+            AppController.moveBeside(path, target.path)
     }
 
     signal deleteRequested(string path, string name, bool isFolder)
@@ -73,7 +67,7 @@ Rectangle {
     Connections {
         target: AppController
         function onRenameRequested(path) {
-            // A row just added gets its field now, so the field sees renaming start and takes focus.
+            // A row just added is made now, so its field takes the focus.
             list.forceLayout()
             sidebar.renaming = path
         }
@@ -87,7 +81,6 @@ Rectangle {
     }
 
     function hasFilter(bit) { return (AppController.treeFilter & bit) !== 0 }
-    function toggleFilter(bit) { AppController.treeFilter = AppController.treeFilter ^ bit }
     function lastName(path) { return path.split(/[\\/]/).pop() }
     function shownKinds() {
         const kinds = []
@@ -107,6 +100,17 @@ Rectangle {
                 out.push({ name: parts[i], path: parts.slice(0, i + 1).join("/") })
         }
         return out
+    }
+
+    component HeadButton: RibbonButton {
+        implicitWidth: 28
+        implicitHeight: 32
+    }
+    component FilterItem: AppMenuItem {
+        required property int bit
+        checkable: true
+        checked: sidebar.hasFilter(bit)
+        onTriggered: AppController.treeFilter ^= bit
     }
 
     Rectangle {
@@ -133,7 +137,7 @@ Rectangle {
             Repeater {
                 model: [{ notebooks: true, label: qsTr("Notebooks") },
                         { notebooks: false, label: qsTr("Folders") }]
-                delegate: AbstractButton {
+                delegate: TipButton {
                     id: viewButton
                     required property var modelData
                     readonly property bool active: AppController.notebookView === modelData.notebooks
@@ -143,20 +147,13 @@ Rectangle {
                     // A narrow sidebar shortens the names rather than pushing the buttons out.
                     Layout.fillWidth: true
                     Layout.maximumWidth: implicitWidth
-                    focusPolicy: Qt.NoFocus
                     onClicked: AppController.notebookView = modelData.notebooks
-                    // Hidden once pressed, until the pointer leaves.
-                    property bool tipDismissed: false
-                    onPressed: tipDismissed = true
-                    onHoveredChanged: if (!hovered) tipDismissed = false
-                    ToolTip.visible: hovered && !tipDismissed
-                    ToolTip.delay: 600
-                    ToolTip.text: modelData.notebooks
-                                  ? qsTr("All notebooks in your own order, with your favorites")
-                                  : qsTr("The folders on disk, with PDFs and other files")
+                    text: modelData.label
+                    tip: modelData.notebooks ? qsTr("All notebooks in your own order, with your favorites")
+                                             : qsTr("The folders on disk, with PDFs and other files")
                     contentItem: Label {
                         id: viewLabel
-                        text: viewButton.modelData.label
+                        text: viewButton.text
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -170,75 +167,61 @@ Rectangle {
                     }
                 }
             }
-            RibbonButton {
-                objectName: AppController.tree.anyExpanded ? "collapseAll" : "expandAll"
-                iconName: AppController.tree.anyExpanded ? "collapse-all" : "expand-all"
-                tip: AppController.tree.anyExpanded ? qsTr("Collapse all") : qsTr("Expand all")
-                implicitHeight: 32
+            HeadButton {
+                readonly property bool collapses: AppController.tree.anyExpanded
+                objectName: collapses ? "collapseAll" : "expandAll"
+                iconName: collapses ? "collapse-all" : "expand-all"
+                tip: collapses ? qsTr("Collapse all") : qsTr("Expand all")
                 implicitWidth: 24
                 padding: 4
                 icon.width: 16
                 icon.height: 16
-                onClicked: AppController.tree.anyExpanded ? AppController.collapseAll() : AppController.expandAll()
+                onClicked: collapses ? AppController.collapseAll() : AppController.expandAll()
             }
             Item { Layout.fillWidth: true }
-            RibbonButton {
+            HeadButton {
                 objectName: "treeFilter"
                 iconName: "filter"
                 tip: qsTr("Show…")
-                implicitHeight: 32
-                implicitWidth: 28
                 checked: AppController.treeFilter !== AppController.defaultTreeFilter
                 onClicked: filterMenu.popup(this, 0, height)
 
                 AppMenu {
                     id: filterMenu
-                    AppMenuItem {
+                    FilterItem {
                         objectName: "filterNotes"
                         text: qsTr("Notes pages")
-                        checkable: true
-                        checked: sidebar.hasFilter(1)
-                        onTriggered: sidebar.toggleFilter(1)
+                        bit: 1
                     }
-                    AppMenuItem {
+                    FilterItem {
                         objectName: "filterPdfs"
                         text: qsTr("PDFs")
-                        checkable: true
-                        checked: sidebar.hasFilter(2)
-                        onTriggered: sidebar.toggleFilter(2)
+                        bit: 2
                     }
-                    AppMenuItem {
+                    FilterItem {
                         objectName: "filterOther"
                         text: qsTr("Other files")
-                        checkable: true
-                        checked: sidebar.hasFilter(4)
-                        onTriggered: sidebar.toggleFilter(4)
+                        bit: 4
                     }
                     AppMenuSeparator { visible: !AppController.notebookView }
-                    AppMenuItem {
+                    FilterItem {
                         visible: !AppController.notebookView
                         objectName: "filterHideEmpty"
                         text: qsTr("Hide folders without these")
-                        checkable: true
-                        checked: sidebar.hasFilter(8)
-                        onTriggered: sidebar.toggleFilter(8)
+                        bit: 8
                     }
                 }
             }
-            RibbonButton {
+            HeadButton {
                 objectName: "sidebarNewPage"
                 iconName: "page-add"
                 tip: qsTr("New page…")
-                implicitHeight: 32
-                implicitWidth: 28
                 onClicked: sidebar.newPageRequested("")
             }
-            RibbonButton {
+            HeadButton {
                 objectName: "sidebarNewNotebook"
                 iconName: "plus"
                 tip: qsTr("New notebook…")
-                implicitHeight: 32
-                implicitWidth: 28
                 onClicked: sidebar.newNotebookRequested(AppController.defaultNotebookLocation())
             }
         }
@@ -319,12 +302,9 @@ Rectangle {
                     onClicked: switcherMenu.popup(this, 0, height)
                     contentItem: RowLayout {
                         spacing: 6
-                        IconImage {
+                        Icon {
                             Layout.leftMargin: 6
-                            Layout.preferredWidth: 16
-                            Layout.preferredHeight: 16
-                            source: Qt.resolvedUrl("icons/notebooks.svg")
-                            sourceSize: Qt.size(16, 16)
+                            icon: "notebooks"
                             color: Theme.accent
                         }
                         Label {
@@ -337,12 +317,9 @@ Rectangle {
                             font.pixelSize: 13
                             font.weight: Font.DemiBold
                         }
-                        IconImage {
-                            Layout.preferredWidth: 14
-                            Layout.preferredHeight: 14
-                            source: Qt.resolvedUrl("icons/chevron.svg")
-                            sourceSize: Qt.size(14, 14)
-                            color: Theme.textMuted
+                        Icon {
+                            size: 14
+                            icon: "chevron"
                             rotation: 90
                         }
                     }
@@ -358,7 +335,7 @@ Rectangle {
                         AppMenuItem {
                             objectName: "switchAllNotebooks"
                             text: qsTr("All notebooks")
-                            checkable: true
+                            choice: true
                             checked: !sidebar.focused
                             onTriggered: AppController.treeFocus = ""
                         }
@@ -369,7 +346,7 @@ Rectangle {
                                 required property var modelData
                                 objectName: "switchNotebook_" + modelData.path
                                 text: modelData.name
-                                checkable: true
+                                choice: true
                                 checked: AppController.treeFocus === modelData.path
                                 onTriggered: AppController.treeFocus = modelData.path
                             }
@@ -392,31 +369,20 @@ Rectangle {
             }
         }
 
-        ListView {
+        AppListView {
             id: list
             objectName: "notebookList"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
             // Mouse and pen drag rows; touch and the wheel scroll.
             acceptedButtons: Qt.NoButton
             model: AppController.tree
             spacing: 1
-            ScrollBar.vertical: AppScrollBar {}
 
-            // A row dragged to an edge scrolls the list towards rows out of view.
-            Timer {
-                readonly property int edge: 32
-                interval: 16
-                repeat: true
-                running: sidebar.dragging.length > 0
-                         && (sidebar.dragAt.y < edge || sidebar.dragAt.y > list.height - edge)
-                onTriggered: {
-                    const step = sidebar.dragAt.y < edge ? -12 : 12
-                    const end = list.originY + Math.max(0, list.contentHeight - list.height)
-                    list.contentY = Math.max(list.originY, Math.min(end, list.contentY + step))
-                }
+            EdgeScroller {
+                list: sidebar.rows
+                dragging: sidebar.dragging.length > 0
+                at: sidebar.dragAt.y
             }
 
             section.property: AppController.tree.hasSections ? "section" : ""
@@ -425,14 +391,13 @@ Rectangle {
                 required property string section
                 width: ListView.view.width
                 height: 26
-                Label {
+                Note {
                     anchors.left: parent.left
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 2
                     leftPadding: 14
                     text: ({ favorites: qsTr("Favorites"), recent: qsTr("Recent"),
                              notebooks: qsTr("Notebooks") })[heading.section] || ""
-                    color: Theme.textMuted
                     font.pixelSize: 11
                     font.weight: Font.DemiBold
                     font.capitalization: Font.AllUppercase
@@ -495,6 +460,20 @@ Rectangle {
                 readonly property bool canFocus: !quick && !placeholder
                     && (AppController.notebookView ? isNotebook && depth === 0 : isFolder)
                 readonly property color mark: color.length > 0 ? color : Theme.accent
+                readonly property bool isPage: !isFolder && !isFile && !placeholder
+                readonly property bool renaming: sidebar.renaming === path && !quick && !placeholder
+                /// What people call it: a notebook may be named differently from its folder.
+                readonly property string title: isNotebook && notebookName.length > 0 ? notebookName : name
+                readonly property string focusLabel: AppController.notebookView ? qsTr("Show only this notebook")
+                                                                                : qsTr("Show only this folder")
+                /// Made when first opened: most rows never show theirs.
+                property AppMenu menu: null
+
+                function showMenu(item, x, y) {
+                    if (!menu)
+                        menu = rowMenuMaker.createObject(row)
+                    menu.popup(item, x, y)
+                }
 
                 objectName: (placeholder === "section" ? "addSection_" : placeholder ? "addPage_"
                              : section === "recent" ? "recent_" : quick ? "quick_" : "row_") + path
@@ -528,21 +507,20 @@ Rectangle {
                     onActiveChanged: {
                         if (active) {
                             sidebar.dragging = row.path
-                            sidebar.draggingName = row.isNotebook && row.notebookName.length > 0 ? row.notebookName : row.name
+                            sidebar.draggingName = row.title
                         } else if (sidebar.dragging === row.path) {
                             sidebar.dropDragged()
                         }
                     }
                     onCentroidChanged: if (active) sidebar.dragAt = row.mapToItem(list, centroid.position)
                 }
-                readonly property bool isPage: !isFolder && !isFile && !placeholder
                 TapHandler {
                     acceptedButtons: Qt.LeftButton
                     acceptedModifiers: Qt.NoModifier
                     onTapped: row.activate()
                     onDoubleTapped: if (row.isPage) AppController.keepTab(row.path)
                     // At the touch point: touch does not move the cursor.
-                    onLongPressed: if (!row.placeholder) rowMenu.popup(point.position.x, point.position.y)
+                    onLongPressed: if (!row.placeholder) row.showMenu(row, point.position.x, point.position.y)
                 }
                 // Like a link in a browser: Ctrl or the middle button opens a new tab.
                 TapHandler {
@@ -558,7 +536,7 @@ Rectangle {
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     enabled: !row.placeholder
-                    onTapped: (eventPoint) => rowMenu.popup(eventPoint.position.x, eventPoint.position.y)
+                    onTapped: (eventPoint) => row.showMenu(row, eventPoint.position.x, eventPoint.position.y)
                 }
 
                 Rectangle {
@@ -566,9 +544,8 @@ Rectangle {
                     anchors.leftMargin: 6
                     anchors.rightMargin: 6
                     radius: Theme.radius
-                    color: row.isCurrent ? Theme.checked
-                         : sidebar.dropTarget === row ? Theme.checked
-                         : row.path === sidebar.flashPath && !row.quick && !row.placeholder ? Theme.checked
+                    color: row.isCurrent || sidebar.dropTarget === row
+                           || row.path === sidebar.flashPath && !row.quick && !row.placeholder ? Theme.checked
                          : hover.hovered ? Theme.hover : "transparent"
                     Behavior on color { ColorAnimation { duration: 250 } }
                 }
@@ -588,13 +565,12 @@ Rectangle {
                     anchors.rightMargin: 8
                     spacing: 6
 
-                    IconImage {
+                    Icon {
                         visible: !row.quick
-                        Layout.preferredWidth: 14
-                        Layout.preferredHeight: 14
-                        source: row.isFolder && row.hasChildren ? Qt.resolvedUrl("icons/chevron.svg") : ""
-                        sourceSize: Qt.size(14, 14)
-                        color: Theme.textMuted
+                        // Keeps its place where there is nothing to unfold.
+                        Layout.preferredWidth: size
+                        size: 14
+                        icon: row.isFolder && row.hasChildren ? "chevron" : ""
                         rotation: row.expanded ? 90 : 0
                     }
                     Rectangle {
@@ -604,23 +580,18 @@ Rectangle {
                         radius: 3
                         color: Theme.mark(row.mark)
                     }
-                    IconImage {
+                    Icon {
                         visible: !row.isSubject || row.isNotebook
-                        Layout.preferredWidth: 16
-                        Layout.preferredHeight: 16
-                        source: Qt.resolvedUrl(row.placeholder ? "icons/plus.svg"
-                                               : row.isNotebook ? "icons/notebooks.svg"
-                                               : row.kind === "section" ? "icons/section.svg"
-                                               : row.kind === "group" ? "icons/section-group.svg"
-                                               : row.isFolder ? "icons/folder.svg"
-                                               : row.isPdf ? "icons/pdf.svg"
-                                               : row.isFile ? "icons/file.svg" : "icons/page.svg")
-                        sourceSize: Qt.size(16, 16)
+                        icon: row.placeholder ? "plus"
+                              : row.isNotebook ? "notebooks"
+                              : row.kind === "section" ? "section"
+                              : row.kind === "group" ? "section-group"
+                              : row.isFolder ? "folder" : row.isPdf ? "pdf" : row.isFile ? "file" : "page"
                         color: row.isFolder ? Theme.mark(row.mark) : Theme.textMuted
                     }
 
                     ColumnLayout {
-                        visible: sidebar.renaming !== row.path || row.quick || row.placeholder
+                        visible: !row.renaming
                         Layout.fillWidth: true
                         spacing: 0
                         Label {
@@ -643,55 +614,51 @@ Rectangle {
                             font.pixelSize: 11
                         }
                     }
-                    AppTextField {
-                        id: nameField
-                        objectName: "renameField"
-                        readonly property string problem: AppController.nameProblem(text)
-                        visible: sidebar.renaming === row.path && !row.quick && !row.placeholder
+                    Loader {
                         Layout.fillWidth: true
-                        text: row.name
-                        implicitHeight: 28
-                        leftPadding: 6
-                        wrong: problem.length > 0
-                        ToolTip.visible: visible && problem.length > 0
-                        ToolTip.text: problem
-                        onVisibleChanged: {
-                            if (visible) {
+                        visible: row.renaming
+                        active: row.renaming
+                        // The keyboard must not stay with a field that is gone.
+                        onActiveChanged: if (!active && activeFocus) sidebar.forceActiveFocus()
+                        sourceComponent: AppTextField {
+                            objectName: "renameField"
+                            readonly property string problem: AppController.nameProblem(text)
+                            text: row.name
+                            implicitHeight: 28
+                            leftPadding: 6
+                            wrong: problem.length > 0
+                            ToolTip.visible: problem.length > 0
+                            ToolTip.text: problem
+                            Component.onCompleted: {
                                 forceActiveFocus()
                                 selectAll()
-                            } else if (activeFocus) {
-                                // A hidden field must not keep typing and shortcuts (Ctrl+V).
-                                sidebar.forceActiveFocus()
                             }
-                        }
-                        function commit() {
-                            // Enter keeps a name that can't be used open for fixing.
-                            if (sidebar.renaming !== row.path || problem.length > 0)
-                                return
-                            sidebar.renaming = ""
-                            if (text.trim() === row.name)
-                                return
-                            AppController.rename(row.path, text)
-                        }
-                        onAccepted: commit()
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                return
-                            // Clicking away from a name that can't be used keeps the old one.
-                            if (problem.length > 0 && sidebar.renaming === row.path)
+                            function commit() {
+                                // Enter keeps a name that can't be used open for fixing.
+                                if (!row.renaming || problem.length > 0)
+                                    return
+                                const name = text
                                 sidebar.renaming = ""
-                            else
-                                commit()
+                                if (name.trim() !== row.name)
+                                    AppController.rename(row.path, name)
+                            }
+                            onAccepted: commit()
+                            onActiveFocusChanged: {
+                                if (activeFocus)
+                                    return
+                                // Clicking away from a name that can't be used keeps the old one.
+                                if (problem.length > 0 && row.renaming)
+                                    sidebar.renaming = ""
+                                else
+                                    commit()
+                            }
+                            Keys.onEscapePressed: sidebar.renaming = ""
                         }
-                        Keys.onEscapePressed: sidebar.renaming = ""
                     }
 
-                    IconImage {
+                    Icon {
                         visible: row.conflict
-                        Layout.preferredWidth: 16
-                        Layout.preferredHeight: 16
-                        source: Qt.resolvedUrl("icons/warning.svg")
-                        sourceSize: Qt.size(16, 16)
+                        icon: "warning"
                         color: "#e08a00"
                         HoverHandler { id: conflictHover }
                         ToolTip.visible: conflictHover.hovered
@@ -701,7 +668,7 @@ Rectangle {
                         objectName: "focus_" + row.path
                         visible: row.canFocus && hover.hovered && AppController.treeFocus !== row.path
                         iconName: AppController.notebookView ? "notebooks" : "folder-open"
-                        tip: AppController.notebookView ? qsTr("Show only this notebook") : qsTr("Show only this folder")
+                        tip: row.focusLabel
                         implicitWidth: 26
                         implicitHeight: 26
                         padding: 3
@@ -709,178 +676,179 @@ Rectangle {
                     }
                     RibbonButton {
                         objectName: "more_" + row.path
-                        visible: (hover.hovered || row.isCurrent || rowMenu.visible) && !row.placeholder
+                        visible: (hover.hovered || row.isCurrent || (row.menu?.visible ?? false)) && !row.placeholder
                         iconName: "more"
                         tip: qsTr("More")
                         implicitWidth: 26
                         implicitHeight: 26
                         padding: 3
-                        onClicked: rowMenu.popup(this, 0, height)
+                        onClicked: row.showMenu(this, 0, height)
                     }
                 }
 
-                AppMenu {
-                    id: rowMenu
-                    objectName: "rowMenu"
+                Component {
+                    id: rowMenuMaker
+                    AppMenu {
+                        id: rowMenu
+                        objectName: "rowMenu"
 
-                    property int moves: 0
-                    onAboutToShow: {
-                        moves = AppController.moveOptions(row.path)
-                        sidebar.openMenus++
-                    }
-                    onAboutToHide: sidebar.openMenus--
-                    Component.onDestruction: if (visible) sidebar.openMenus--
+                        property int moves: 0
+                        onAboutToShow: {
+                            moves = AppController.moveOptions(row.path)
+                            sidebar.openMenus++
+                        }
+                        onAboutToHide: sidebar.openMenus--
+                        Component.onDestruction: if (visible) sidebar.openMenus--
 
-                    AppMenuItem {
-                        visible: row.isPage
-                        text: qsTr("Open in new tab")
-                        objectName: "menuOpenInNewTab"
-                        onTriggered: AppController.openInNewTab(row.path)
-                    }
-                    AppMenuItem {
-                        visible: row.isPage
-                        text: qsTr("Open side by side")
-                        objectName: "menuOpenBeside"
-                        onTriggered: AppController.openBeside(row.path)
-                    }
-                    AppMenuItem {
-                        visible: row.isFile
-                        text: qsTr("Open with its program")
-                        objectName: "menuOpenExternally"
-                        onTriggered: AppController.openExternally(row.path)
-                    }
-                    AppMenuItem {
-                        visible: row.canFocus && AppController.treeFocus !== row.path
-                        text: AppController.notebookView ? qsTr("Show only this notebook") : qsTr("Show only this folder")
-                        objectName: "menuFocus"
-                        onTriggered: AppController.treeFocus = row.path
-                    }
-                    AppMenuItem {
-                        visible: row.isFolder
-                        text: qsTr("New page…")
-                        objectName: "menuNewPage"
-                        onTriggered: sidebar.newPageRequested(row.path)
-                    }
-                    AppMenuItem {
-                        visible: row.isFolder && !AppController.notebookView
-                        text: qsTr("New notebook inside…")
-                        objectName: "menuNewNotebook"
-                        onTriggered: sidebar.newNotebookRequested(row.path)
-                    }
-                    AppMenuItem {
-                        visible: row.isFolder
-                        text: AppController.notebookView ? qsTr("New section") : qsTr("New folder inside")
-                        objectName: "menuNewFolder"
-                        // Beside a section, inside a notebook or group.
-                        onTriggered: AppController.notebookView
-                                     ? AppController.newFolder(row.kind === "section" ? AppController.parentOf(row.path) : row.path, true)
-                                     : AppController.newFolder(row.path)
-                    }
-                    AppMenuItem {
-                        visible: row.isFolder && !row.isNotebook && !AppController.notebookView
-                        text: qsTr("Make this a notebook…")
-                        objectName: "menuMakeNotebook"
-                        onTriggered: sidebar.makeNotebookRequested(row.path)
-                    }
-                    AppMenuItem {
-                        visible: row.isNotebook && !row.quick
-                        text: qsTr("No longer a notebook")
-                        objectName: "menuUnmarkNotebook"
-                        onTriggered: AppController.setNotebook(row.path, "")
-                    }
-                    AppMenuItem {
-                        text: row.pinned ? qsTr("Remove from favorites") : qsTr("Add to favorites")
-                        objectName: "menuPin"
-                        onTriggered: AppController.setPinned(row.path, !row.pinned)
-                    }
-                    AppMenuItem {
-                        visible: AppController.notebookView && (row.quick || row.isNotebook)
-                        text: qsTr("Show in folders")
-                        objectName: "menuReveal"
-                        onTriggered: AppController.reveal(row.path)
-                    }
-                    AppMenuItem {
-                        visible: !AppController.notebookView && row.isNotebook
-                        text: qsTr("Show in notebooks")
-                        objectName: "menuShowNotebook"
-                        onTriggered: AppController.showInNotebooks(row.path)
-                    }
-                    AppMenuItem {
-                        text: qsTr("Show in file manager")
-                        objectName: "menuShowInFolder"
-                        onTriggered: AppController.showInFolder(row.path)
-                    }
-                    AppMenuSeparator {}
-                    AppMenuItem {
-                        visible: !row.quick
-                        text: qsTr("Rename")
-                        objectName: "menuRename"
-                        onTriggered: sidebar.renaming = row.path
-                    }
-                    MenuItem {
-                        visible: row.isFolder && !row.quick
-                        height: visible ? 40 : 0
-                        objectName: "menuColors"
-                        contentItem: Row {
-                            spacing: 0
-                            leftPadding: 6
-                            Repeater {
-                                model: Theme.colors
-                                delegate: ColorSwatch {
-                                    required property string modelData
-                                    required property int index
-                                    objectName: "folderColor" + index
-                                    swatch: modelData
-                                    selected: Qt.colorEqual(row.mark, modelData)
-                                    onClicked: {
-                                        AppController.setColor(row.path, modelData)
-                                        rowMenu.close()
+                        AppMenuItem {
+                            visible: row.isPage
+                            text: qsTr("Open in new tab")
+                            objectName: "menuOpenInNewTab"
+                            onTriggered: AppController.openInNewTab(row.path)
+                        }
+                        AppMenuItem {
+                            visible: row.isPage
+                            text: qsTr("Open side by side")
+                            objectName: "menuOpenBeside"
+                            onTriggered: AppController.openBeside(row.path)
+                        }
+                        AppMenuItem {
+                            visible: row.isFile
+                            text: qsTr("Open with its program")
+                            objectName: "menuOpenExternally"
+                            onTriggered: AppController.openExternally(row.path)
+                        }
+                        AppMenuItem {
+                            visible: row.canFocus && AppController.treeFocus !== row.path
+                            text: row.focusLabel
+                            objectName: "menuFocus"
+                            onTriggered: AppController.treeFocus = row.path
+                        }
+                        AppMenuItem {
+                            visible: row.isFolder
+                            text: qsTr("New page…")
+                            objectName: "menuNewPage"
+                            onTriggered: sidebar.newPageRequested(row.path)
+                        }
+                        AppMenuItem {
+                            visible: row.isFolder && !AppController.notebookView
+                            text: qsTr("New notebook inside…")
+                            objectName: "menuNewNotebook"
+                            onTriggered: sidebar.newNotebookRequested(row.path)
+                        }
+                        AppMenuItem {
+                            visible: row.isFolder
+                            text: AppController.notebookView ? qsTr("New section") : qsTr("New folder inside")
+                            objectName: "menuNewFolder"
+                            // Beside a section, inside a notebook or group.
+                            onTriggered: AppController.notebookView
+                                         ? AppController.newFolder(row.kind === "section" ? AppController.parentOf(row.path) : row.path, true)
+                                         : AppController.newFolder(row.path)
+                        }
+                        AppMenuItem {
+                            visible: row.isFolder && !row.isNotebook && !AppController.notebookView
+                            text: qsTr("Make this a notebook…")
+                            objectName: "menuMakeNotebook"
+                            onTriggered: sidebar.makeNotebookRequested(row.path)
+                        }
+                        AppMenuItem {
+                            visible: row.isNotebook && !row.quick
+                            text: qsTr("No longer a notebook")
+                            objectName: "menuUnmarkNotebook"
+                            onTriggered: AppController.setNotebook(row.path, "")
+                        }
+                        AppMenuItem {
+                            text: row.pinned ? qsTr("Remove from favorites") : qsTr("Add to favorites")
+                            objectName: "menuPin"
+                            onTriggered: AppController.setPinned(row.path, !row.pinned)
+                        }
+                        AppMenuItem {
+                            visible: AppController.notebookView && (row.quick || row.isNotebook)
+                            text: qsTr("Show in folders")
+                            objectName: "menuReveal"
+                            onTriggered: AppController.reveal(row.path)
+                        }
+                        AppMenuItem {
+                            visible: !AppController.notebookView && row.isNotebook
+                            text: qsTr("Show in notebooks")
+                            objectName: "menuShowNotebook"
+                            onTriggered: AppController.showInNotebooks(row.path)
+                        }
+                        AppMenuItem {
+                            text: qsTr("Show in file manager")
+                            objectName: "menuShowInFolder"
+                            onTriggered: AppController.showInFolder(row.path)
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            visible: !row.quick
+                            text: qsTr("Rename")
+                            objectName: "menuRename"
+                            onTriggered: sidebar.renaming = row.path
+                        }
+                        MenuItem {
+                            visible: row.isFolder && !row.quick
+                            height: visible ? 40 : 0
+                            objectName: "menuColors"
+                            contentItem: Row {
+                                spacing: 0
+                                leftPadding: 6
+                                Repeater {
+                                    model: Theme.colors
+                                    delegate: ColorSwatch {
+                                        required property string modelData
+                                        required property int index
+                                        objectName: "folderColor" + index
+                                        swatch: modelData
+                                        selected: Qt.colorEqual(row.mark, modelData)
+                                        onClicked: {
+                                            AppController.setColor(row.path, modelData)
+                                            rowMenu.close()
+                                        }
                                     }
                                 }
                             }
+                            background: null
                         }
-                        background: null
-                    }
-                    AppMenuSeparator { visible: !row.quick; height: visible ? implicitHeight : 0 }
-                    AppMenuItem {
-                        visible: !row.quick
-                        text: qsTr("Move up")
-                        objectName: "menuMoveUp"
-                        enabled: (rowMenu.moves & 1) !== 0
-                        onTriggered: AppController.moveBy(row.path, -1)
-                    }
-                    AppMenuItem {
-                        visible: !row.quick
-                        text: qsTr("Move down")
-                        objectName: "menuMoveDown"
-                        enabled: (rowMenu.moves & 2) !== 0
-                        onTriggered: AppController.moveBy(row.path, 1)
-                    }
-                    AppMenuItem {
-                        visible: !row.quick
-                        text: qsTr("Move to…")
-                        objectName: "menuMoveTo"
-                        onTriggered: sidebar.moveRequested(row.path, row.isNotebook && row.notebookName.length > 0
-                                                                     ? row.notebookName : row.name, row.isFolder)
-                    }
-                    AppMenuItem {
-                        visible: row.isFolder
-                        text: qsTr("Export as PDF…")
-                        objectName: "menuExportFolder"
-                        onTriggered: sidebar.exportRequested(row.path, row.isNotebook && row.notebookName.length > 0
-                                                                       ? row.notebookName : row.name)
-                    }
-                    AppMenuItem {
-                        visible: !row.isFolder && !row.isFile
-                        text: qsTr("Earlier versions…")
-                        objectName: "menuHistory"
-                        onTriggered: sidebar.historyRequested(row.path)
-                    }
-                    AppMenuSeparator {}
-                    AppMenuItem {
-                        text: qsTr("Delete…")
-                        objectName: "menuDelete"
-                        onTriggered: sidebar.deleteRequested(row.path, row.name, row.isFolder)
+                        AppMenuSeparator { visible: !row.quick }
+                        AppMenuItem {
+                            visible: !row.quick
+                            text: qsTr("Move up")
+                            objectName: "menuMoveUp"
+                            enabled: (rowMenu.moves & 1) !== 0
+                            onTriggered: AppController.moveBy(row.path, -1)
+                        }
+                        AppMenuItem {
+                            visible: !row.quick
+                            text: qsTr("Move down")
+                            objectName: "menuMoveDown"
+                            enabled: (rowMenu.moves & 2) !== 0
+                            onTriggered: AppController.moveBy(row.path, 1)
+                        }
+                        AppMenuItem {
+                            visible: !row.quick
+                            text: qsTr("Move to…")
+                            objectName: "menuMoveTo"
+                            onTriggered: sidebar.moveRequested(row.path, row.title, row.isFolder)
+                        }
+                        AppMenuItem {
+                            visible: row.isFolder
+                            text: qsTr("Export as PDF…")
+                            objectName: "menuExportFolder"
+                            onTriggered: sidebar.exportRequested(row.path, row.title)
+                        }
+                        AppMenuItem {
+                            visible: row.isPage
+                            text: qsTr("Earlier versions…")
+                            objectName: "menuHistory"
+                            onTriggered: sidebar.historyRequested(row.path)
+                        }
+                        AppMenuSeparator {}
+                        AppMenuItem {
+                            text: qsTr("Delete…")
+                            objectName: "menuDelete"
+                            onTriggered: sidebar.deleteRequested(row.path, row.name, row.isFolder)
+                        }
                     }
                 }
             }

@@ -14,8 +14,6 @@ Item {
     property string syntax: "latex"
     property bool editing: false
     property string problem: ""
-
-
     property string category: "favorites"
     /// As JSON in the settings: [{ label, latex, typst }, …].
     property string favoritesJson: ""
@@ -27,26 +25,19 @@ Item {
                 return list
         } catch (e) {}
         // Until the user picks their own: a starter set from the catalog.
-        const all = MathSnippets.categories.reduce((acc, c) => acc.concat(c.items), [])
+        const all = MathSnippets.categories.reduce((items, c) => items.concat(c.items), [])
         return MathSnippets.defaultFavorites.map(l => all.find(i => i.label === l)).filter(i => i)
     }
-    readonly property var shown: category === "favorites"
-        ? favorites
-        : (MathSnippets.categories.find(c => c.name === category) || { items: [] }).items
+    readonly property var shown: category === "favorites" ? favorites
+        : MathSnippets.categories.find(c => c.name === category)?.items ?? []
 
-    function isFavorite(item) {
-        return favorites.some(f => f.label === item.label && f.latex === item.latex
-                                   && f.typst === item.typst)
-    }
+    function same(a, b) { return a.label === b.label && a.latex === b.latex && a.typst === b.typst }
+    function isFavorite(item) { return favorites.some(f => same(f, item)) }
 
     function toggleFavorite(item) {
-        let list = favorites.slice()
-        if (isFavorite(item))
-            list = list.filter(f => !(f.label === item.label && f.latex === item.latex
-                                      && f.typst === item.typst))
-        else
-            list.push({ label: item.label, latex: item.latex || "", typst: item.typst || "" })
-        favoritesJson = JSON.stringify(list)
+        favoritesJson = JSON.stringify(isFavorite(item)
+            ? favorites.filter(f => !same(f, item))
+            : favorites.concat({ label: item.label, latex: item.latex || "", typst: item.typst || "" }))
     }
 
     function saveFormula() {
@@ -152,7 +143,7 @@ Item {
         onClosed: if (maths.editing) sourceField.forceActiveFocus()
     }
 
-    Rectangle {
+    PopupFrame {
         id: panel
         objectName: "mathEditor"
         readonly property rect target: maths.canvas.mathDraftRect
@@ -160,13 +151,8 @@ Item {
         width: Math.min(460, maths.width - maths.leftInset - maths.rightInset)
         height: column.implicitHeight + 20
         x: Math.max(maths.leftInset, Math.min(target.x, maths.width - width - maths.rightInset))
-        y: target.y + target.height + 12 + height <= maths.height - 8
-           ? target.y + target.height + 12
-           : Math.max(8, target.y - height - 12)
-        radius: 10
-        color: Theme.popup
-        border.width: 1
-        border.color: Theme.ribbonBorder
+        readonly property real below: target.y + target.height + 12
+        y: below + height <= maths.height - 8 ? below : Math.max(8, target.y - height - 12)
 
         ColumnLayout {
             id: column
@@ -182,7 +168,7 @@ Item {
                         required property var modelData
                         objectName: "mathSyntax_" + modelData.key
                         text: modelData.label
-                        checkable: true
+                        choice: true
                         checked: maths.syntax === modelData.key
                         onClicked: {
                             maths.syntax = modelData.key
@@ -266,11 +252,9 @@ Item {
                         }
                     }
                 }
-                Label {
+                Note {
                     visible: maths.shown.length === 0
                     text: qsTr("No favorites yet: right-click a preset, or save the formula you typed.")
-                    color: Theme.textMuted
-                    font.pixelSize: 12
                 }
             }
 

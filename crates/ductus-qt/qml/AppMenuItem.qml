@@ -6,6 +6,11 @@ import Ductus
 MenuItem {
     id: item
 
+    /// One of several: pressing the chosen one leaves it chosen.
+    property bool choice: false
+
+    checkable: choice
+    onToggled: if (choice && !checked) toggle()
     implicitHeight: 34
     // Hidden entries take no room, so menus can list every case.
     height: visible ? implicitHeight : 0

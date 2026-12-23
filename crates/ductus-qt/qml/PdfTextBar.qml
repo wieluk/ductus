@@ -65,7 +65,7 @@ Item {
         at: Qt.point(overlay.last.x + overlay.last.width, overlay.last.y + overlay.last.height)
     }
 
-    Rectangle {
+    PopupFrame {
         id: bar
         objectName: "pdfTextBar"
         visible: !overlay.moving && !overlay.canvas.selectingText
@@ -76,10 +76,6 @@ Item {
         y: above >= 8 ? above : Math.max(8, Math.min(below, overlay.height - height - 8))
         width: row.implicitWidth + 12
         height: row.implicitHeight + 8
-        radius: 10
-        color: Theme.popup
-        border.width: 1
-        border.color: Theme.ribbonBorder
 
         // Presses between the buttons don't reach the page.
         MouseArea { anchors.fill: parent }

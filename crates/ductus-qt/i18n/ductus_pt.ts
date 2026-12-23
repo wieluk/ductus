@@ -254,6 +254,33 @@
     </message>
 </context>
 <context>
+    <name>EraserMenu</name>
+    <message>
+        <source>Erase only what you touch</source>
+        <translation>Apagar só o que você toca</translation>
+    </message>
+    <message>
+        <source>Erase whole strokes</source>
+        <translation>Apagar traços inteiros</translation>
+    </message>
+    <message>
+        <source>Small eraser</source>
+        <translation>Borracha pequena</translation>
+    </message>
+    <message>
+        <source>Medium eraser</source>
+        <translation>Borracha média</translation>
+    </message>
+    <message>
+        <source>Large eraser</source>
+        <translation>Borracha grande</translation>
+    </message>
+    <message>
+        <source>Extra large eraser</source>
+        <translation>Borracha extragrande</translation>
+    </message>
+</context>
+<context>
     <name>HelpButton</name>
     <message>
         <source>Open the documentation</source>
@@ -1554,30 +1581,6 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Restaurar a barra padrão</translation>
     </message>
     <message>
-        <source>Erase only what you touch</source>
-        <translation>Apagar só o que você toca</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Apagar traços inteiros</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Borracha pequena</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Borracha média</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Borracha grande</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Borracha extragrande</translation>
-    </message>
-    <message>
         <source>Remove from the bar</source>
         <translation>Remover da barra</translation>
     </message>
@@ -1773,30 +1776,6 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Notebook folder…</source>
         <translation>Pasta de caderno…</translation>
-    </message>
-    <message>
-        <source>Erase only what you touch</source>
-        <translation>Apagar só o que você toca</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Apagar traços inteiros</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Borracha pequena</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Borracha média</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Borracha grande</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Borracha extragrande</translation>
     </message>
     <message>
         <source>New page</source>

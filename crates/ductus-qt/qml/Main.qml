@@ -29,6 +29,7 @@ ApplicationWindow {
     /// The canvas of the half the ribbon, pen bar and keys act on.
     readonly property InkCanvas canvas: AppController.canvas === canvasB ? canvasB : canvasA
     readonly property InkCanvas idleCanvas: canvas === canvasA ? canvasB : canvasA
+    readonly property PagePane pane: paneA.active ? paneA : paneB
     readonly property bool split: paneA.visible && paneB.visible
 
     function toggleSidebar() {
@@ -51,8 +52,7 @@ ApplicationWindow {
             AppController.locate(path)
     }
 
-    // Smaller than the screen even on small ones, so restoring from maximized visibly does something.
-    // Android shows apps on the whole screen, however large.
+    // Smaller than the screen, so restoring from maximized visibly does something; Android always fills it.
     readonly property bool mobile: Qt.platform.os === "android"
     width: mobile ? Screen.desktopAvailableWidth : Math.min(1280, Math.round(Screen.desktopAvailableWidth * 0.9))
     height: mobile ? Screen.desktopAvailableHeight : Math.min(820, Math.round(Screen.desktopAvailableHeight * 0.9))
@@ -208,7 +208,7 @@ ApplicationWindow {
         }
         toast.show(qsTr("Bookmark added."), false, qsTr("Name it"), () => {
             window.pagesPanelVisible = true
-            Qt.callLater(() => (paneA.active ? paneA : paneB).nameBookmark(added))
+            Qt.callLater(() => pane.nameBookmark(added))
         })
     }
 
@@ -238,23 +238,18 @@ ApplicationWindow {
             webLinkDialog.url = url
             webLinkDialog.open()
         }
-        function onLinkInTrash(name, trashId) {
-            toast.show(qsTr("\u201c%1\u201d is in the trash.").arg(name), false, qsTr("Restore"),
-                       () => AppController.restoreFromTrash(trashId))
-        }
+        function onLinkInTrash(name, trashId) { toast.offerRestore(name, trashId, qsTr("Restore")) }
         function onImportReady(kind, name, pages, sections, location) {
             // "Importing…" is over: the dialog says what was read.
             toast.hide()
             importDialog.show(kind, name, pages, sections, location)
         }
-        function onTrashed(name, trashId) {
-            toast.show(qsTr("\u201c%1\u201d is in the trash.").arg(name), false, qsTr("Undo"),
-                       () => AppController.restoreFromTrash(trashId))
-        }
+        function onTrashed(name, trashId) { toast.offerRestore(name, trashId, qsTr("Undo")) }
         function onPagesDeleted(count) {
             toast.show(count > 1 ? qsTr("%n page(s) deleted.", "", count) : qsTr("Page deleted."), false,
                        qsTr("Undo"), window.undoPages)
         }
+        // The drawer makes way for the page that was picked in it.
         function onCurrentPageChanged() {
             if (window.compact && AppController.currentPage.length > 0)
                 window.drawerOpen = false
@@ -276,14 +271,6 @@ ApplicationWindow {
             toast.show(message, true)
         }
     }
-    Connections {
-        target: canvasA
-        function onNotice(message, error) { toast.show(message, error) }
-    }
-    Connections {
-        target: canvasB
-        function onNotice(message, error) { toast.show(message, error) }
-    }
     // The idle half follows the active one's pens, tools and input settings.
     Instantiator {
         model: ["tool", "penColor", "penWidth", "penPattern", "highlighterColor", "highlighterWidth",
@@ -304,11 +291,10 @@ ApplicationWindow {
             required property string modelData
             target: paneA.active ? paneB : paneA
             property: modelData
-            value: (paneA.active ? paneA : paneB)[modelData]
+            value: window.pane[modelData]
             restoreMode: Binding.RestoreNone
         }
     }
-    // The drawer makes way for the page that was picked in it.
     Connections {
         target: Updater
         // One question at a time: the update waits for the storage question.
@@ -350,13 +336,11 @@ ApplicationWindow {
         function quit() { if (AppController.prepareClose()) Qt.quit() }
     }
 
+    // A key two shortcuts list is reported as ambiguous.
+    component Key: Shortcut { onActivatedAmbiguously: activated() }
+
     Shortcut { sequences: [StandardKey.Undo]; onActivated: canvas.undo() }
-    // A key listed twice is ambiguous and never fires.
-    Shortcut {
-        sequences: [StandardKey.Redo, "Ctrl+Y"]
-        onActivated: canvas.redo()
-        onActivatedAmbiguously: canvas.redo()
-    }
+    Key { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: canvas.redo() }
     Shortcut { sequence: "Ctrl+0"; onActivated: canvas.resetView() }
     Shortcut { sequence: "Ctrl+1"; onActivated: canvas.fit = 1 }
     Shortcut { sequence: "Ctrl+2"; onActivated: canvas.fit = 2 }
@@ -366,14 +350,10 @@ ApplicationWindow {
         enabled: canvas.enabled && canvas.sheetCount > 0
         onActivated: {
             window.pagesPanelVisible = true
-            Qt.callLater(() => (paneA.active ? paneA : paneB).askPage())
+            Qt.callLater(() => window.pane.askPage())
         }
     }
-    Shortcut {
-        sequences: [StandardKey.ZoomIn, "Ctrl+="]
-        onActivated: canvas.zoomBy(1.25)
-        onActivatedAmbiguously: canvas.zoomBy(1.25)
-    }
+    Key { sequences: [StandardKey.ZoomIn, "Ctrl+="]; onActivated: canvas.zoomBy(1.25) }
     Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: canvas.zoomBy(0.8) }
     Shortcut { sequence: "F11"; onActivated: window.toggleFullScreen() }
     Shortcut { sequence: "F1"; onActivated: commands.help() }
@@ -389,23 +369,14 @@ ApplicationWindow {
         }
     }
     Shortcut { sequences: [StandardKey.Open]; onActivated: commands.openFile() }
-    Shortcut {
-        sequences: [StandardKey.Find]
-        onActivated: titleBar.focusSearch(true)
-        onActivatedAmbiguously: titleBar.focusSearch(true)
-    }
-    Shortcut {
-        sequence: "Ctrl+K"
-        onActivated: titleBar.focusSearch(false)
-        onActivatedAmbiguously: titleBar.focusSearch(false)
-    }
+    Key { sequences: [StandardKey.Find]; onActivated: titleBar.focusSearch(true) }
+    Key { sequence: "Ctrl+K"; onActivated: titleBar.focusSearch(false) }
     Shortcut { sequences: [StandardKey.Save]; onActivated: commands.save() }
     Shortcut { sequence: "Ctrl+W"; onActivated: commands.closePage() }
     Shortcut { sequences: [StandardKey.NextChild, "Ctrl+PgDown"]; onActivated: AppController.switchTab(1) }
-    Shortcut {
+    Key {
         sequences: [StandardKey.PreviousChild, "Ctrl+Shift+Tab", "Ctrl+PgUp"]
         onActivated: AppController.switchTab(-1)
-        onActivatedAmbiguously: AppController.switchTab(-1)
     }
     // Not StandardKey.Quit: on Linux that is Ctrl+Q as well.
     Shortcut { sequence: "Ctrl+Q"; onActivated: commands.quit() }
@@ -415,11 +386,10 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Cut]; onActivated: canvas.cutSelection() }
     Shortcut { sequences: [StandardKey.Paste]; onActivated: canvas.paste() }
     Shortcut { sequences: [StandardKey.SelectAll]; onActivated: canvas.selectAll() }
-    Shortcut {
+    Key {
         sequences: [StandardKey.Delete, "Backspace"]
         enabled: canvas.selectionCount > 0
         onActivated: canvas.deleteSelection()
-        onActivatedAmbiguously: canvas.deleteSelection()
     }
     Shortcut {
         sequence: "Escape"
@@ -439,7 +409,7 @@ ApplicationWindow {
         // Open dialogs and menus take it first. Focus here, so Back arrives when nothing else has it.
         focus: true
         Keys.onBackPressed: (event) => {
-            if (Qt.platform.os !== "android")
+            if (!window.mobile)
                 event.accepted = false
             else if (window.compact && !window.drawerOpen && AppController.currentPage.length > 0)
                 window.drawerOpen = true
@@ -553,6 +523,13 @@ ApplicationWindow {
                     return null
                 }
 
+                /// Room a half's floating bars leave at a side, for the pen bar where it is beside them.
+                function inset(pane, right) {
+                    if (!penBar.visible || right !== window.penBarRight || pane !== (right ? rightPane : leftPane))
+                        return 8
+                    return 8 + (right ? width - penBar.x : penBar.x + penBar.width)
+                }
+
                 // A tab dragged onto the other half moves there; onto the empty side of a lone half, it splits.
                 function tabDragged(from, path, scenePosition, dropped) {
                     const target = paneAt(scenePosition)
@@ -575,6 +552,17 @@ ApplicationWindow {
                         AppController.openBeside(path)
                 }
 
+                component PageCanvas: InkCanvas {
+                    required property PagePane pane
+                    objectName: pane.active ? "canvas" : "otherCanvas"
+                    anchors.fill: parent
+                    z: -1
+                    deskColor: Theme.desk
+                    darkPages: window.darkMode && window.darkPages
+                    enabled: pane.page.length > 0
+                    onNotice: (message, error) => toast.show(message, error)
+                }
+
                 RowLayout {
                     anchors.fill: parent
                     spacing: 0
@@ -589,29 +577,16 @@ ApplicationWindow {
                         // An emptied half gives way; a phone shows only the active one.
                         visible: (pages.length > 0 || paneB.pages.length === 0)
                                  && (!window.compact || active || paneB.pages.length === 0)
-                        split: window.split
-                        pageTitle: window.pageTitle
-                        fullScreen: window.fullScreen
-                        lowWindow: window.height < 560
-                        pagesPanelVisible: window.pagesPanelVisible
-                        pagesPanelLeft: window.penBarRight
-                        leftInset: pageArea.leftPane === paneA && penBar.visible && !window.penBarRight
-                                   ? penBar.x + penBar.width + 8 : 8
-                        rightInset: pageArea.rightPane === paneA && penBar.visible && window.penBarRight
-                                    ? pageArea.width - penBar.x + 8 : 8
-                        onShowInSidebar: (path, view) => window.showInSidebar(path, view)
+                        window: window
+                        leftInset: pageArea.inset(paneA, false)
+                        rightInset: pageArea.inset(paneA, true)
                         onNewPageRequested: commands.newPage()
                         onSearchRequested: (text) => titleBar.searchFor(text)
                         onTabDragged: (path, scenePosition, dropped) => pageArea.tabDragged(paneA, path, scenePosition, dropped)
 
-                        InkCanvas {
+                        PageCanvas {
                             id: canvasA
-                            objectName: paneA.active ? "canvas" : "otherCanvas"
-                            anchors.fill: parent
-                            z: -1
-                            deskColor: Theme.desk
-                            darkPages: window.darkMode && window.darkPages
-                            enabled: paneA.page.length > 0
+                            pane: paneA
                         }
                     }
 
@@ -625,9 +600,10 @@ ApplicationWindow {
                         z: 1
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: dividerDrag.containsMouse || dividerDrag.pressed ? 3 : 1
+                            readonly property bool held: dividerDrag.containsMouse || dividerDrag.pressed
+                            width: held ? 3 : 1
                             height: parent.height
-                            color: dividerDrag.containsMouse || dividerDrag.pressed ? Theme.accent : Theme.ribbonBorder
+                            color: held ? Theme.accent : Theme.ribbonBorder
                         }
                         MouseArea {
                             id: dividerDrag
@@ -655,29 +631,16 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         visible: pages.length > 0 && (!window.compact || active)
-                        split: window.split
-                        pageTitle: window.pageTitle
-                        fullScreen: window.fullScreen
-                        lowWindow: window.height < 560
-                        pagesPanelVisible: window.pagesPanelVisible
-                        pagesPanelLeft: window.penBarRight
-                        leftInset: pageArea.leftPane === paneB && penBar.visible && !window.penBarRight
-                                   ? penBar.x + penBar.width + 8 : 8
-                        rightInset: pageArea.rightPane === paneB && penBar.visible && window.penBarRight
-                                    ? width - (penBar.x - x) + 8 : 8
-                        onShowInSidebar: (path, view) => window.showInSidebar(path, view)
+                        window: window
+                        leftInset: pageArea.inset(paneB, false)
+                        rightInset: pageArea.inset(paneB, true)
                         onNewPageRequested: commands.newPage()
                         onSearchRequested: (text) => titleBar.searchFor(text)
                         onTabDragged: (path, scenePosition, dropped) => pageArea.tabDragged(paneB, path, scenePosition, dropped)
 
-                        InkCanvas {
+                        PageCanvas {
                             id: canvasB
-                            objectName: paneB.active ? "canvas" : "otherCanvas"
-                            anchors.fill: parent
-                            z: -1
-                            deskColor: Theme.desk
-                            darkPages: window.darkMode && window.darkPages
-                            enabled: paneB.page.length > 0
+                            pane: paneB
                         }
                     }
                 }
@@ -703,6 +666,10 @@ ApplicationWindow {
 
                 Toast {
                     id: toast
+                    function offerRestore(name, trashId, label) {
+                        show(qsTr("\u201c%1\u201d is in the trash.").arg(name), false, label,
+                             () => AppController.restoreFromTrash(trashId))
+                    }
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 24
@@ -831,12 +798,9 @@ ApplicationWindow {
                             font.pixelSize: 13
                             font.weight: Font.DemiBold
                         }
-                        Label {
+                        Note {
                             width: option.width - 20
                             text: option.modelData.hint
-                            color: Theme.textMuted
-                            font.pixelSize: 12
-                            wrapMode: Text.WordWrap
                         }
                     }
                 }
@@ -846,12 +810,10 @@ ApplicationWindow {
                 visible: !pdfModeDialog.printout
                 width: pdfModeDialog.availableWidth
             }
-            Label {
+            Note {
                 width: pdfModeDialog.availableWidth
                 text: qsTr("The original file is only read, never changed.")
-                color: Theme.textMuted
                 font.pixelSize: 11
-                wrapMode: Text.WordWrap
             }
         }
     }

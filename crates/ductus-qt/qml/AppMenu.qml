@@ -13,11 +13,8 @@ Menu {
 
     delegate: AppMenuItem {}
 
-    background: Rectangle {
+    background: PopupFrame {
         implicitWidth: 240
-        color: Theme.popup
         radius: 8
-        border.width: 1
-        border.color: Theme.ribbonBorder
     }
 }

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Ductus
 
@@ -12,7 +11,7 @@ AppDialog {
     required property string page
     property var targets: []
     readonly property var target: targets[list.currentIndex] || null
-    readonly property bool isPdf: target !== null && target.path.toLowerCase().endsWith(".pdf")
+    readonly property bool isPdf: target !== null && AppController.isPdf(target.path)
 
     /// `sheet` is a page of a PDF, or -1.
     signal picked(string path, string title, int sheet)
@@ -25,7 +24,7 @@ AppDialog {
     }
 
     function run() {
-        targets = AppController.pagesNamed(field.text).filter(t => t.path !== page || t.path.toLowerCase().endsWith(".pdf"))
+        targets = AppController.pagesNamed(field.text).filter(t => t.path !== page || AppController.isPdf(t.path))
         list.currentIndex = targets.length > 0 ? 0 : -1
         list.positionViewAtBeginning()
     }
@@ -51,15 +50,12 @@ AppDialog {
             Keys.onUpPressed: list.decrementCurrentIndex()
             onAccepted: if (dialog.acceptButton.enabled) dialog.accept()
         }
-        ListView {
+        AppListView {
             id: list
             objectName: "linkTargets"
             Layout.fillWidth: true
             Layout.preferredHeight: 260
-            clip: true
             model: dialog.targets
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: AppScrollBar {}
             delegate: AbstractButton {
                 id: row
                 required property var modelData
@@ -77,42 +73,22 @@ AppDialog {
                 }
                 contentItem: RowLayout {
                     spacing: 10
-                    IconImage {
+                    Icon {
                         Layout.leftMargin: 8
-                        sourceSize: Qt.size(18, 18)
-                        color: Theme.textMuted
-                        source: Qt.resolvedUrl(row.modelData.path.toLowerCase().endsWith(".pdf") ? "icons/pdf.svg"
-                                                                                               : "icons/page.svg")
+                        size: 18
+                        icon: AppController.isPdf(row.modelData.path) ? "pdf" : "page"
                     }
-                    ColumnLayout {
-                        Layout.fillWidth: true
+                    RowText {
                         spacing: 0
-                        Label {
-                            Layout.fillWidth: true
-                            text: row.modelData.title
-                            textFormat: Text.PlainText
-                            color: Theme.text
-                            font.pixelSize: 13
-                            elide: Text.ElideRight
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: text.length > 0
-                            text: row.modelData.location
-                            textFormat: Text.PlainText
-                            color: Theme.textMuted
-                            font.pixelSize: 11
-                            elide: Text.ElideMiddle
-                        }
+                        title: row.modelData.title
+                        detail: row.modelData.location
                     }
                 }
             }
-            Label {
+            Note {
                 anchors.centerIn: parent
                 visible: list.count === 0
                 text: qsTr("Nothing found.")
-                color: Theme.textMuted
-                font.pixelSize: 12
             }
         }
         // Kept in the layout, so the dialog doesn't jump between pages and PDFs.

@@ -32,10 +32,8 @@ ColumnLayout {
         onAccepted: options.picked({ color: selectedColor.toString() })
     }
 
-    Label {
+    Note {
         text: qsTr("Color")
-        color: Theme.textMuted
-        font.pixelSize: 12
     }
     GridLayout {
         // The highlighter's few colors and More colors fit one row.
@@ -67,10 +65,8 @@ ColumnLayout {
         }
     }
 
-    Label {
+    Note {
         text: qsTr("Width")
-        color: Theme.textMuted
-        font.pixelSize: 12
     }
     RowLayout {
         spacing: 2
@@ -82,7 +78,7 @@ ColumnLayout {
                 required property int index
                 objectName: options.namePrefix + "Width" + index
                 implicitWidth: 36
-                checkable: true
+                choice: true
                 checked: Math.abs(options.strokeWidth - modelData) < 0.01
                 tip: String(modelData)
                 onClicked: options.picked({ width: modelData })
@@ -101,11 +97,9 @@ ColumnLayout {
         }
     }
 
-    Label {
+    Note {
         visible: !options.highlighter
         text: qsTr("Line")
-        color: Theme.textMuted
-        font.pixelSize: 12
     }
     RowLayout {
         visible: !options.highlighter
@@ -117,7 +111,7 @@ ColumnLayout {
                 required property string modelData
                 objectName: options.namePrefix + "Line_" + modelData
                 implicitWidth: 44
-                checkable: true
+                choice: true
                 checked: options.pattern === modelData
                 onClicked: options.picked({ pattern: modelData })
                 contentItem: LinePatternIcon {

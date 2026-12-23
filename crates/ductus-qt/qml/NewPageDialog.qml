@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Ductus
 
@@ -18,7 +17,7 @@ AppDialog {
         folder = target.length > 0 ? target : AppController.defaultPageFolder()
         // A folder that is no notebook (opened from Folders) is offered as it is.
         if (!targets.some(t => t.path === folder))
-            targets = [{ path: folder, label: folder.split("/").join(" › ") }].concat(targets)
+            targets = [{ path: folder, name: folder.split("/").join(" › ") }].concat(targets)
         nameField.text = qsTr("Untitled page")
         const paper = AppController.newPagePaper()
         kind = paper.kind
@@ -37,10 +36,8 @@ AppDialog {
     onAccepted: AppController.addPage(folder, nameField.text,
                                       { kind: kind, landscape: landscape.checked && kind !== "endless", pattern: pattern })
 
-    component Caption: Label {
+    component Caption: Note {
         Layout.topMargin: 8
-        color: Theme.textMuted
-        font.pixelSize: 12
     }
 
     contentItem: ColumnLayout {
@@ -82,12 +79,9 @@ AppDialog {
                     objectName: "newPageKind_" + modelData.key
                     text: modelData.label
                     tip: modelData.tip
-                    checkable: true
+                    choice: true
                     checked: dialog.kind === modelData.key
-                    onClicked: {
-                        dialog.kind = modelData.key
-                        checked = Qt.binding(() => dialog.kind === modelData.key)
-                    }
+                    onClicked: dialog.kind = modelData.key
                 }
             }
             AppCheckBox {
@@ -105,19 +99,16 @@ AppDialog {
             uniformCellWidths: true
             Repeater {
                 model: Papers.patterns
-                delegate: AbstractButton {
+                delegate: TipButton {
                     id: tile
                     required property var modelData
                     readonly property bool chosen: dialog.pattern === modelData.key
                     objectName: "newPagePaper_" + modelData.key
                     Layout.fillWidth: true
                     implicitHeight: 70
-                    focusPolicy: Qt.NoFocus
-                    Accessible.name: modelData.label
+                    text: modelData.label
+                    tip: modelData.tip
                     onClicked: dialog.pattern = modelData.key
-                    ToolTip.visible: hovered && modelData.tip.length > 0
-                    ToolTip.delay: 600
-                    ToolTip.text: modelData.tip
                     background: Rectangle {
                         radius: Theme.radius
                         color: tile.chosen ? Theme.checked : tile.hovered ? Theme.hover : "transparent"
@@ -125,11 +116,11 @@ AppDialog {
                         border.color: tile.chosen ? Theme.accent : Theme.separator
                     }
                     contentItem: Item {
-                        IconImage {
+                        Icon {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: 8
-                            source: Qt.resolvedUrl("icons/pattern-" + tile.modelData.key + ".svg")
-                            sourceSize: Qt.size(36, 36)
+                            size: 36
+                            icon: "pattern-" + tile.modelData.key
                             color: Theme.text
                         }
                         Label {
@@ -137,7 +128,7 @@ AppDialog {
                             anchors.bottomMargin: 6
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
-                            text: tile.modelData.label
+                            text: tile.text
                             color: Theme.text
                             font.pixelSize: 11
                             elide: Text.ElideRight

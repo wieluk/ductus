@@ -2,17 +2,19 @@ import QtQuick
 import QtQuick.Controls
 import Ductus
 
-ToolButton {
+TipButton {
     id: control
 
     property string iconName
-    property string tip
     property bool onTitleBar: false
+    /// One of several: pressing the chosen one leaves it chosen.
+    property bool choice: false
 
     implicitWidth: Math.max(Theme.buttonSize, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Theme.buttonSize
     padding: 6
-    focusPolicy: Qt.NoFocus
+    checkable: choice
+    onToggled: if (choice && !checked) toggle()
     display: text.length > 0 ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
 
     icon.source: iconName.length > 0 ? Qt.resolvedUrl("icons/" + iconName + ".svg") : ""
@@ -23,16 +25,6 @@ ToolButton {
 
     font.pixelSize: 13
     palette.buttonText: icon.color
-
-    // Once pressed it stays hidden until the pointer leaves, so it doesn't cover a menu it opened.
-    property bool tipDismissed: false
-    onPressed: tipDismissed = true
-    onHoveredChanged: if (!hovered) tipDismissed = false
-    // Screen readers name icon-only buttons by their tip.
-    Accessible.name: text.length > 0 ? text : tip
-    ToolTip.visible: hovered && tip.length > 0 && !tipDismissed
-    ToolTip.delay: 600
-    ToolTip.text: tip
 
     background: Rectangle {
         radius: Theme.radius

@@ -25,14 +25,9 @@ Dialog {
     width: preferredWidth
     onAboutToShow: width = Math.min(preferredWidth, (Overlay.overlay ? Overlay.overlay.width : preferredWidth + 24) - 24)
 
-    Overlay.modal: Rectangle { color: Theme.dark ? "#99000000" : "#55000000" }
+    Overlay.modal: Rectangle { color: Theme.scrim }
 
-    background: Rectangle {
-        color: Theme.popup
-        radius: 12
-        border.width: 1
-        border.color: Theme.ribbonBorder
-    }
+    background: PopupFrame { radius: 12 }
 
     // The title wraps too, so it gets the same explicit width treatment.
     header: Label {
@@ -61,13 +56,11 @@ Dialog {
     // Width from the dialog, not the content item, to avoid a binding loop.
     contentItem: Item {
         implicitHeight: messageLabel.implicitHeight
-        Label {
+        Note {
             id: messageLabel
             width: dialog.width - dialog.leftPadding - dialog.rightPadding
             text: dialog.message
             textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            color: Theme.textMuted
             font.pixelSize: 13
         }
     }

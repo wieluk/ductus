@@ -4,7 +4,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Ductus
 
-Rectangle {
+PopupFrame {
     id: bar
 
     required property InkCanvas canvas
@@ -26,10 +26,6 @@ Rectangle {
         + (converts.visible ? flow.spacing + converts.implicitWidth : 0)
     width: flow.width + 12
     height: flow.implicitHeight + 8
-    radius: 10
-    color: Theme.popup
-    border.width: 1
-    border.color: Theme.ribbonBorder
 
     Flow {
         id: flow

@@ -254,6 +254,33 @@
     </message>
 </context>
 <context>
+    <name>EraserMenu</name>
+    <message>
+        <source>Erase only what you touch</source>
+        <translation>Cancella solo ciò che tocchi</translation>
+    </message>
+    <message>
+        <source>Erase whole strokes</source>
+        <translation>Cancella tratti interi</translation>
+    </message>
+    <message>
+        <source>Small eraser</source>
+        <translation>Gomma piccola</translation>
+    </message>
+    <message>
+        <source>Medium eraser</source>
+        <translation>Gomma media</translation>
+    </message>
+    <message>
+        <source>Large eraser</source>
+        <translation>Gomma grande</translation>
+    </message>
+    <message>
+        <source>Extra large eraser</source>
+        <translation>Gomma extra large</translation>
+    </message>
+</context>
+<context>
     <name>HelpButton</name>
     <message>
         <source>Open the documentation</source>
@@ -1554,30 +1581,6 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <translation>Ripristina la barra predefinita</translation>
     </message>
     <message>
-        <source>Erase only what you touch</source>
-        <translation>Cancella solo ciò che tocchi</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Cancella tratti interi</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Gomma piccola</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Gomma media</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Gomma grande</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Gomma extra large</translation>
-    </message>
-    <message>
         <source>Remove from the bar</source>
         <translation>Rimuovi dalla barra</translation>
     </message>
@@ -1773,30 +1776,6 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>Notebook folder…</source>
         <translation>Cartella di quaderno…</translation>
-    </message>
-    <message>
-        <source>Erase only what you touch</source>
-        <translation>Cancella solo ciò che tocchi</translation>
-    </message>
-    <message>
-        <source>Erase whole strokes</source>
-        <translation>Cancella tratti interi</translation>
-    </message>
-    <message>
-        <source>Small eraser</source>
-        <translation>Gomma piccola</translation>
-    </message>
-    <message>
-        <source>Medium eraser</source>
-        <translation>Gomma media</translation>
-    </message>
-    <message>
-        <source>Large eraser</source>
-        <translation>Gomma grande</translation>
-    </message>
-    <message>
-        <source>Extra large eraser</source>
-        <translation>Gomma extra large</translation>
     </message>
     <message>
         <source>New page</source>

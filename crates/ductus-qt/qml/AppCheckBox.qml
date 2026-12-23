@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import Ductus
 
 CheckBox {
@@ -20,11 +19,11 @@ CheckBox {
         opacity: box.enabled ? 1 : 0.5
         border.width: 1
         border.color: box.checked ? Theme.accent : box.hovered ? Theme.textMuted : Theme.separator
-        IconImage {
+        Icon {
+            size: 14
             anchors.centerIn: parent
             visible: box.checked
-            source: Qt.resolvedUrl("icons/check.svg")
-            sourceSize: Qt.size(14, 14)
+            icon: "check"
             color: Theme.accentText
         }
     }

@@ -38,13 +38,11 @@ AppDialog {
             alwaysOpen: true
             excluded: dialog.isFolder ? dialog.path : ""
         }
-        Label {
+        Note {
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
             visible: dialog.inside || place.location === AppController.parentOf(dialog.path)
             text: dialog.inside ? qsTr("A folder can't go inside itself.")
                                 : qsTr("It is in this folder already. Open the folder to move it into.")
-            color: Theme.textMuted
             font.pixelSize: 11
         }
     }

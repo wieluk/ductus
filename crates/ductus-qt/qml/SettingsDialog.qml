@@ -37,14 +37,9 @@ Dialog {
     width: narrow ? window.width - 16 : Math.min(780, window.width - 40)
     height: narrow ? window.height - 24 : Math.min(580, window.height - 60)
 
-    Overlay.modal: Rectangle { color: Theme.dark ? "#99000000" : "#55000000" }
+    Overlay.modal: Rectangle { color: Theme.scrim }
 
-    background: Rectangle {
-        color: Theme.popup
-        radius: 12
-        border.width: 1
-        border.color: Theme.ribbonBorder
-    }
+    background: PopupFrame { radius: 12 }
 
     // Downloading it again takes a while: removing asks first.
     AppDialog {
@@ -159,86 +154,94 @@ Dialog {
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
-        Label {
+        Note {
             Layout.fillWidth: true
             visible: text.length > 0
             text: parent.hint
-            color: Theme.textMuted
-            font.pixelSize: 12
-            wrapMode: Text.WordWrap
         }
     }
 
-    component Choice: GridLayout {
-        id: choice
+    /// A setting's name and hint, and beside or below them its control.
+    component Setting: GridLayout {
+        id: setting
         property string label
         property string hint
-        property var options: []
-        property int value
-        signal picked(int index)
         Layout.fillWidth: true
         columns: dialog.narrow ? 1 : 2
         rowSpacing: 6
         columnSpacing: 12
         Described {
-            label: choice.label
-            hint: choice.hint
+            label: setting.label
+            hint: setting.hint
         }
+    }
+
+    /// Picks one of `values` for the property `key` of `on`.
+    component Choice: Setting {
+        id: picker
+        property var options: []
+        required property var on
+        required property string key
+        /// What each option stands for; its index when left out.
+        property var values: options.map((_, index) => index)
         RowLayout {
             spacing: 2
             Repeater {
-                model: choice.options
+                model: picker.options
                 delegate: RibbonButton {
                     required property string modelData
                     required property int index
-                    objectName: choice.objectName + index
+                    objectName: picker.objectName + index
                     text: modelData
-                    checkable: true
-                    checked: choice.value === index
-                    onClicked: choice.picked(index)
+                    choice: true
+                    checked: picker.on[picker.key] === picker.values[index]
+                    onClicked: picker.on[picker.key] = picker.values[index]
                 }
             }
         }
     }
 
-    /// What a pen button stands for: one of the tools, or the chosen one.
-    component PenButton: GridLayout {
-        id: penButton
-        property string label
-        property string hint
-        property int value
-        signal picked(int tool)
-        Layout.fillWidth: true
-        columns: dialog.narrow ? 1 : 2
-        rowSpacing: 6
-        columnSpacing: 12
-        Described {
-            label: penButton.label
-            hint: penButton.hint
-        }
+    component ComboChoice: Setting {
+        id: combo
+        property string boxName
+        property alias options: box.model
+        property alias textRole: box.textRole
+        property alias valueRole: box.valueRole
+        property var value
+        signal picked(var value)
         AppComboBox {
-            objectName: penButton.objectName + "Tool"
+            id: box
+            objectName: combo.boxName
             Layout.preferredWidth: 240
             Layout.fillWidth: dialog.narrow
-            model: [{ tool: -1, name: qsTr("Current tool") }, { tool: InkCanvas.Pen, name: qsTr("Pen") },
-                    { tool: InkCanvas.Highlighter, name: qsTr("Highlighter") },
-                    { tool: InkCanvas.Eraser, name: qsTr("Eraser") }, { tool: InkCanvas.Lasso, name: qsTr("Lasso") },
-                    { tool: InkCanvas.Hand, name: qsTr("Hand") },
-                    { tool: InkCanvas.Space, name: qsTr("Insert space") },
-                    { tool: InkCanvas.SelectText, name: qsTr("Select PDF text") }]
-            textRole: "name"
-            valueRole: "tool"
-            currentIndex: Math.max(0, model.findIndex(t => t.tool === penButton.value))
-            onActivated: penButton.picked(currentValue)
+            currentIndex: Math.max(0, model.findIndex(o => o[valueRole] === combo.value))
+            onActivated: combo.picked(currentValue)
         }
+    }
+
+    /// What a pen button stands for: one of the tools, or the chosen one.
+    component PenButton: ComboChoice {
+        required property string key
+        boxName: objectName + "Tool"
+        options: [{ tool: -1, name: qsTr("Current tool") }, { tool: InkCanvas.Pen, name: qsTr("Pen") },
+                  { tool: InkCanvas.Highlighter, name: qsTr("Highlighter") },
+                  { tool: InkCanvas.Eraser, name: qsTr("Eraser") }, { tool: InkCanvas.Lasso, name: qsTr("Lasso") },
+                  { tool: InkCanvas.Hand, name: qsTr("Hand") },
+                  { tool: InkCanvas.Space, name: qsTr("Insert space") },
+                  { tool: InkCanvas.SelectText, name: qsTr("Select PDF text") }]
+        textRole: "name"
+        valueRole: "tool"
+        value: dialog.canvas[key]
+        onPicked: (tool) => dialog.canvas[key] = tool
     }
 
     component Toggle: RowLayout {
         id: toggle
         property string label
         property string hint
-        property bool checked
-        signal toggled(bool on)
+        /// The property it switches, `key` of `on`.
+        required property var on
+        required property string key
         Layout.fillWidth: true
         spacing: 12
         Described {
@@ -251,9 +254,9 @@ Dialog {
             implicitWidth: 40
             implicitHeight: 22
             checkable: true
-            checked: toggle.checked
+            checked: toggle.on[toggle.key]
             focusPolicy: Qt.NoFocus
-            onClicked: toggle.toggled(checked)
+            onClicked: toggle.on[toggle.key] = checked
             background: Rectangle {
                 radius: 11
                 color: knob.checked ? Theme.accent : Theme.separator
@@ -366,32 +369,28 @@ Dialog {
                     label: qsTr("Pressure")
                     hint: qsTr("How hard you press for a bold line. Off keeps every line the same width.")
                     options: [qsTr("Light", "pen pressure"), qsTr("Normal"), qsTr("Firm"), qsTr("Off")]
-                    value: dialog.canvas.pressureResponse
-                    onPicked: (index) => dialog.canvas.pressureResponse = index
+                    on: dialog.canvas; key: "pressureResponse"
                 }
                 Choice {
                     objectName: "smoothing"
                     label: qsTr("Smoothing")
                     hint: qsTr("Evens out shaky lines. Off draws exactly what the pen reports.")
                     options: [qsTr("Off"), qsTr("Low"), qsTr("Normal"), qsTr("High")]
-                    value: dialog.canvas.smoothing
-                    onPicked: (index) => dialog.canvas.smoothing = index
+                    on: dialog.canvas; key: "smoothing"
                 }
                 Toggle {
                     objectName: "penTip"
                     label: qsTr("Show the pen tip")
                     hint: qsTr("A small dot marks where the pen hovers. The mouse pointer stays hidden either way.")
-                    checked: dialog.canvas.penTipVisible
-                    onToggled: (on) => dialog.canvas.penTipVisible = on
+                    on: dialog.canvas; key: "penTipVisible"
                 }
                 Choice {
                     objectName: "penTipSize"
                     enabled: dialog.canvas.penTipVisible
                     label: qsTr("Pen tip size")
-                    readonly property var sizes: [1.5, 2.5, 4]
                     options: [qsTr("Small"), qsTr("Medium"), qsTr("Large")]
-                    value: sizes.indexOf(dialog.canvas.penTipSize)
-                    onPicked: (index) => dialog.canvas.penTipSize = sizes[index]
+                    on: dialog.canvas; key: "penTipSize"
+                    values: [1.5, 2.5, 4]
                 }
 
                 Heading { text: qsTr("Shapes"); help: "shapes" }
@@ -399,18 +398,16 @@ Dialog {
                     objectName: "shapes"
                     label: qsTr("Hold to make a shape")
                     hint: qsTr("Rest the pen at the end of a stroke and it becomes a straight line, arrow, circle or polygon.")
-                    checked: dialog.canvas.shapeAssist
-                    onToggled: (on) => dialog.canvas.shapeAssist = on
+                    on: dialog.canvas; key: "shapeAssist"
                 }
                 Choice {
                     objectName: "holdDelay"
                     enabled: dialog.canvas.shapeAssist
                     label: qsTr("Hold for")
                     hint: qsTr("How long the pen has to rest before the shape appears.")
-                    readonly property var delays: [350, 500, 800]
                     options: [qsTr("Short"), qsTr("Normal"), qsTr("Long")]
-                    value: delays.indexOf(dialog.canvas.holdDelay)
-                    onPicked: (index) => dialog.canvas.holdDelay = delays[index]
+                    on: dialog.canvas; key: "holdDelay"
+                    values: [350, 500, 800]
                 }
 
                 Heading { text: qsTr("Eraser") }
@@ -419,17 +416,16 @@ Dialog {
                     label: qsTr("The eraser removes")
                     hint: qsTr("Applies to the eraser tool and the pen's eraser end.")
                     options: [qsTr("What it touches"), qsTr("Whole strokes")]
-                    value: dialog.canvas.eraserWholeStrokes ? 1 : 0
-                    onPicked: (index) => dialog.canvas.eraserWholeStrokes = index === 1
+                    on: dialog.canvas; key: "eraserWholeStrokes"
+                    values: [false, true]
                 }
                 Choice {
                     objectName: "eraserSize"
                     label: qsTr("Eraser size")
                     hint: qsTr("Also in the eraser's menus. The pen shows a ring this large while erasing.")
-                    readonly property var sizes: [4, 8, 16, 30]
                     options: ["S", "M", "L", "XL"]
-                    value: sizes.indexOf(dialog.canvas.eraserSize)
-                    onPicked: (index) => dialog.canvas.eraserSize = sizes[index]
+                    on: dialog.canvas; key: "eraserSize"
+                    values: [4, 8, 16, 30]
                 }
 
                 Heading { text: qsTr("Pen buttons"); help: "penButtons" }
@@ -437,8 +433,8 @@ Dialog {
                     objectName: "penButtonsMode"
                     label: qsTr("Side buttons work")
                     options: [qsTr("While held"), qsTr("On click")]
-                    value: dialog.canvas.penButtonsSwitch ? 1 : 0
-                    onPicked: (index) => dialog.canvas.penButtonsSwitch = index === 1
+                    on: dialog.canvas; key: "penButtonsSwitch"
+                    values: [false, true]
                 }
                 PenButton {
                     objectName: "penButton"
@@ -446,21 +442,18 @@ Dialog {
                     hint: dialog.canvas.penButtonsSwitch
                           ? qsTr("Click it to switch to this tool, and again to switch back.")
                           : qsTr("Hold it while the tip touches the page to use this instead.")
-                    value: dialog.canvas.penButtonTool
-                    onPicked: (tool) => dialog.canvas.penButtonTool = tool
+                    key: "penButtonTool"
                 }
                 PenButton {
                     objectName: "penButton2"
                     label: qsTr("Second side button")
                     hint: qsTr("On pens with two, the one farther from the tip.")
-                    value: dialog.canvas.penButton2Tool
-                    onPicked: (tool) => dialog.canvas.penButton2Tool = tool
+                    key: "penButton2Tool"
                 }
                 PenButton {
                     objectName: "eraserEnd"
                     label: qsTr("Eraser end")
-                    value: dialog.canvas.eraserEndTool
-                    onPicked: (tool) => dialog.canvas.eraserEndTool = tool
+                    key: "eraserEndTool"
                 }
 
                 Heading { text: qsTr("Pen test") }
@@ -480,26 +473,23 @@ Dialog {
                     label: qsTr("Touch on the page")
                     hint: qsTr("Two fingers zoom and scroll either way. With \u201cIgnored\u201d only the pen and the mouse work on the page; menus and buttons still take touch.")
                     options: [qsTr("One finger scrolls"), qsTr("Two fingers scroll"), qsTr("Ignored")]
-                    value: dialog.canvas.touchMode
-                    onPicked: (index) => dialog.canvas.touchMode = index
+                    on: dialog.canvas; key: "touchMode"
                 }
                 Toggle {
                     objectName: "fingerDrawing"
                     enabled: dialog.canvas.touchMode !== 2
                     label: qsTr("Draw with a finger")
                     hint: qsTr("When off, fingers only scroll and zoom, and only the pen writes.")
-                    checked: dialog.canvas.fingerDrawing
-                    onToggled: (on) => dialog.canvas.fingerDrawing = on
+                    on: dialog.canvas; key: "fingerDrawing"
                 }
                 Choice {
                     objectName: "palmRejection"
                     enabled: dialog.canvas.touchMode !== 2
                     label: qsTr("Ignore touch after writing")
                     hint: qsTr("A hand resting on the screen while you write doesn't move the page. Longer is safer, shorter lets you scroll sooner.")
-                    readonly property var delays: [300, 600, 1200]
                     options: [qsTr("0.3 s"), qsTr("0.6 s"), qsTr("1.2 s")]
-                    value: delays.indexOf(dialog.canvas.palmRejection)
-                    onPicked: (index) => dialog.canvas.palmRejection = delays[index]
+                    on: dialog.canvas; key: "palmRejection"
+                    values: [300, 600, 1200]
                 }
             }
 
@@ -510,92 +500,65 @@ Dialog {
                     label: qsTr("Style of new pages")
                     hint: qsTr("Copy the paper and background of the page you're on, or always use the style below.")
                     options: [qsTr("Like the open page"), qsTr("Always the same")]
-                    value: pages.useDefault ? 1 : 0
-                    onPicked: (index) => pages.useDefault = index === 1
+                    on: pages; key: "useDefault"
+                    values: [false, true]
                 }
                 Choice {
                     objectName: "newPageKind"
                     enabled: pages.useDefault
                     label: qsTr("Paper")
                     options: Papers.sizes.map(s => s.label)
-                    value: Papers.sizes.findIndex(s => s.key === pages.kind)
-                    onPicked: (index) => pages.kind = Papers.sizes[index].key
+                    on: pages; key: "kind"
+                    values: Papers.sizes.map(s => s.key)
                 }
                 Toggle {
                     objectName: "newPageLandscape"
                     enabled: pages.useDefault && pages.kind !== "endless"
                     label: qsTr("Landscape")
-                    checked: pages.landscape
-                    onToggled: (on) => pages.landscape = on
+                    on: pages; key: "landscape"
                 }
-                GridLayout {
-                    Layout.fillWidth: true
+                ComboChoice {
+                    boxName: "newPagePattern"
                     enabled: pages.useDefault
-                    columns: dialog.narrow ? 1 : 2
-                    rowSpacing: 6
-                    columnSpacing: 12
-                    Described { label: qsTr("Background") }
-                    AppComboBox {
-                        objectName: "newPagePattern"
-                        Layout.preferredWidth: 240
-                        Layout.fillWidth: dialog.narrow
-                        model: Papers.patterns
-                        textRole: "label"
-                        valueRole: "key"
-                        currentIndex: Math.max(0, model.findIndex(p => p.key === pages.pattern))
-                        onActivated: pages.pattern = currentValue
-                    }
+                    label: qsTr("Background")
+                    options: Papers.patterns
+                    textRole: "label"
+                    valueRole: "key"
+                    value: pages.pattern
+                    onPicked: (pattern) => pages.pattern = pattern
                 }
             }
 
             Section {
                 Heading { text: qsTr("Language") }
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: dialog.narrow ? 1 : 2
-                    rowSpacing: 6
-                    columnSpacing: 12
-                    Described {
-                        label: qsTr("App language")
-                        hint: qsTr("The language of menus and messages. Handwriting languages are under Handwriting.")
-                    }
-                    AppComboBox {
-                        objectName: "appLanguage"
-                        Layout.preferredWidth: 240
-                        Layout.fillWidth: dialog.narrow
-                        model: Translations.languages
-                        textRole: "name"
-                        valueRole: "code"
-                        currentIndex: Math.max(0, Translations.languages.findIndex(l => l.code === Translations.language))
-                        onActivated: Translations.language = currentValue
-                    }
+                ComboChoice {
+                    boxName: "appLanguage"
+                    label: qsTr("App language")
+                    hint: qsTr("The language of menus and messages. Handwriting languages are under Handwriting.")
+                    options: Translations.languages
+                    textRole: "name"
+                    valueRole: "code"
+                    value: Translations.language
+                    onPicked: (code) => Translations.language = code
                 }
                 Heading { text: qsTr("Theme") }
                 Choice {
                     objectName: "theme"
                     label: qsTr("Colors")
                     hint: qsTr("Follow the system switches with your desktop's dark mode.")
-                    readonly property var modes: ["system", "light", "dark"]
                     options: [qsTr("System"), qsTr("Light"), qsTr("Dark")]
-                    value: modes.indexOf(dialog.window.themeMode)
-                    onPicked: (index) => dialog.window.themeMode = modes[index]
+                    on: dialog.window; key: "themeMode"
+                    values: ["system", "light", "dark"]
                 }
                 Toggle {
                     objectName: "darkPagesSetting"
                     label: qsTr("Dark pages in dark mode")
                     hint: qsTr("Dark paper and light ink on the screen. Files, exports and prints keep their colors.")
-                    checked: dialog.window.darkPages
-                    onToggled: (on) => dialog.window.darkPages = on
+                    on: dialog.window; key: "darkPages"
                 }
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: dialog.narrow ? 1 : 2
-                    rowSpacing: 6
-                    columnSpacing: 12
-                    Described {
-                        label: qsTr("App color")
-                        hint: qsTr("The title bar, buttons and highlights; the grays take on its tint.")
-                    }
+                Setting {
+                    label: qsTr("App color")
+                    hint: qsTr("The title bar, buttons and highlights; the grays take on its tint.")
                     Flow {
                         // The colors and More colors in one row.
                         Layout.preferredWidth: 280
@@ -636,8 +599,7 @@ Dialog {
                     objectName: "sidebar"
                     label: qsTr("Notebook list")
                     hint: qsTr("The sidebar with folders and notebooks (%1).").arg("Ctrl+\\")
-                    checked: dialog.window.sidebarVisible
-                    onToggled: (on) => dialog.window.sidebarVisible = on
+                    on: dialog.window; key: "sidebarVisible"
                 }
                 Choice {
                     objectName: "sidebarSide"
@@ -645,15 +607,14 @@ Dialog {
                     label: qsTr("Notebook list side")
                     hint: qsTr("Next to the page on the left or the right.")
                     options: [qsTr("Left"), qsTr("Right")]
-                    value: dialog.window.sidebarRight ? 1 : 0
-                    onPicked: (index) => dialog.window.sidebarRight = index === 1
+                    on: dialog.window; key: "sidebarRight"
+                    values: [false, true]
                 }
                 Toggle {
                     objectName: "penBar"
                     label: qsTr("Pen bar")
                     hint: qsTr("Your favorite pens in a column at the side of the page.")
-                    checked: dialog.window.penBarVisible
-                    onToggled: (on) => dialog.window.penBarVisible = on
+                    on: dialog.window; key: "penBarVisible"
                 }
                 Choice {
                     objectName: "penBarSide"
@@ -661,8 +622,8 @@ Dialog {
                     label: qsTr("Pen bar side")
                     hint: qsTr("Put it on the side away from your writing hand, so your hand doesn't cover it.")
                     options: [qsTr("Left"), qsTr("Right")]
-                    value: dialog.window.penBarRight ? 1 : 0
-                    onPicked: (index) => dialog.window.penBarRight = index === 1
+                    on: dialog.window; key: "penBarRight"
+                    values: [false, true]
                 }
                 Heading {
                     visible: Qt.platform.os !== "android"
@@ -674,8 +635,7 @@ Dialog {
                     visible: Qt.platform.os !== "android"
                     label: qsTr("Draw without the graphics card")
                     hint: qsTr("Slower, but right where a graphics driver shows Ductus garbled. Takes effect when Ductus starts again.")
-                    checked: AppController.softwareRendering
-                    onToggled: (on) => AppController.softwareRendering = on
+                    on: AppController; key: "softwareRendering"
                 }
             }
 
@@ -717,16 +677,14 @@ Dialog {
                 }
                 Heading { text: qsTr("Saving"); help: "versions" }
                 Choice {
-                    id: autosave
-                    readonly property var delays: [1500, 10000, 60000, 0]
                     objectName: "settingsAutosave"
                     label: qsTr("Save automatically")
                     hint: AppController.autosaveDelay > 0
                           ? qsTr("After you stop writing, and when you switch pages or quit.")
                           : qsTr("Only with Ctrl+S, and when you switch pages or quit. The title shows * while changes aren't saved.")
                     options: [qsTr("1.5 s"), qsTr("10 s"), qsTr("1 min"), qsTr("Off")]
-                    value: Math.max(0, delays.indexOf(AppController.autosaveDelay))
-                    onPicked: (index) => AppController.autosaveDelay = delays[index]
+                    on: AppController; key: "autosaveDelay"
+                    values: [1500, 10000, 60000, 0]
                 }
                 Described {
                     label: qsTr("Versions and trash")
@@ -762,10 +720,9 @@ Dialog {
                     objectName: "hwrProcessor"
                     label: qsTr("Processor use")
                     hint: qsTr("How much of the processor reading handwriting may take. Less keeps the device cool and quiet; more reads faster.")
-                    readonly property var shares: [25, 50, 80, 100]
-                    options: shares.map(n => qsTr("%1%").arg(n))
-                    value: Math.max(0, shares.indexOf(hwr.processor))
-                    onPicked: (index) => hwr.processor = shares[index]
+                    options: values.map(n => qsTr("%1%").arg(n))
+                    on: hwr; key: "processor"
+                    values: [25, 50, 80, 100]
                 }
                 ColumnLayout {
                     id: langs
@@ -797,13 +754,10 @@ Dialog {
                         Layout.fillWidth: true
                         placeholderText: qsTr("Search languages")
                     }
-                    ListView {
+                    AppListView {
                         objectName: "hwrLangList"
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.min(contentHeight, 200)
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.vertical: AppScrollBar {}
                         // Chosen languages first; the search matches English and own names.
                         model: Models.languages
                             .filter(l => langs.query.length === 0 || l.name.toLowerCase().includes(langs.query)
@@ -910,8 +864,7 @@ Dialog {
                     objectName: "hwrSearch"
                     label: qsTr("Read handwriting and scanned pages for search")
                     hint: qsTr("After a page is saved, the recognizer above reads its new lines of writing, so search finds them. The text is kept with the page and only read again when the ink changes. PDF pages without text, such as scans, are read while you are not writing.")
-                    checked: hwr.search
-                    onToggled: (on) => hwr.search = on
+                    on: hwr; key: "search"
                 }
                 RowLayout {
                     visible: hwr.search
@@ -922,12 +875,9 @@ Dialog {
                         text: qsTr("Read this page now")
                         onClicked: AppController.recognizeNow()
                     }
-                    Label {
+                    Note {
                         Layout.fillWidth: true
                         text: AppController.recognitionStatus
-                        color: Theme.textMuted
-                        font.pixelSize: 12
-                        wrapMode: Text.WordWrap
                     }
                 }
             }
@@ -981,8 +931,7 @@ Dialog {
                     visible: Updater.channel !== "none"
                     label: qsTr("Look for updates automatically")
                     hint: qsTr("When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.")
-                    checked: Updater.autoCheck
-                    onToggled: (on) => Updater.autoCheck = on
+                    on: Updater; key: "autoCheck"
                 }
             }
         }
