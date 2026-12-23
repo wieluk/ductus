@@ -14,6 +14,11 @@ ColumnLayout {
     property alias mathFavorites: mathLayer.favoritesJson
     property alias mathCategory: mathLayer.category
     readonly property alias area: area
+    /// Its top edge, below the tabs.
+    readonly property real areaTop: areaRow.y
+    property bool pagesPanelVisible: false
+    /// On the side the pen bar isn't.
+    property bool pagesPanelLeft: false
     /// The ribbon, pen bar and keys act on this half.
     readonly property bool active: AppController.canvas === pane.canvas
     readonly property var pages: active ? AppController.openPages : AppController.otherPages
@@ -36,6 +41,9 @@ ColumnLayout {
 
     spacing: 0
 
+    /// Opens the pages panel with the page number selected.
+    function askPage() { pagesPanel.askPage() }
+
     PageTabs {
         Layout.fillWidth: true
         visible: pane.pages.length > 0 && !pane.fullScreen
@@ -55,93 +63,116 @@ ColumnLayout {
         onShowRequested: (path, view) => pane.showInSidebar(path, view)
     }
 
-    Item {
-        id: area
+    RowLayout {
+        id: areaRow
         Layout.fillWidth: true
         Layout.fillHeight: true
-        clip: true
+        layoutDirection: pane.pagesPanelLeft ? Qt.RightToLeft : Qt.LeftToRight
+        spacing: 0
 
-        // Plain desk instead of an empty page that can't be written on.
-        Rectangle {
-            anchors.fill: parent
-            color: Theme.desk
-            visible: !pane.canvas.enabled
-        }
+        Item {
+            id: area
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
 
-        ColumnLayout {
-            objectName: pane.active ? "noPage" : ""
-            anchors.centerIn: parent
-            width: Math.min(360, parent.width - 40)
-            visible: !pane.canvas.enabled
-            spacing: 12
-            Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("No page open")
-                color: Theme.text
-                font.pixelSize: 18
-                font.weight: Font.DemiBold
+            // Plain desk instead of an empty page that can't be written on.
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.desk
+                visible: !pane.canvas.enabled
             }
-            Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Pick a page in the notebook list, or start a new one.")
-                color: Theme.textMuted
-                font.pixelSize: 13
+
+            ColumnLayout {
+                objectName: pane.active ? "noPage" : ""
+                anchors.centerIn: parent
+                width: Math.min(360, parent.width - 40)
+                visible: !pane.canvas.enabled
+                spacing: 12
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("No page open")
+                    color: Theme.text
+                    font.pixelSize: 18
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Pick a page in the notebook list, or start a new one.")
+                    color: Theme.textMuted
+                    font.pixelSize: 13
+                }
+                RibbonButton {
+                    objectName: "noPageNewPage"
+                    Layout.alignment: Qt.AlignHCenter
+                    iconName: "page-add"
+                    text: qsTr("New page…")
+                    onClicked: pane.newPageRequested()
+                }
             }
-            RibbonButton {
-                objectName: "noPageNewPage"
-                Layout.alignment: Qt.AlignHCenter
-                iconName: "page-add"
-                text: qsTr("New page…")
-                onClicked: pane.newPageRequested()
+
+            TextLayer {
+                objectName: pane.active ? "textLayer" : ""
+                anchors.fill: parent
+                canvas: pane.canvas
+                leftInset: pane.leftInset
+                rightInset: pane.rightInset
+            }
+
+            MathLayer {
+                id: mathLayer
+                objectName: pane.active ? "mathLayer" : ""
+                anchors.fill: parent
+                canvas: pane.canvas
+                leftInset: pane.leftInset
+                rightInset: pane.rightInset
+            }
+
+            Ruler {
+                anchors.fill: parent
+                canvas: pane.canvas
+            }
+
+            SelectionBar {
+                objectName: pane.active ? "selectionBar" : ""
+                canvas: pane.canvas
+                leftInset: pane.leftInset
+                rightInset: pane.rightInset
+            }
+
+            // In a split, the half the ribbon and keys act on.
+            Rectangle {
+                anchors.fill: parent
+                visible: pane.split && pane.active
+                color: "transparent"
+                border.width: 2
+                border.color: Qt.alpha(Theme.accent, 0.6)
+            }
+
+            // Where a dragged tab lands.
+            Rectangle {
+                x: pane.dropHint === "right" ? parent.width / 2 : 0
+                width: pane.dropHint === "pane" ? parent.width : parent.width / 2
+                height: parent.height
+                visible: pane.dropHint.length > 0
+                color: Qt.alpha(Theme.accent, 0.12)
+                border.width: 2
+                border.color: Theme.accent
             }
         }
 
-        TextLayer {
-            objectName: pane.active ? "textLayer" : ""
-            anchors.fill: parent
+        PagesPanel {
+            id: pagesPanel
+            objectName: pane.active ? "pagesPanel" : ""
+            Layout.preferredWidth: 156
+            Layout.fillHeight: true
+            visible: pane.pagesPanelVisible && pane.canvas.enabled && pane.canvas.sheetCount > 0
             canvas: pane.canvas
-            leftInset: pane.leftInset
-            rightInset: pane.rightInset
-        }
-
-        MathLayer {
-            id: mathLayer
-            objectName: pane.active ? "mathLayer" : ""
-            anchors.fill: parent
-            canvas: pane.canvas
-            leftInset: pane.leftInset
-            rightInset: pane.rightInset
-        }
-
-        SelectionBar {
-            objectName: pane.active ? "selectionBar" : ""
-            canvas: pane.canvas
-            leftInset: pane.leftInset
-            rightInset: pane.rightInset
-        }
-
-        // In a split, the half the ribbon and keys act on.
-        Rectangle {
-            anchors.fill: parent
-            visible: pane.split && pane.active
-            color: "transparent"
-            border.width: 2
-            border.color: Qt.alpha(Theme.accent, 0.6)
-        }
-
-        // Where a dragged tab lands.
-        Rectangle {
-            x: pane.dropHint === "right" ? parent.width / 2 : 0
-            width: pane.dropHint === "pane" ? parent.width : parent.width / 2
-            height: parent.height
-            visible: pane.dropHint.length > 0
-            color: Qt.alpha(Theme.accent, 0.12)
-            border.width: 2
-            border.color: Theme.accent
+            onLeft: pane.pagesPanelLeft
         }
     }
 }

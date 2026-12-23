@@ -190,7 +190,8 @@ Dialog {
             model: [{ tool: -1, name: qsTr("Current tool") }, { tool: InkCanvas.Pen, name: qsTr("Pen") },
                     { tool: InkCanvas.Highlighter, name: qsTr("Highlighter") },
                     { tool: InkCanvas.Eraser, name: qsTr("Eraser") }, { tool: InkCanvas.Lasso, name: qsTr("Lasso") },
-                    { tool: InkCanvas.Hand, name: qsTr("Hand") }]
+                    { tool: InkCanvas.Hand, name: qsTr("Hand") },
+                    { tool: InkCanvas.Space, name: qsTr("Insert space") }]
             textRole: "name"
             valueRole: "tool"
             currentIndex: Math.max(0, model.findIndex(t => t.tool === penButton.value))
@@ -228,7 +229,7 @@ Dialog {
                     radius: 9
                     y: 2
                     x: knob.checked ? parent.width - width - 2 : 2
-                    color: "white"
+                    color: knob.checked ? Theme.onAccent : "white"
                     Behavior on x { NumberAnimation { duration: 120 } }
                 }
             }
@@ -329,8 +330,8 @@ Dialog {
                 Choice {
                     objectName: "pressure"
                     label: qsTr("Pressure")
-                    hint: qsTr("How hard you press for a bold line.")
-                    options: [qsTr("Light", "pen pressure"), qsTr("Normal"), qsTr("Firm")]
+                    hint: qsTr("How hard you press for a bold line. Off keeps every line the same width.")
+                    options: [qsTr("Light", "pen pressure"), qsTr("Normal"), qsTr("Firm"), qsTr("Off")]
                     value: dialog.canvas.pressureResponse
                     onPicked: (index) => dialog.canvas.pressureResponse = index
                 }
@@ -428,9 +429,29 @@ Dialog {
                     onPicked: (tool) => dialog.canvas.eraserEndTool = tool
                 }
 
+                Heading { text: qsTr("Pen test") }
+                Described {
+                    label: qsTr("What the pen reports")
+                    hint: qsTr("Press harder and softer, tilt the pen, and try its buttons and eraser end.")
+                }
+                PenTest {
+                    objectName: "penTest"
+                    Layout.fillWidth: true
+                    canvas: dialog.canvas
+                }
+
                 Heading { text: qsTr("Touch") }
+                Choice {
+                    objectName: "touchMode"
+                    label: qsTr("Touch on the page")
+                    hint: qsTr("Two fingers zoom and scroll either way. With \u201cIgnored\u201d only the pen and the mouse work on the page; menus and buttons still take touch.")
+                    options: [qsTr("One finger scrolls"), qsTr("Two fingers scroll"), qsTr("Ignored")]
+                    value: dialog.canvas.touchMode
+                    onPicked: (index) => dialog.canvas.touchMode = index
+                }
                 Toggle {
                     objectName: "fingerDrawing"
+                    enabled: dialog.canvas.touchMode !== 2
                     label: qsTr("Draw with a finger")
                     hint: qsTr("When off, fingers only scroll and zoom, and only the pen writes.")
                     checked: dialog.canvas.fingerDrawing
@@ -438,6 +459,7 @@ Dialog {
                 }
                 Choice {
                     objectName: "palmRejection"
+                    enabled: dialog.canvas.touchMode !== 2
                     label: qsTr("Ignore touch after writing")
                     hint: qsTr("A hand resting on the screen while you write doesn't move the page. Longer is safer, shorter lets you scroll sooner.")
                     readonly property var delays: [300, 600, 1200]
@@ -461,10 +483,9 @@ Dialog {
                     objectName: "newPageKind"
                     enabled: pages.useDefault
                     label: qsTr("Paper")
-                    readonly property var kinds: ["endless", "a4", "a5", "letter"]
-                    options: [qsTr("Endless"), "A4", "A5", qsTr("Letter")]
-                    value: kinds.indexOf(pages.kind)
-                    onPicked: (index) => pages.kind = kinds[index]
+                    options: Papers.sizes.map(s => s.label)
+                    value: Papers.sizes.findIndex(s => s.key === pages.kind)
+                    onPicked: (index) => pages.kind = Papers.sizes[index].key
                 }
                 Toggle {
                     objectName: "newPageLandscape"
@@ -473,14 +494,23 @@ Dialog {
                     checked: pages.landscape
                     onToggled: (on) => pages.landscape = on
                 }
-                Choice {
-                    objectName: "newPagePattern"
+                GridLayout {
+                    Layout.fillWidth: true
                     enabled: pages.useDefault
-                    label: qsTr("Background")
-                    readonly property var patterns: ["blank", "lined", "grid", "dotted"]
-                    options: [qsTr("Blank"), qsTr("Lined"), qsTr("Grid"), qsTr("Dotted")]
-                    value: patterns.indexOf(pages.pattern)
-                    onPicked: (index) => pages.pattern = patterns[index]
+                    columns: dialog.narrow ? 1 : 2
+                    rowSpacing: 6
+                    columnSpacing: 12
+                    Described { label: qsTr("Background") }
+                    AppComboBox {
+                        objectName: "newPagePattern"
+                        Layout.preferredWidth: 240
+                        Layout.fillWidth: dialog.narrow
+                        model: Papers.patterns
+                        textRole: "label"
+                        valueRole: "key"
+                        currentIndex: Math.max(0, model.findIndex(p => p.key === pages.pattern))
+                        onActivated: pages.pattern = currentValue
+                    }
                 }
             }
 
@@ -515,6 +545,13 @@ Dialog {
                     options: [qsTr("System"), qsTr("Light"), qsTr("Dark")]
                     value: modes.indexOf(dialog.window.themeMode)
                     onPicked: (index) => dialog.window.themeMode = modes[index]
+                }
+                Toggle {
+                    objectName: "darkPagesSetting"
+                    label: qsTr("Dark pages in dark mode")
+                    hint: qsTr("Dark paper and light ink on the screen. Files, exports and prints keep their colors.")
+                    checked: dialog.window.darkPages
+                    onToggled: (on) => dialog.window.darkPages = on
                 }
                 GridLayout {
                     Layout.fillWidth: true
@@ -719,21 +756,11 @@ Dialog {
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
                     }
-                    TextField {
+                    AppTextField {
                         id: langSearch
                         objectName: "hwrLangSearch"
                         Layout.fillWidth: true
                         placeholderText: qsTr("Search languages")
-                        color: Theme.text
-                        placeholderTextColor: Theme.textDisabled
-                        font.pixelSize: 13
-                        selectByMouse: true
-                        background: Rectangle {
-                            radius: 6
-                            color: Theme.dark ? "#24222c" : "#f6f5f9"
-                            border.width: 1
-                            border.color: langSearch.activeFocus ? Theme.accent : Theme.separator
-                        }
                     }
                     ListView {
                         objectName: "hwrLangList"
@@ -773,7 +800,7 @@ Dialog {
                                         anchors.centerIn: parent
                                         visible: langRow.picked
                                         text: "✓"
-                                        color: "white"
+                                        color: Theme.onAccent
                                         font.pixelSize: 11
                                     }
                                 }

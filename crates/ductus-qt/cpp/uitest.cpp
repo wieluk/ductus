@@ -384,6 +384,8 @@ public:
             touchDrag(args);
         } else if (cmd == u"pinch") {
             pinch(parsePoint(args.value(0)), args.value(1).toDouble(), args.value(2).toDouble());
+        } else if (cmd == u"turn") {
+            turn(parsePoint(args.value(0)), args.value(1).toDouble(), args.value(2).toDouble());
         } else if (cmd == u"key") {
             QTest::keySequence(m_window, QKeySequence::fromString(args.value(0)));
         } else {
@@ -523,6 +525,22 @@ private:
         }
         QTest::touchEvent(m_window, touchscreen()).release(0, points.last().toPoint());
         QTest::qWait(30);
+    }
+
+    /// Two fingers around a center, turning clockwise by some degrees.
+    void turn(QPointF c, double apart, double degrees)
+    {
+        auto finger = [&](int step, int sign) {
+            const double a = qDegreesToRadians(degrees * step / 20);
+            return (c + QPointF(std::cos(a), std::sin(a)) * (sign * apart / 2)).toPoint();
+        };
+        QTest::touchEvent(m_window, touchscreen()).press(0, finger(0, -1)).press(1, finger(0, 1));
+        for (int i = 1; i <= 20; ++i) {
+            QTest::touchEvent(m_window, touchscreen()).move(0, finger(i, -1)).move(1, finger(i, 1));
+            QTest::qWait(10);
+        }
+        QTest::touchEvent(m_window, touchscreen()).release(0, finger(20, -1)).release(1, finger(20, 1));
+        QTest::qWait(100);
     }
 
     void pinch(QPointF center, qreal d0, qreal d1)

@@ -77,6 +77,22 @@ pub mod qobject {
         z: f64,
     }
 
+    /// A sheet drawn small, as premultiplied RGBA.
+    #[derive(Debug, Default)]
+    struct SheetPicture {
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    }
+
+    /// An entry of a PDF's table of contents.
+    #[derive(Debug, Default)]
+    struct ContentsRow {
+        depth: u32,
+        title: String,
+        sheet: u32,
+    }
+
     /// `w` < 0: no box; `page` -1: no page.
     #[derive(Debug, Default)]
     struct SearchHit {
@@ -330,6 +346,7 @@ pub mod qobject {
             self: &mut LibraryHandle,
             parent: &str,
             name: &str,
+            like: &CanvasEngine,
             kind: &str,
             landscape: bool,
             pattern: &str,
@@ -481,8 +498,31 @@ pub mod qobject {
         fn offset_y(self: &CanvasEngine) -> f64;
         fn reset_view(self: &mut CanvasEngine);
         fn settle(self: &mut CanvasEngine);
+        /// 0 none, 1 width, 2 page; it stays until the user zooms.
+        fn set_fit(self: &mut CanvasEngine, fit: u8);
+        fn fit(self: &CanvasEngine) -> u8;
+        /// 0 on an endless page.
+        fn sheet_count(self: &CanvasEngine) -> usize;
+        /// The sheet in the middle of the view, -1 without sheets.
+        fn sheet_in_view(self: &CanvasEngine) -> i32;
+        /// x, y, width and height in document units.
+        fn sheet_rect(self: &CanvasEngine, index: usize) -> Vec<f64>;
+        /// Changes when the sheet's picture would.
+        fn sheet_state(self: &CanvasEngine, index: usize) -> u64;
+        /// Without the text boxes, which Qt draws.
+        fn sheet_picture(self: &CanvasEngine, index: usize, width: u32) -> SheetPicture;
+        fn contents(self: &CanvasEngine) -> Vec<ContentsRow>;
+        /// The straightedge in item coordinates; a `length` of 0 puts it away.
+        fn set_ruler(
+            self: &mut CanvasEngine,
+            x: f64,
+            y: f64,
+            degrees: f64,
+            length: f64,
+            width: f64,
+        );
 
-        /// `tool`: 0 = pen, 1 = highlighter, 2 = eraser, 3 = lasso, 4 = hand.
+        /// `tool`: 0 = pen, 1 = highlighter, 2 = eraser, 3 = lasso, 4 = hand, 5 = space.
         fn set_tool(self: &mut CanvasEngine, tool: u8);
         fn tool(self: &CanvasEngine) -> u8;
         fn set_eraser_whole_strokes(self: &mut CanvasEngine, on: bool);
@@ -578,7 +618,11 @@ pub mod qobject {
         fn page_spacing(self: &CanvasEngine) -> u8;
         fn set_page_spacing(self: &mut CanvasEngine, level: u8);
         fn set_desk_color(self: &mut CanvasEngine, r: f32, g: f32, b: f32);
+        fn set_dark_pages(self: &mut CanvasEngine, on: bool);
+        /// 0xRRGGBB as dark pages show it.
+        fn dark_page_color(rgb: u32) -> u32;
         fn set_pressure_gamma(self: &mut CanvasEngine, gamma: f64);
+        fn set_pressure_ignored(self: &mut CanvasEngine, on: bool);
         /// 0 = off … 3 = strong.
         fn set_smoothing_level(self: &mut CanvasEngine, level: u8);
     }
@@ -592,7 +636,7 @@ pub mod qobject {
 }
 
 pub use crate::convert::{ConvertHandle, open_converter};
-pub use crate::engine::{CanvasEngine, new_canvas_engine};
+pub use crate::engine::{CanvasEngine, dark_page_color, new_canvas_engine};
 pub use crate::import::{ImportHandle, can_import, open_importer};
 pub use crate::library::{
     LibraryHandle, PrintJob, is_page, merge_pdf_files, open_library, pdf_support_problem, pdf_text,

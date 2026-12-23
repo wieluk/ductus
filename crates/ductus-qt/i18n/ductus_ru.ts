@@ -577,10 +577,6 @@
         <translation>Перетащите, чтобы изменить размер половин; двойной щелчок — поровну</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>Показать или скрыть блокноты (%1)</translation>
-    </message>
-    <message>
         <source>Choose a library folder</source>
         <translation>Выбрать папку библиотеки</translation>
     </message>
@@ -943,6 +939,14 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Folder: %1</source>
         <translation>Папка: %1</translation>
     </message>
+    <message>
+        <source>Paper</source>
+        <translation>Бумага</translation>
+    </message>
+    <message>
+        <source>Landscape</source>
+        <translation>Альбомная</translation>
+    </message>
 </context>
 <context>
     <name>NotebookTree</name>
@@ -1033,10 +1037,6 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Notebook “%1”</source>
         <translation>Блокнот «%1»</translation>
-    </message>
-    <message>
-        <source>No pages yet. Tap to add one.</source>
-        <translation>Страниц пока нет. Коснитесь, чтобы добавить.</translation>
     </message>
     <message>
         <source>Sync conflict copy</source>
@@ -1153,10 +1153,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Показывать все файлы</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>Показать или скрыть блокноты (%1)</translation>
-    </message>
-    <message>
         <source>Open library folder…</source>
         <translation>Открыть папку библиотеки…</translation>
     </message>
@@ -1189,6 +1185,92 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Close</source>
         <translation>Закрыть</translation>
+    </message>
+</context>
+<context>
+    <name>PagesPanel</name>
+    <message>
+        <source>Pages</source>
+        <translation>Страницы</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Содержание</translation>
+    </message>
+    <message>
+        <source>The PDF&apos;s table of contents</source>
+        <translation>Оглавление PDF</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Страница %1</translation>
+    </message>
+    <message>
+        <source>%1, page %2</source>
+        <translation>%1, страница %2</translation>
+    </message>
+    <message>
+        <source>Go to page</source>
+        <translation>Перейти к странице</translation>
+    </message>
+</context>
+<context>
+    <name>Papers</name>
+    <message>
+        <source>Endless</source>
+        <translation>Бесконечная</translation>
+    </message>
+    <message>
+        <source>A page without edges</source>
+        <translation>Страница без краёв</translation>
+    </message>
+    <message>
+        <source>Paper sheets</source>
+        <translation>Листы бумаги</translation>
+    </message>
+    <message>
+        <source>Letter</source>
+        <translation>Letter</translation>
+    </message>
+    <message>
+        <source>Blank</source>
+        <translation>Чистая</translation>
+    </message>
+    <message>
+        <source>Lined</source>
+        <translation>Линейка</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Клетка</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>В точку</translation>
+    </message>
+    <message>
+        <source>Cornell</source>
+        <translation>Корнелл</translation>
+    </message>
+    <message>
+        <source>Lines with a column for keywords and room for a summary</source>
+        <translation>Линейки с колонкой для ключевых слов и местом для итогов</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Ноты</translation>
+    </message>
+    <message>
+        <source>Staves of five lines</source>
+        <translation>Нотный стан из пяти линий</translation>
+    </message>
+    <message>
+        <source>Isometric</source>
+        <translation>Изометрия</translation>
+    </message>
+    <message>
+        <source>A grid of triangles</source>
+        <translation>Сетка из треугольников</translation>
     </message>
 </context>
 <context>
@@ -1234,8 +1316,20 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Повторить</translation>
     </message>
     <message>
-        <source>Shapes on/off</source>
-        <translation>Фигуры вкл./выкл.</translation>
+        <source>Insert space</source>
+        <translation>Вставить место</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>Автофигуры</translation>
+    </message>
+    <message>
+        <source>Ruler</source>
+        <translation>Линейка</translation>
+    </message>
+    <message>
+        <source>Pen only: ignore touch</source>
+        <translation>Только перо: не реагировать на касания</translation>
     </message>
     <message>
         <source>Highlighter</source>
@@ -1244,6 +1338,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pen</source>
         <translation>Перо</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Ещё</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
     </message>
     <message>
         <source>Add a pen or a tool</source>
@@ -1338,6 +1440,49 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PenTest</name>
+    <message>
+        <source>none</source>
+        <translation>нет</translation>
+    </message>
+    <message>
+        <source>side button</source>
+        <translation>боковая кнопка</translation>
+    </message>
+    <message>
+        <source>second side button</source>
+        <translation>вторая боковая кнопка</translation>
+    </message>
+    <message>
+        <source>eraser end</source>
+        <translation>конец с ластиком</translation>
+    </message>
+    <message>
+        <source>Write here with the pen</source>
+        <translation>Пишите здесь пером</translation>
+    </message>
+    <message>
+        <source>Nothing from a pen yet. If this stays so while you write, the system sees the pen as a mouse: check its driver.</source>
+        <translation>От пера пока ничего нет. Если при письме ничего не меняется, система принимает перо за мышь: проверьте драйвер.</translation>
+    </message>
+    <message>
+        <source>Pressure %1 % (highest %2 %) · tilt %3° / %4° · button: %5 · %6</source>
+        <translation>Нажим %1 % (наибольший %2 %) · наклон %3° / %4° · кнопка: %5 · %6</translation>
+    </message>
+    <message>
+        <source>touching</source>
+        <translation>касается</translation>
+    </message>
+    <message>
+        <source>hovering</source>
+        <translation>над экраном</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Очистить</translation>
+    </message>
+</context>
+<context>
     <name>PlacePicker</name>
     <message>
         <source>Saved in</source>
@@ -1380,6 +1525,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
         <translation>Перенести заметки из Xournal++, Rnote или OneNote: файл или целую папку блокнота</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>Автофигуры</translation>
+    </message>
+    <message>
+        <source>Pen only</source>
+        <translation>Только перо</translation>
+    </message>
+    <message>
+        <source>Finger draws</source>
+        <translation>Рисование пальцем</translation>
+    </message>
+    <message>
+        <source>Draw with a finger. When off, fingers only scroll and zoom.</source>
+        <translation>Рисовать пальцем. Если выключено, пальцы только прокручивают и меняют масштаб.</translation>
     </message>
     <message>
         <source>Narrow</source>
@@ -1426,6 +1587,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Eraser options</source>
         <translation>Параметры ластика</translation>
+    </message>
+    <message>
+        <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
+        <translation>Вставить место: ведите вниз, чтобы сдвинуть всё, что ниже пера, или вверх, чтобы убрать промежуток</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -1572,16 +1737,28 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Вставить чернила или снимок экрана (Ctrl+V)</translation>
     </message>
     <message>
-        <source>Shapes</source>
-        <translation>Фигуры</translation>
+        <source>Dark pages</source>
+        <translation>Тёмные страницы</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink in dark mode. Files, exports and prints keep their colors.</source>
+        <translation>Тёмная бумага и светлые чернила в тёмном режиме. Файлы, экспорт и печать сохраняют свои цвета.</translation>
     </message>
     <message>
         <source>Hold the pen still at the end of a stroke to turn it into a line, arrow, circle or polygon</source>
         <translation>Задержите перо в конце штриха, чтобы превратить его в линию, стрелку, круг или многоугольник</translation>
     </message>
     <message>
-        <source>Draw with finger (when off, fingers only scroll and zoom)</source>
-        <translation>Рисовать пальцем (если выключено, пальцы только прокручивают и масштабируют)</translation>
+        <source>Ruler</source>
+        <translation>Линейка</translation>
+    </message>
+    <message>
+        <source>A straightedge on the page: strokes begun at its edge are straight</source>
+        <translation>Линейка на странице: штрихи, начатые у её края, получаются прямыми</translation>
+    </message>
+    <message>
+        <source>Pen only: touch does nothing on the page, wherever the hand rests</source>
+        <translation>Только перо: касания на странице не действуют, где бы ни лежала рука</translation>
     </message>
     <message>
         <source>Screenshot</source>
@@ -1624,40 +1801,8 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Напишите формулу в LaTeX или Typst: щёлкните, где она должна быть, или по формуле, чтобы её изменить</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>Бесконечная</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Letter</translation>
-    </message>
-    <message>
-        <source>A page without edges</source>
-        <translation>Страница без краёв</translation>
-    </message>
-    <message>
-        <source>Paper sheets</source>
-        <translation>Листы бумаги</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Альбомная</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>Чистая</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>Линейка</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>Клетка</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>В точку</translation>
     </message>
     <message>
         <source>Normal</source>
@@ -1696,12 +1841,28 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Реальный размер (Ctrl+0)</translation>
     </message>
     <message>
-        <source>Notebooks</source>
-        <translation>Блокноты</translation>
+        <source>Fit width</source>
+        <translation>По ширине</translation>
     </message>
     <message>
-        <source>Show the notebook list (%1)</source>
-        <translation>Показать список блокнотов (%1)</translation>
+        <source>Fit the page&apos;s width to the window, also when it changes size (Ctrl+1)</source>
+        <translation>Подогнать ширину страницы под окно, в том числе при изменении его размера (Ctrl+1)</translation>
+    </message>
+    <message>
+        <source>Fit page</source>
+        <translation>Страница целиком</translation>
+    </message>
+    <message>
+        <source>Show the whole page (Ctrl+2)</source>
+        <translation>Показать страницу целиком (Ctrl+2)</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>Страницы</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
+        <translation>Миниатюры страниц и оглавление PDF (Ctrl+G — переход к странице)</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -1718,6 +1879,17 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Dark mode</source>
         <translation>Тёмный режим</translation>
+    </message>
+</context>
+<context>
+    <name>Ruler</name>
+    <message>
+        <source>Drag to turn the ruler, or turn it with two fingers</source>
+        <translation>Перетащите, чтобы повернуть линейку, или поверните её двумя пальцами</translation>
+    </message>
+    <message>
+        <source>Put the ruler away</source>
+        <translation>Убрать линейку</translation>
     </message>
 </context>
 <context>
@@ -1904,10 +2076,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Нажим</translation>
     </message>
     <message>
-        <source>How hard you press for a bold line.</source>
-        <translation>Насколько сильно нажимать для жирной линии.</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>Светлая</translation>
     </message>
@@ -2029,6 +2197,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Рука</translation>
     </message>
     <message>
+        <source>Insert space</source>
+        <translation>Вставить место</translation>
+    </message>
+    <message>
+        <source>How hard you press for a bold line. Off keeps every line the same width.</source>
+        <translation>Как сильно нажимать для жирной линии. Если выключено, все линии одинаковой толщины.</translation>
+    </message>
+    <message>
         <source>The eraser removes</source>
         <translation>Ластик стирает</translation>
     </message>
@@ -2093,8 +2269,40 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Ластик на пере</translation>
     </message>
     <message>
+        <source>Pen test</source>
+        <translation>Проверка пера</translation>
+    </message>
+    <message>
+        <source>What the pen reports</source>
+        <translation>Что передаёт перо</translation>
+    </message>
+    <message>
+        <source>Press harder and softer, tilt the pen, and try its buttons and eraser end.</source>
+        <translation>Нажимайте сильнее и слабее, наклоняйте перо, попробуйте кнопки и конец с ластиком.</translation>
+    </message>
+    <message>
         <source>Touch</source>
         <translation>Касание</translation>
+    </message>
+    <message>
+        <source>Touch on the page</source>
+        <translation>Касания на странице</translation>
+    </message>
+    <message>
+        <source>Two fingers zoom and scroll either way. With “Ignored” only the pen and the mouse work on the page; menus and buttons still take touch.</source>
+        <translation>Два пальца масштабируют и прокручивают в любом случае. При «Не действуют» на странице работают только перо и мышь; меню и кнопки по-прежнему реагируют на касания.</translation>
+    </message>
+    <message>
+        <source>One finger scrolls</source>
+        <translation>Прокрутка одним пальцем</translation>
+    </message>
+    <message>
+        <source>Two fingers scroll</source>
+        <translation>Прокрутка двумя пальцами</translation>
+    </message>
+    <message>
+        <source>Ignored</source>
+        <translation>Не действуют</translation>
     </message>
     <message>
         <source>Draw with a finger</source>
@@ -2145,36 +2353,12 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Бумага</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>Бесконечная</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Letter</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Альбомная</translation>
     </message>
     <message>
         <source>Background</source>
         <translation>Фон</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>Чистая</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>Линейка</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>Клетка</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>В точку</translation>
     </message>
     <message>
         <source>Language</source>
@@ -2207,6 +2391,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Dark</source>
         <translation>Тёмная</translation>
+    </message>
+    <message>
+        <source>Dark pages in dark mode</source>
+        <translation>Тёмные страницы в тёмном режиме</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink on the screen. Files, exports and prints keep their colors.</source>
+        <translation>Тёмная бумага и светлые чернила на экране. Файлы, экспорт и печать сохраняют свои цвета.</translation>
     </message>
     <message>
         <source>App color</source>
@@ -2540,6 +2732,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Нумерованный список</translation>
     </message>
     <message>
+        <source>Checklist: tick a box with the Hand or the Text tool</source>
+        <translation>Список дел: отмечайте пункты инструментом «Рука» или «Текст»</translation>
+    </message>
+    <message>
         <source>Done</source>
         <translation>Готово</translation>
     </message>
@@ -2555,55 +2751,7 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Меню</translation>
     </message>
     <message>
-        <source>New Page…</source>
-        <translation>Новая страница…</translation>
-    </message>
-    <message>
-        <source>New Notebook…</source>
-        <translation>Новый блокнот…</translation>
-    </message>
-    <message>
-        <source>Open…</source>
-        <translation>Открыть…</translation>
-    </message>
-    <message>
-        <source>Import…</source>
-        <translation>Импорт…</translation>
-    </message>
-    <message>
-        <source>Import Folder…</source>
-        <translation>Импорт папки…</translation>
-    </message>
-    <message>
-        <source>Open Library Folder…</source>
-        <translation>Открыть папку библиотеки…</translation>
-    </message>
-    <message>
-        <source>Save Now</source>
-        <translation>Сохранить сейчас</translation>
-    </message>
-    <message>
-        <source>Close Page</source>
-        <translation>Закрыть страницу</translation>
-    </message>
-    <message>
-        <source>Earlier Versions…</source>
-        <translation>Прежние версии…</translation>
-    </message>
-    <message>
-        <source>Trash…</source>
-        <translation>Корзина…</translation>
-    </message>
-    <message>
-        <source>Export as PDF…</source>
-        <translation>Экспорт в PDF…</translation>
-    </message>
-    <message>
-        <source>Print…</source>
-        <translation>Печать…</translation>
-    </message>
-    <message>
-        <source>Clear Page</source>
+        <source>Clear page</source>
         <translation>Очистить страницу</translation>
     </message>
     <message>

@@ -43,126 +43,79 @@ Rectangle {
         }
     }
 
-    // Too narrow (a phone): the row scrolls sideways instead of cutting off buttons.
+    RowLayout {
+        id: head
+        x: 4
+        height: parent.height
+        spacing: 2
+
+        RibbonButton {
+            objectName: "appMenuButton"
+            iconName: "menu"
+            tip: qsTr("Menu")
+            onTitleBar: true
+            implicitHeight: Theme.titleHeight - 4
+            onClicked: appMenu.popup(this, 0, height)
+
+            AppMenu {
+                id: appMenu
+                objectName: "appMenu"
+                AppMenuItem {
+                    objectName: "menuClearPage"
+                    text: qsTr("Clear page")
+                    enabled: bar.commands.pageOpen
+                    onTriggered: bar.canvas.clear()
+                }
+                AppMenuItem {
+                    objectName: "menuSettings"
+                    text: qsTr("Settings…")
+                    onTriggered: bar.commands.settings()
+                }
+                AppMenuItem { text: qsTr("Quit"); onTriggered: bar.commands.quit() }
+            }
+        }
+
+        RibbonButton {
+            objectName: "sidebarToggle"
+            iconName: "sidebar"
+            tip: qsTr("Show or hide notebooks (%1)").arg("Ctrl+\\")
+            onTitleBar: true
+            implicitHeight: Theme.titleHeight - 4
+            onClicked: bar.sidebarToggled()
+        }
+    }
+
+    // Too narrow for everything: the search shrinks to its icon, then the tabs scroll sideways.
+    // The menu, the notebooks, undo and the window buttons always stay.
+    ScrollArrows {
+        id: arrows
+        anchors.left: head.right
+        anchors.leftMargin: 2
+        anchors.right: searchBox.left
+        anchors.rightMargin: 4
+        height: parent.height
+        target: scroller
+        needed: row.implicitWidth
+        onTitleBar: true
+    }
+
     Flickable {
         id: scroller
-        anchors.fill: parent
-        anchors.leftMargin: 4
+        anchors.fill: arrows
+        anchors.leftMargin: arrows.endSpace
+        anchors.rightMargin: arrows.endSpace
         clip: true
         contentWidth: Math.max(width, row.implicitWidth)
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
-        interactive: contentWidth > width
+        interactive: arrows.more
 
         RowLayout {
             id: row
             width: scroller.contentWidth
             height: scroller.height
             spacing: 2
-
-            RibbonButton {
-                objectName: "appMenuButton"
-                iconName: "menu"
-                tip: qsTr("Menu")
-                onTitleBar: true
-                implicitHeight: Theme.titleHeight - 4
-                onClicked: appMenu.popup(this, 0, height)
-
-                AppMenu {
-                    id: appMenu
-                    objectName: "appMenu"
-                    AppMenuItem {
-                        objectName: "menuNewPage"
-                        text: qsTr("New Page…")
-                        onTriggered: bar.commands.newPage()
-                    }
-                    AppMenuItem {
-                        objectName: "menuNewNotebook"
-                        text: qsTr("New Notebook…")
-                        onTriggered: bar.commands.newNotebook()
-                    }
-                    AppMenuItem {
-                        objectName: "menuOpenFile"
-                        text: qsTr("Open…")
-                        onTriggered: bar.commands.openFile()
-                    }
-                    AppMenuItem {
-                        objectName: "menuImport"
-                        text: qsTr("Import…")
-                        enabled: bar.commands.canImport
-                        onTriggered: bar.commands.importFile()
-                    }
-                    AppMenuItem {
-                        objectName: "menuImportFolder"
-                        text: qsTr("Import Folder…")
-                        enabled: bar.commands.canImport
-                        onTriggered: bar.commands.importFolder()
-                    }
-                    AppMenuItem {
-                        objectName: "menuOpenLibrary"
-                        text: qsTr("Open Library Folder…")
-                        onTriggered: bar.commands.openLibrary()
-                    }
-                    AppMenuItem {
-                        objectName: "menuSave"
-                        text: qsTr("Save Now")
-                        onTriggered: bar.commands.save()
-                    }
-                    AppMenuItem {
-                        objectName: "menuClosePage"
-                        text: qsTr("Close Page")
-                        enabled: bar.commands.pageOpen
-                        onTriggered: bar.commands.closePage()
-                    }
-                    AppMenuItem {
-                        objectName: "menuHistory"
-                        text: qsTr("Earlier Versions…")
-                        enabled: bar.commands.pageOpen
-                        onTriggered: bar.commands.history()
-                    }
-                    AppMenuItem {
-                        objectName: "menuTrash"
-                        text: qsTr("Trash…")
-                        onTriggered: bar.commands.trash()
-                    }
-                    AppMenuSeparator {}
-                    AppMenuItem {
-                        objectName: "menuExportPdf"
-                        text: qsTr("Export as PDF…")
-                        enabled: bar.commands.canExport
-                        onTriggered: bar.commands.exportPdf()
-                    }
-                    AppMenuItem {
-                        objectName: "menuPrint"
-                        text: qsTr("Print…")
-                        enabled: bar.commands.canExport
-                        onTriggered: bar.commands.printPage()
-                    }
-                    AppMenuSeparator {}
-                    AppMenuItem {
-                        objectName: "menuClearPage"
-                        text: qsTr("Clear Page")
-                        onTriggered: bar.canvas.clear()
-                    }
-                    AppMenuSeparator {}
-                    AppMenuItem {
-                        objectName: "menuSettings"
-                        text: qsTr("Settings…")
-                        onTriggered: bar.commands.settings()
-                    }
-                    AppMenuItem { text: qsTr("Quit"); onTriggered: bar.commands.quit() }
-                }
-            }
-
-            RibbonButton {
-                objectName: "sidebarToggle"
-                iconName: "sidebar"
-                tip: qsTr("Show or hide notebooks (%1)").arg("Ctrl+\\")
-                onTitleBar: true
-                implicitHeight: Theme.titleHeight - 4
-                onClicked: bar.sidebarToggled()
-            }
 
             Label {
                 visible: !bar.compact
@@ -193,7 +146,10 @@ Rectangle {
                     implicitHeight: Theme.titleHeight - 6
                     implicitWidth: tabLabel.implicitWidth + (bar.compact ? 14 : 28)
                     focusPolicy: Qt.NoFocus
-                    onClicked: bar.currentTab = modelData.key
+                    onClicked: {
+                        bar.currentTab = modelData.key
+                        arrows.reveal(this)
+                    }
 
                     contentItem: Label {
                         id: tabLabel
@@ -218,89 +174,97 @@ Rectangle {
             }
 
             Item { Layout.fillWidth: true }
+        }
+    }
 
-            RibbonButton {
-                objectName: "updateButton"
-                visible: Updater.available
-                iconName: "update"
-                text: Updater.restartNeeded ? qsTr("Restart to update")
-                    : Updater.downloading && Updater.progress >= 0
-                      ? qsTr("Updating %1%").arg(Math.floor(Updater.progress * 100)) : qsTr("Update")
-                tip: qsTr("Ductus %1 is available").arg(Updater.latestVersion)
-                onTitleBar: true
-                checked: true
-                implicitHeight: Theme.titleHeight - 8
-                Layout.rightMargin: 6
-                onClicked: bar.updateRequested()
-            }
+    SearchBox {
+        id: searchBox
+        objectName: "searchBox"
+        readonly property real room: bar.width - head.width - row.implicitWidth - tail.width - 18
+        readonly property real idle: room >= 150 ? Math.min(300, room, Math.max(150, bar.width / 4)) : 32
+        width: active ? Math.max(230, idle) : idle
+        anchors.right: tail.left
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+    }
 
-            SearchBox {
-                id: searchBox
-                objectName: "searchBox"
-                Layout.preferredWidth: !bar.compact ? Math.min(300, bar.width / 4) : active ? 230 : 32
-                Layout.rightMargin: 8
-            }
+    RowLayout {
+        id: tail
+        anchors.right: parent.right
+        height: parent.height
+        spacing: 2
 
-            RibbonButton {
-                objectName: "undoButton"
-                iconName: "undo"
-                tip: qsTr("Undo (Ctrl+Z)")
-                onTitleBar: true
-                implicitHeight: Theme.titleHeight - 4
-                enabled: bar.canvas.canUndo
-                onClicked: bar.canvas.undo()
-            }
-            RibbonButton {
-                objectName: "redoButton"
-                iconName: "redo"
-                tip: qsTr("Redo (Ctrl+Shift+Z)")
-                onTitleBar: true
-                implicitHeight: Theme.titleHeight - 4
-                enabled: bar.canvas.canRedo
-                onClicked: bar.canvas.redo()
-            }
+        RibbonButton {
+            objectName: "updateButton"
+            visible: Updater.available
+            iconName: "update"
+            text: Updater.restartNeeded ? qsTr("Restart to update")
+                : Updater.downloading && Updater.progress >= 0
+                  ? qsTr("Updating %1%").arg(Math.floor(Updater.progress * 100)) : qsTr("Update")
+            tip: qsTr("Ductus %1 is available").arg(Updater.latestVersion)
+            onTitleBar: true
+            checked: true
+            implicitHeight: Theme.titleHeight - 8
+            Layout.rightMargin: 6
+            onClicked: bar.updateRequested()
+        }
 
-            Item { implicitWidth: 12 }
+        RibbonButton {
+            objectName: "undoButton"
+            visible: bar.width >= 480 || bar.mobile
+            iconName: "undo"
+            tip: qsTr("Undo (Ctrl+Z)")
+            onTitleBar: true
+            implicitHeight: Theme.titleHeight - 4
+            enabled: bar.canvas.canUndo
+            onClicked: bar.canvas.undo()
+        }
+        RibbonButton {
+            objectName: "redoButton"
+            visible: bar.width >= 480 || bar.mobile
+            iconName: "redo"
+            tip: qsTr("Redo (Ctrl+Shift+Z)")
+            onTitleBar: true
+            implicitHeight: Theme.titleHeight - 4
+            enabled: bar.canvas.canRedo
+            onClicked: bar.canvas.redo()
+        }
 
-            Repeater {
-                model: [
-                    { icon: "minimize", tip: qsTr("Minimize"), action: "min" },
-                    { icon: bar.window.visibility === Window.Maximized ? "restore" : "maximize",
-                      tip: qsTr("Maximize"), action: "max" },
-                    { icon: "close", tip: qsTr("Close"), action: "close" }
-                ]
-                delegate: ToolButton {
-                    id: winButton
-                    required property var modelData
-                    objectName: "window_" + modelData.action
-                    Accessible.name: modelData.tip
-                    // A phone's apps fill the screen and close through the system.
-                    visible: !bar.mobile
-                    implicitWidth: 46
-                    implicitHeight: Theme.titleHeight
-                    focusPolicy: Qt.NoFocus
-                    display: AbstractButton.IconOnly
-                    icon.source: Qt.resolvedUrl("icons/" + modelData.icon + ".svg")
-                    icon.width: 16
-                    icon.height: 16
-                    icon.color: Theme.titleText
-                    onClicked: {
-                        if (modelData.action === "min") bar.window.showMinimized()
-                        else if (modelData.action === "max") bar.toggleMaximized()
-                        else bar.window.close()
-                    }
-                    background: Rectangle {
-                        color: winButton.hovered
-                               ? (winButton.modelData.action === "close" ? "#d9363e" : Theme.titleHover)
-                               : "transparent"
-                    }
+        Item { implicitWidth: 12 }
+
+        Repeater {
+            model: [
+                { icon: "minimize", tip: qsTr("Minimize"), action: "min" },
+                { icon: bar.window.visibility === Window.Maximized ? "restore" : "maximize",
+                  tip: qsTr("Maximize"), action: "max" },
+                { icon: "close", tip: qsTr("Close"), action: "close" }
+            ]
+            delegate: ToolButton {
+                id: winButton
+                required property var modelData
+                objectName: "window_" + modelData.action
+                Accessible.name: modelData.tip
+                // A phone's apps fill the screen and close through the system.
+                visible: !bar.mobile
+                implicitWidth: 46
+                implicitHeight: Theme.titleHeight
+                focusPolicy: Qt.NoFocus
+                display: AbstractButton.IconOnly
+                icon.source: Qt.resolvedUrl("icons/" + modelData.icon + ".svg")
+                icon.width: 16
+                icon.height: 16
+                icon.color: Theme.titleText
+                onClicked: {
+                    if (modelData.action === "min") bar.window.showMinimized()
+                    else if (modelData.action === "max") bar.toggleMaximized()
+                    else bar.window.close()
+                }
+                background: Rectangle {
+                    color: winButton.hovered
+                           ? (winButton.modelData.action === "close" ? "#d9363e" : Theme.titleHover)
+                           : "transparent"
                 }
             }
         }
-    }
-    ScrollArrows {
-        target: scroller
-        color: Theme.titleBar
-        onTitleBar: true
     }
 }

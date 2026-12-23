@@ -1,7 +1,13 @@
+mod fit;
+mod ruler;
+mod sheets;
+mod space;
 mod stack;
 mod tiles;
 mod view;
 
+pub use fit::Fit;
+pub use ruler::Ruler;
 pub use tiles::{TILE_SIZE, TileKey, TileLayer};
 pub use view::{MAX_ZOOM, MIN_ZOOM, View};
 
@@ -49,6 +55,8 @@ pub enum ToolMode {
     Lasso,
     /// Moves and resizes text, formulas and pictures; elsewhere the page pans.
     Hand,
+    /// Pushes everything below the pen down, or back up into empty room.
+    Space,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -122,6 +130,13 @@ enum Gesture {
         center: Point,
         start: Point,
     },
+    /// The selection holds what lies below `line`.
+    Spacing {
+        line: f64,
+        start: Point,
+        /// How far it can move.
+        reach: (f64, f64),
+    },
 }
 
 struct ShapeDraft {
@@ -158,6 +173,10 @@ pub struct Canvas {
     highlighter: StrokeStyle,
     curve: PressureCurve,
     smoothing: Smoothing,
+    ruler: Option<Ruler>,
+    /// The ruler's edge the stroke follows, in screen coordinates.
+    guide: Option<ruler::Edge>,
+    fit: Fit,
     finger_draws: bool,
     eraser_mode: EraserMode,
     eraser_radius: f64,
@@ -172,6 +191,8 @@ pub struct Canvas {
     active_stale: bool,
     tiles: TileCache,
     painter: Option<Box<dyn SheetPainter>>,
+    /// Shown with light and dark swapped; the document stays as it is.
+    dark_pages: bool,
     /// Cached so ink edits don't repaint PDF pages.
     backgrounds: HashMap<(i32, i32), Pixmap>,
     selection: HashSet<StrokeId>,
@@ -215,12 +236,16 @@ impl Canvas {
             },
             curve: PressureCurve::default(),
             smoothing: Smoothing::default(),
+            ruler: None,
+            guide: None,
+            fit: Fit::default(),
             finger_draws: false,
             eraser_mode: EraserMode::default(),
             eraser_radius: ERASER_RADIUS,
             desk: Rgba::rgb(0.86, 0.86, 0.89),
             layout: PageLayout::for_document(&Document::new(), 1),
             painter: None,
+            dark_pages: false,
             backgrounds: HashMap::new(),
             selection: HashSet::new(),
             selection_transform: Affine::IDENTITY,
@@ -300,6 +325,11 @@ impl Canvas {
         self.curve.gamma = gamma.clamp(0.2, 5.0);
     }
 
+    /// Lines keep one width however hard the pen presses.
+    pub fn set_pressure_ignored(&mut self, on: bool) {
+        self.curve.ignored = on;
+    }
+
     pub fn set_smoothing_level(&mut self, level: u8) {
         self.smoothing = match level {
             0 => Smoothing {
@@ -353,7 +383,7 @@ impl Canvas {
         *self.stack.borrow_mut() = stack::Stack::default();
         self.sync_layout();
         self.tiles.invalidate_layer(TileLayer::Base);
-        self.reset_view();
+        self.show_start();
     }
 
     pub fn page_settings(&self) -> &PageSettings {
@@ -366,7 +396,7 @@ impl Canvas {
             self.history.apply(&mut self.doc, cmd);
             self.sync_layout();
             if kind_changed {
-                self.reset_view();
+                self.show_start();
             }
         }
     }
@@ -381,6 +411,42 @@ impl Canvas {
             if self.layout.is_paper() {
                 self.repaint_backgrounds();
             }
+        }
+    }
+
+    pub fn dark_pages(&self) -> bool {
+        self.dark_pages
+    }
+
+    pub fn set_dark_pages(&mut self, on: bool) {
+        if on == self.dark_pages {
+            return;
+        }
+        self.dark_pages = on;
+        self.paths.clear();
+        self.outlined = None;
+        self.pictures
+            .values_mut()
+            .for_each(selection::PictureData::drop_dark);
+        self.tiles.invalidate_layer(TileLayer::Base);
+        self.tiles.invalidate_layer(TileLayer::Overlay);
+    }
+
+    /// The desk around the sheets follows the theme by itself.
+    fn darken_sheets(&self, pixmap: &mut Pixmap, vp: &Viewport) {
+        if !self.layout.is_paper() {
+            ductus_render::darken(pixmap);
+            return;
+        }
+        let view = vp.doc_rect(pixmap.width(), pixmap.height());
+        for sheet in self
+            .layout
+            .sheet_rects()
+            .iter()
+            .filter(|s| s.overlaps(view))
+        {
+            let px = (*sheet - vp.origin.to_vec2()).scale_from_origin(vp.scale);
+            ductus_render::darken_area(pixmap, px);
         }
     }
 
@@ -409,9 +475,15 @@ impl Canvas {
 
     pub fn set_viewport(&mut self, width: f64, height: f64, dpr: f64) {
         let dpr_changed = (dpr - self.view.dpr).abs() > f64::EPSILON;
+        let resized = (width, height) != (self.view.width, self.view.height);
+        // Found before the size changes, so the same sheet stays in view.
+        let target = resized.then(|| self.fit_target()).flatten();
         self.view.width = width;
         self.view.height = height;
         self.view.dpr = dpr;
+        if let Some(target) = target {
+            self.fit_to(target);
+        }
         if dpr_changed {
             self.settle();
         }
@@ -422,6 +494,7 @@ impl Canvas {
     }
 
     pub fn zoom_around(&mut self, anchor: Point, zoom: f64) {
+        self.fit = Fit::None;
         self.view.zoom_around(anchor, zoom);
     }
 
@@ -430,7 +503,13 @@ impl Canvas {
         self.view.offset = offset;
     }
 
+    /// The page's start, at actual size.
     pub fn reset_view(&mut self) {
+        self.fit = Fit::None;
+        self.show_start();
+    }
+
+    fn show_start(&mut self) {
         let View {
             width, height, dpr, ..
         } = self.view;
@@ -445,6 +524,9 @@ impl Canvas {
             view.offset = Vec2::new((left - first.x0).round(), (24.0 - first.y0).round());
         }
         self.view = view;
+        if let Some(target) = self.fit_target() {
+            self.fit_to(target);
+        }
         self.settle();
     }
 
@@ -497,6 +579,25 @@ impl Canvas {
             return true;
         }
         self.clear_selection();
+        if tool == ToolMode::Space {
+            self.gesture = Some(self.begin_spacing(at));
+            self.redraw_overlay();
+            return true;
+        }
+        let mut sample = sample;
+        if !erase {
+            let width = match tool {
+                ToolMode::Highlighter => self.highlighter.width,
+                _ => self.pen.width,
+            };
+            self.guide = self.ruler.and_then(|r| {
+                r.edge_near(Point::new(sample.x, sample.y), width * self.view.zoom / 2.0)
+            });
+            if let Some(edge) = self.guide {
+                sample = edge.along(sample);
+            }
+        }
+        let at = self.view.to_doc(Point::new(sample.x, sample.y));
         self.gesture = Some(if erase {
             Gesture::Erasing {
                 splits: Vec::new(),
@@ -530,6 +631,7 @@ impl Canvas {
         let raw: Vec<RawSample> = samples
             .iter()
             .map(|s| {
+                let s = &self.guide.map_or(*s, |edge| edge.along(*s));
                 let p = self.view.to_doc(Point::new(s.x, s.y));
                 RawSample {
                     x: p.x,
@@ -567,7 +669,10 @@ impl Canvas {
             }) => {
                 *last = pen;
                 draft.current = draft.snapped.adjusted(draft.pen_at_snap, pen);
-                self.active = StrokePath::from_points(&draft.points(), builder.style());
+                self.active = on_page(
+                    StrokePath::from_points(&draft.points(), builder.style()),
+                    self.dark_pages,
+                );
                 self.redraw_overlay();
             }
             Some(Gesture::Drawing {
@@ -648,6 +753,13 @@ impl Canvas {
                     self.redraw_overlay();
                 }
             }
+            Some(Gesture::Spacing { start, reach, .. }) => {
+                let dy = (pen.y - start.y).clamp(reach.0, reach.1);
+                self.selection_transform = Affine::translate((0.0, dy));
+                if self.overlay_shift().is_none() {
+                    self.redraw_overlay();
+                }
+            }
             Some(Gesture::RotatingSelection { center, start }) => {
                 let mut angle = (pen - *center).atan2() - (*start - *center).atan2();
                 // Snaps to multiples of 15°.
@@ -698,7 +810,10 @@ impl Canvas {
             pressure: pressures[pressures.len() / 2],
         };
         let kind = draft.current.kind();
-        self.active = StrokePath::from_points(&draft.points(), builder.style());
+        self.active = on_page(
+            StrokePath::from_points(&draft.points(), builder.style()),
+            self.dark_pages,
+        );
         *shape = Some(draft);
         self.redraw_overlay();
         Some(kind)
@@ -721,7 +836,7 @@ impl Canvas {
             Some(Gesture::Drawing { builder, .. }) => {
                 let id = self.doc.alloc_id();
                 if let Some(stroke) = builder.finish(id) {
-                    if let Some(path) = StrokePath::new(&stroke) {
+                    if let Some(path) = on_page(StrokePath::new(&stroke), self.dark_pages) {
                         self.tiles.invalidate(TileLayer::Base, path.bounds);
                         self.paths.insert(id, Outline::Built(Some(path)));
                     }
@@ -747,13 +862,17 @@ impl Canvas {
                 | Gesture::ScalingSelection { .. }
                 | Gesture::RotatingSelection { .. },
             ) => self.finish_transform(),
+            Some(Gesture::Spacing { .. }) => {
+                self.finish_transform();
+                self.clear_selection();
+            }
             None => {}
         }
         self.end_live_layer();
     }
 
     fn commit_stroke(&mut self, stroke: Stroke) {
-        if let Some(path) = StrokePath::new(&stroke) {
+        if let Some(path) = on_page(StrokePath::new(&stroke), self.dark_pages) {
             self.tiles.invalidate(TileLayer::Base, path.bounds);
             self.paths.insert(stroke.id, Outline::Built(Some(path)));
         }
@@ -766,7 +885,8 @@ impl Canvas {
         if let Some(
             Gesture::MovingSelection { .. }
             | Gesture::ScalingSelection { .. }
-            | Gesture::RotatingSelection { .. },
+            | Gesture::RotatingSelection { .. }
+            | Gesture::Spacing { .. },
         ) = self.gesture
         {
             self.selection_transform = Affine::IDENTITY;
@@ -783,6 +903,9 @@ impl Canvas {
                 cmd.revert(&mut self.doc);
             }
         }
+        if matches!(self.gesture, Some(Gesture::Spacing { .. })) {
+            self.clear_selection();
+        }
         if self.gesture.take().is_some() {
             for id in std::mem::take(&mut self.erased) {
                 if let Some(outline) = self.paths.get(&id) {
@@ -794,6 +917,7 @@ impl Canvas {
     }
 
     fn end_live_layer(&mut self) {
+        self.guide = None;
         self.active = None;
         self.active_stale = false;
         self.tiles.drop_layer(TileLayer::Overlay);
@@ -940,7 +1064,10 @@ impl Canvas {
                 ..
             }) = &self.gesture
         {
-            self.active = StrokePath::from_points(builder.points(), builder.style());
+            self.active = on_page(
+                StrokePath::from_points(builder.points(), builder.style()),
+                self.dark_pages,
+            );
         }
         let visible = self.view.visible_doc_rect();
         let range = self.tiles.range(visible);
@@ -961,7 +1088,7 @@ impl Canvas {
                 if let Outline::Pending(reach) = *outline
                     && (reach.overlaps(shown) || (moving && self.selection.contains(&stroke.id)))
                 {
-                    *outline = Outline::Built(StrokePath::new(stroke));
+                    *outline = Outline::Built(on_page(StrokePath::new(stroke), self.dark_pages));
                 }
             }
         }
@@ -1011,6 +1138,12 @@ impl Canvas {
                     self.render_band(band, &mut pixmap, &vp);
                 }
                 TileLayer::Overlay => self.render_overlay(&mut pixmap, &vp),
+            }
+            if self.dark_pages {
+                match key.layer {
+                    TileLayer::Base => self.darken_sheets(&mut pixmap, &vp),
+                    _ => ductus_render::darken(&mut pixmap),
+                }
             }
             self.tiles.tiles.insert(
                 key,
@@ -1114,6 +1247,14 @@ impl Canvas {
 
     pub fn tile_pixels(&self, key: TileKey) -> Option<&[u8]> {
         self.tiles.tiles.get(&key).map(|t| t.pixmap.data())
+    }
+}
+
+fn on_page(path: Option<StrokePath>, dark_page: bool) -> Option<StrokePath> {
+    if dark_page {
+        path.map(StrokePath::for_dark_page)
+    } else {
+        path
     }
 }
 

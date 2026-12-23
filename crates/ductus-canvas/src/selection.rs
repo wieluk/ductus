@@ -24,13 +24,25 @@ pub(crate) struct PictureData {
     bytes: Rc<[u8]>,
     /// Decoded when first drawn, so a page opens without decoding pictures out of sight.
     picture: OnceCell<Option<Picture>>,
+    dark: OnceCell<Option<Picture>>,
 }
 
 impl PictureData {
-    fn picture(&self) -> Option<&Picture> {
-        self.picture
+    fn picture(&self, dark: bool) -> Option<&Picture> {
+        let picture = self
+            .picture
             .get_or_init(|| Picture::decode_png(&self.bytes))
+            .as_ref();
+        if !dark {
+            return picture;
+        }
+        self.dark
+            .get_or_init(|| picture.map(Picture::for_dark_page))
             .as_ref()
+    }
+
+    pub(crate) fn drop_dark(&mut self) {
+        self.dark = OnceCell::new();
     }
 }
 
@@ -203,6 +215,7 @@ impl Canvas {
                 Gesture::MovingSelection { .. }
                     | Gesture::ScalingSelection { .. }
                     | Gesture::RotatingSelection { .. }
+                    | Gesture::Spacing { .. }
             )
         )
     }
@@ -296,7 +309,7 @@ impl Canvas {
     /// A plain move shifts the overlay tiles drawn when it began instead of drawing new ones.
     pub(crate) fn overlay_shift(&self) -> Option<Vec2> {
         match self.gesture {
-            Some(Gesture::MovingSelection { .. })
+            Some(Gesture::MovingSelection { .. } | Gesture::Spacing { .. })
                 if self.mark.is_none() && self.math_draft.is_none() =>
             {
                 Some(self.selection_transform.translation())
@@ -313,7 +326,11 @@ impl Canvas {
         }
     }
 
+    /// What makes room for the space tool isn't the user's selection.
     pub fn selection_count(&self) -> usize {
+        if self.spacing_line().is_some() {
+            return 0;
+        }
         self.selection.len()
     }
 
@@ -322,6 +339,9 @@ impl Canvas {
     }
 
     pub fn selection_screen_rect(&self) -> Option<Rect> {
+        if self.spacing_line().is_some() {
+            return None;
+        }
         Some(self.view.to_screen_rect(self.selection_frame()?))
     }
 
@@ -823,6 +843,7 @@ impl Canvas {
             PictureData {
                 bytes: bytes.into(),
                 picture: OnceCell::new(),
+                dark: OnceCell::new(),
             },
         );
         for image in self.doc.images().iter().filter(|i| i.source == name) {
@@ -844,7 +865,7 @@ impl Canvas {
         for (bytes, size) in pictures {
             let name = ductus_core::picture_name(&bytes);
             self.add_picture(&name, bytes);
-            let Some((w, h)) = self.pictures[&name].picture().map(Picture::size) else {
+            let Some((w, h)) = self.pictures[&name].picture(false).map(Picture::size) else {
                 self.pictures.remove(&name);
                 continue;
             };
@@ -916,7 +937,7 @@ impl Canvas {
         if let Some(picture) = self
             .pictures
             .get(&image.source)
-            .and_then(PictureData::picture)
+            .and_then(|p| p.picture(self.dark_pages))
         {
             ductus_render::render_picture(pixmap, vp, picture, image_rect(image), clip);
         }
@@ -940,6 +961,10 @@ impl Canvas {
         if let Some(draft) = self.math_draft_bounds() {
             bounds = Some(bounds.map_or(draft, |b| b.union(draft)));
         }
+        if let Some(line) = self.spacing_line() {
+            let line = line + self.overlay_transform().translation();
+            bounds = Some(bounds.map_or(line, |b| b.union(line)));
+        }
         if let Some(frame) = self.frame_moved(self.overlay_transform()) {
             let grips = frame.inflate(10.0 / self.view.zoom, 10.0 / self.view.zoom);
             bounds = Some(bounds.map_or(grips, |b| b.union(grips)));
@@ -957,7 +982,7 @@ impl Canvas {
                 if let Some(picture) = self
                     .pictures
                     .get(&image.source)
-                    .and_then(PictureData::picture)
+                    .and_then(|p| p.picture(self.dark_pages))
                 {
                     let r = transform_image(image, t);
                     ductus_render::render_picture(
@@ -993,7 +1018,11 @@ impl Canvas {
         if let Some(Gesture::Lasso { points }) = &self.gesture {
             ductus_render::render_guide(pixmap, vp, points, false, SELECTION_COLOR);
         }
-        if let Some(b) = self.frame_moved(t) {
+        if let Some(line) = self.spacing_line() {
+            let y = line.center().y + t.translation().y;
+            let ends = [Point::new(line.x0, y), Point::new(line.x1, y)];
+            ductus_render::render_guide(pixmap, vp, &ends, false, SELECTION_COLOR);
+        } else if let Some(b) = self.frame_moved(t) {
             let corners = [
                 Point::new(b.x0, b.y0),
                 Point::new(b.x1, b.y0),

@@ -29,6 +29,12 @@ QtObject {
     readonly property color accentDark: Qt.hsla(hue, Math.min(1, base.hslSaturation * 1.5), 0.76, 1)
 
     readonly property color accent: dark ? accentDark : accentLight
+    /// Text and marks on the accent and danger colors.
+    readonly property color onAccent: dark ? tone(0.3, 0.12) : "#ffffff"
+    /// A folder's own color, light enough to see on dark.
+    function mark(c) {
+        return dark && c.hslLightness < 0.7 ? Qt.hsla(Math.max(0, c.hslHue), c.hslSaturation, 0.7, 1) : c
+    }
     readonly property color titleBar: dark ? tone(0.16, 0.122) : accentLight
     readonly property color titleText: "#ffffff"
     readonly property color titleTextMuted: dark ? tone(0.15, 0.694) : tone(0.84, 0.904)

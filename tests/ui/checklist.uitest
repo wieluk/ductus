@@ -1,0 +1,36 @@
+# Checklists: made with the button or by typing "[] ", ticked with the Hand or the Text tool.
+size 1280 800
+click-item tab_insert
+click-item insertText
+click 480,240
+click-item formatChecklist
+type Read chapter 3
+key Return
+type Hand in exercise
+shot typing
+click-item formatDone
+expect-in-file My Notebook/First page.svg | - [ ] Read chapter 3
+expect-in-file My Notebook/First page.svg | - [ ] Hand in exercise
+click-item tab_draw
+click-item toolHand
+shot made
+click 508,249
+expect-in-file My Notebook/First page.svg | - [x] Read chapter 3
+touch 508,268
+expect-in-file My Notebook/First page.svg | - [x] Hand in exercise
+shot ticked
+click 508,268
+expect-in-file My Notebook/First page.svg | - [ ] Hand in exercise
+key Ctrl+Z
+expect-in-file My Notebook/First page.svg | - [x] Hand in exercise
+# The words are not the box: with the Text tool they open for typing.
+click-item tab_insert
+click-item insertText
+click 508,249
+expect-in-file My Notebook/First page.svg | - [ ] Read chapter 3
+click 480,500
+type [] Typed
+key Escape
+expect-in-file My Notebook/First page.svg | - [ ] Typed
+export-pdf list.pdf
+expect-pdf-text list.pdf | Read chapter 3

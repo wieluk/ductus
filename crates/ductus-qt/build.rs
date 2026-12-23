@@ -8,6 +8,7 @@ fn main() {
     let qml = QmlModule::new("Ductus").qml_files([
         QmlFile::from("qml/Main.qml"),
         QmlFile::from("qml/Theme.qml").singleton(true),
+        QmlFile::from("qml/Papers.qml").singleton(true),
         QmlFile::from("qml/TitleBar.qml"),
         QmlFile::from("qml/Ribbon.qml"),
         QmlFile::from("qml/RibbonButton.qml"),
@@ -17,6 +18,8 @@ fn main() {
         QmlFile::from("qml/AppMenuItem.qml"),
         QmlFile::from("qml/AppMenuSeparator.qml"),
         QmlFile::from("qml/AppComboBox.qml"),
+        QmlFile::from("qml/AppTextField.qml"),
+        QmlFile::from("qml/AppCheckBox.qml"),
         QmlFile::from("qml/NameField.qml"),
         QmlFile::from("qml/ScrollArrows.qml"),
         QmlFile::from("qml/AppScrollBar.qml"),
@@ -45,6 +48,9 @@ fn main() {
         QmlFile::from("qml/PlacePicker.qml"),
         QmlFile::from("qml/ImportDialog.qml"),
         QmlFile::from("qml/BarSeparator.qml"),
+        QmlFile::from("qml/Ruler.qml"),
+        QmlFile::from("qml/PagesPanel.qml"),
+        QmlFile::from("qml/PenTest.qml"),
     ]);
     let mut builder = CxxQtBuilder::new_qml_module(qml)
         .qt_module("Quick")
@@ -61,6 +67,12 @@ fn main() {
             "cpp/appcontroller.cpp",
             "cpp/textformatter.h",
             "cpp/textformatter.cpp",
+            "cpp/textmarks.h",
+            "cpp/textmarks.cpp",
+            "cpp/textpainter.h",
+            "cpp/textpainter.cpp",
+            "cpp/sheetthumbnail.h",
+            "cpp/sheetthumbnail.cpp",
             "cpp/updater.h",
             "cpp/updater.cpp",
             "cpp/models.h",

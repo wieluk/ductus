@@ -4,6 +4,7 @@
 #include "ductus-qt/cpp/platformfiles.h"
 #include "ductus-qt/cpp/inkcanvas.h"
 #include "ductus-qt/cpp/models.h"
+#include "ductus-qt/cpp/textpainter.h"
 #include "ductus-qt/src/ffi.cxxqt.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -20,7 +21,6 @@
 #include <QDBusPendingReply>
 #endif
 #include <QPdfWriter>
-#include <QTextCursor>
 #include <QTextDocument>
 #include <QDir>
 #include <QFileInfo>
@@ -208,6 +208,8 @@ AppController::AppController(QObject *parent)
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(QSettings().value(QStringLiteral("saving/delay"), 1500).toInt());
     connect(&m_saveTimer, &QTimer::timeout, this, &AppController::queueSave);
+    m_checkpointTimer.setSingleShot(true);
+    connect(&m_checkpointTimer, &QTimer::timeout, this, &AppController::queueSave);
     m_retryTimer.setSingleShot(true);
     m_retryTimer.setInterval(30000);
     connect(&m_retryTimer, &QTimer::timeout, this, [this] {
@@ -1038,11 +1040,29 @@ QString AppController::addNotebook(const QString &location, const QString &name,
     return folder;
 }
 
-QString AppController::addPage(const QString &folder, const QString &name)
+QVariantMap AppController::newPagePaper() const
+{
+    QString kind = QStringLiteral("endless");
+    QString pattern = QStringLiteral("dotted");
+    bool landscape = false;
+    const QSettings settings;
+    if (settings.value(QStringLiteral("pages/useDefault"), false).toBool()) {
+        kind = settings.value(QStringLiteral("pages/kind"), kind).toString();
+        landscape = settings.value(QStringLiteral("pages/landscape"), false).toBool();
+        pattern = settings.value(QStringLiteral("pages/pattern"), pattern).toString();
+    } else if (m_canvas && m_canvas->pageKind() != QLatin1String("pdf")) {
+        kind = m_canvas->pageKind();
+        landscape = m_canvas->pageLandscape();
+        pattern = m_canvas->pagePattern();
+    }
+    return {{QStringLiteral("kind"), kind}, {QStringLiteral("landscape"), landscape}, {QStringLiteral("pattern"), pattern}};
+}
+
+QString AppController::addPage(const QString &folder, const QString &name, const QVariantMap &paper)
 {
     if (!m_library || !m_canvas || !ensureFolder(folder))
         return {};
-    const QString path = createPage(folder, name);
+    const QString path = createPage(folder, name, paper);
     if (!path.isEmpty()) {
         openInNewTab(path);
         Q_EMIT revealRequested(path);
@@ -1194,7 +1214,7 @@ void AppController::showInNotebooks(const QString &path)
     Q_EMIT revealRequested(path);
 }
 
-QString AppController::createPage(const QString &parent, const QString &baseName)
+QString AppController::createPage(const QString &parent, const QString &baseName, const QVariantMap &paper)
 {
     if (!m_library || !m_canvas)
         return {};
@@ -1202,16 +1222,11 @@ QString AppController::createPage(const QString &parent, const QString &baseName
     attempt([&] {
         const QString base = baseName.trimmed().isEmpty() ? tr("Untitled page") : baseName.trimmed();
         const rust::String name = (*m_library)->unique_name(toStd(parent), toStd(base));
-        QSettings settings;
-        if (settings.value(QStringLiteral("pages/useDefault"), false).toBool()) {
-            path = toQ((*m_library)->create_page_styled(
-                toStd(parent), name,
-                toStd(settings.value(QStringLiteral("pages/kind"), QStringLiteral("endless")).toString()),
-                settings.value(QStringLiteral("pages/landscape"), false).toBool(),
-                toStd(settings.value(QStringLiteral("pages/pattern"), QStringLiteral("dotted")).toString())));
-        } else {
-            path = toQ((*m_library)->create_page(toStd(parent), name, m_canvas->engine()));
-        }
+        const QVariantMap style = paper.isEmpty() ? newPagePaper() : paper;
+        path = toQ((*m_library)->create_page_styled(
+            toStd(parent), name, m_canvas->engine(), toStd(style.value(QStringLiteral("kind")).toString()),
+            style.value(QStringLiteral("landscape")).toBool(),
+            toStd(style.value(QStringLiteral("pattern")).toString())));
     });
     return path;
 }
@@ -1565,8 +1580,11 @@ void AppController::onCanvasEdited()
     setDirty(true);
     // Writing on a preview keeps its tab.
     keepTab(currentPage());
-    if (autosaveDelay() > 0)
+    if (autosaveDelay() > 0) {
         m_saveTimer.start();
+        if (!m_checkpointTimer.isActive())
+            m_checkpointTimer.start(qMax(10000, 2 * autosaveDelay()));
+    }
 }
 
 void AppController::setDirty(bool dirty)
@@ -1648,6 +1666,7 @@ bool AppController::prepareClose()
 void AppController::queueSave()
 {
     m_saveTimer.stop();
+    m_checkpointTimer.stop();
     if ((!m_dirty && !m_recognitionUnsaved) || !m_library || !m_canvas)
         return;
     // A PDF written on directly shows its text boxes in every reader, laid out as here.
@@ -2449,31 +2468,6 @@ void AppController::onScreenshotResponse(uint response, const QVariantMap &resul
 }
 
 
-namespace {
-/// The same font the text boxes use on screen; 16 px is 12 pt.
-QFont textFont()
-{
-    QFont font = QGuiApplication::font();
-    font.setPixelSize(16);
-    return font;
-}
-
-/// Markdown from a page may name any picture on this computer: an export never pulls one in.
-class InertDocument : public QTextDocument
-{
-protected:
-    QVariant loadResource(int, const QUrl &) override { return {}; }
-};
-
-/// Qt opens a picture's file itself when loadResource has nothing, so they must go.
-void removePictures(QTextDocument &doc)
-{
-    QTextCursor cursor(&doc);
-    while (!(cursor = doc.find(QString(QChar::ObjectReplacementCharacter), cursor)).isNull())
-        cursor.removeSelectedText();
-}
-}
-
 QByteArray AppController::textOverlay()
 {
     const rust::Vec<TextRow> texts = m_canvas->engine().texts_of_page();
@@ -2507,21 +2501,8 @@ QByteArray AppController::textOverlay()
         painter.translate(-area.topLeft());
         painter.setClipRect(area);
         for (const TextRow &t : texts) {
-            const QRectF box(t.x, t.y, t.width, t.height);
-            if (!box.intersects(area))
-                continue;
-            InertDocument doc;
-            doc.setDefaultFont(textFont());
-            doc.setDocumentMargin(0);
-            // With its HTML, as on screen: underline, colour and size are kept in tags.
-            doc.setMarkdown(toQ(t.markdown), QTextDocument::MarkdownDialectGitHub);
-            removePictures(doc);
-            doc.setTextWidth(t.width / t.scale);
-            painter.save();
-            painter.translate(box.topLeft());
-            painter.scale(t.scale, t.scale);
-            doc.drawContents(&painter);
-            painter.restore();
+            if (QRectF(t.x, t.y, t.width, t.height).intersects(area))
+                paintTextBox(painter, t);
         }
         painter.restore();
     }

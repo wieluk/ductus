@@ -1,5 +1,9 @@
-use crate::ffi::qobject::{LineJob, PointerSample, PrintoutState, TextRow, TileInfo};
-use ductus_canvas::{Canvas, Device, EraserMode, Sample, TILE_SIZE, TileKey, TileLayer, ToolMode};
+use crate::ffi::qobject::{
+    ContentsRow, LineJob, PointerSample, PrintoutState, SheetPicture, TextRow, TileInfo,
+};
+use ductus_canvas::{
+    Canvas, Device, EraserMode, Fit, Ruler, Sample, TILE_SIZE, TileKey, TileLayer, ToolMode,
+};
 use ductus_core::{Orientation, PageKind, PageSettings, PaperSize, PatternStyle, Rgba, StrokeId};
 use kurbo::{Point, Vec2};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -38,6 +42,13 @@ fn render_printout(pdf: Vec<u8>) -> Printout {
     Ok((pages, sizes.len()))
 }
 
+pub fn dark_page_color(rgb: u32) -> u32 {
+    let [_, r, g, b] = rgb.to_be_bytes().map(|v| f32::from(v) / 255.0);
+    let c = ductus_render::dark_color(Rgba::rgb(r, g, b));
+    let [r, g, b] = [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8);
+    u32::from_be_bytes([0xff, r, g, b])
+}
+
 fn sample(s: &PointerSample) -> Sample {
     Sample {
         x: s.x,
@@ -61,6 +72,7 @@ fn tool_mode(tool: u8) -> ToolMode {
         2 => ToolMode::Eraser,
         3 => ToolMode::Lasso,
         4 => ToolMode::Hand,
+        5 => ToolMode::Space,
         _ => ToolMode::Pen,
     }
 }
@@ -163,12 +175,20 @@ impl CanvasEngine {
         self.0.set_pressure_gamma(gamma);
     }
 
+    pub fn set_pressure_ignored(&mut self, on: bool) {
+        self.0.set_pressure_ignored(on);
+    }
+
     pub fn set_smoothing_level(&mut self, level: u8) {
         self.0.set_smoothing_level(level);
     }
 
     pub fn set_desk_color(&mut self, r: f32, g: f32, b: f32) {
         self.0.set_desk(Rgba::rgb(r, g, b));
+    }
+
+    pub fn set_dark_pages(&mut self, on: bool) {
+        self.0.set_dark_pages(on);
     }
 
     pub fn set_viewport(&mut self, width: f64, height: f64, dpr: f64) {
@@ -263,6 +283,78 @@ impl CanvasEngine {
 
     pub fn reset_view(&mut self) {
         self.0.reset_view();
+    }
+
+    pub fn set_fit(&mut self, fit: u8) {
+        self.0.set_fit(match fit {
+            1 => Fit::Width,
+            2 => Fit::Page,
+            _ => Fit::None,
+        });
+    }
+
+    pub fn fit(&self) -> u8 {
+        match self.0.fit() {
+            Fit::None => 0,
+            Fit::Width => 1,
+            Fit::Page => 2,
+        }
+    }
+
+    pub fn sheet_count(&self) -> usize {
+        self.0.layout().sheet_rects().len()
+    }
+
+    pub fn sheet_in_view(&self) -> i32 {
+        self.0.sheet_in_view().map_or(-1, |i| i as i32)
+    }
+
+    pub fn sheet_rect(&self, index: usize) -> Vec<f64> {
+        self.0
+            .layout()
+            .sheet_rects()
+            .get(index)
+            .map(|r| vec![r.x0, r.y0, r.width(), r.height()])
+            .unwrap_or_default()
+    }
+
+    pub fn sheet_state(&self, index: usize) -> u64 {
+        self.0.sheet_state(index)
+    }
+
+    pub fn sheet_picture(&self, index: usize, width: u32) -> SheetPicture {
+        self.0
+            .sheet_picture(index, width)
+            .map(|p| SheetPicture {
+                width: p.width(),
+                height: p.height(),
+                pixels: p.take(),
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn contents(&self) -> Vec<ContentsRow> {
+        let sheets = self.sheet_count();
+        self.0
+            .contents()
+            .into_iter()
+            .filter(|&(_, _, sheet)| sheet < sheets)
+            .map(|(depth, title, sheet)| ContentsRow {
+                depth: depth.into(),
+                title,
+                sheet: sheet as u32,
+            })
+            .collect()
+    }
+
+    /// `length` 0 puts the ruler away.
+    pub fn set_ruler(&mut self, x: f64, y: f64, degrees: f64, length: f64, width: f64) {
+        self.0.set_ruler((length > 0.0).then(|| Ruler {
+            center: Point::new(x, y),
+            angle: degrees.to_radians(),
+            length,
+            width,
+        }));
     }
 
     pub fn settle(&mut self) {
@@ -590,6 +682,7 @@ impl CanvasEngine {
             ToolMode::Eraser => 2,
             ToolMode::Lasso => 3,
             ToolMode::Hand => 4,
+            ToolMode::Space => 5,
         }
     }
 

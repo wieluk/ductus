@@ -572,10 +572,6 @@
         <translation>Faites glisser pour redimensionner les moitiés ; double-clic pour des moitiés égales</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>Afficher ou masquer les carnets (%1)</translation>
-    </message>
-    <message>
         <source>Choose a library folder</source>
         <translation>Choisir un dossier de bibliothèque</translation>
     </message>
@@ -938,6 +934,14 @@ Vos modifications sont toujours sur la page ouverte. Vérifiez que le dossier ex
         <source>Folder: %1</source>
         <translation>Dossier : %1</translation>
     </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papier</translation>
+    </message>
+    <message>
+        <source>Landscape</source>
+        <translation>Paysage</translation>
+    </message>
 </context>
 <context>
     <name>NotebookTree</name>
@@ -1028,10 +1032,6 @@ Vos modifications sont toujours sur la page ouverte. Vérifiez que le dossier ex
     <message>
         <source>Notebook “%1”</source>
         <translation>Carnet « %1 »</translation>
-    </message>
-    <message>
-        <source>No pages yet. Tap to add one.</source>
-        <translation>Pas encore de pages. Touchez pour en ajouter une.</translation>
     </message>
     <message>
         <source>Sync conflict copy</source>
@@ -1148,10 +1148,6 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Afficher tous les fichiers</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>Afficher ou masquer les carnets (%1)</translation>
-    </message>
-    <message>
         <source>Open library folder…</source>
         <translation>Ouvrir le dossier de la bibliothèque…</translation>
     </message>
@@ -1184,6 +1180,92 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Close</source>
         <translation>Fermer</translation>
+    </message>
+</context>
+<context>
+    <name>PagesPanel</name>
+    <message>
+        <source>Pages</source>
+        <translation>Pages</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Sommaire</translation>
+    </message>
+    <message>
+        <source>The PDF&apos;s table of contents</source>
+        <translation>La table des matières du PDF</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Page %1</translation>
+    </message>
+    <message>
+        <source>%1, page %2</source>
+        <translation>%1, page %2</translation>
+    </message>
+    <message>
+        <source>Go to page</source>
+        <translation>Aller à la page</translation>
+    </message>
+</context>
+<context>
+    <name>Papers</name>
+    <message>
+        <source>Endless</source>
+        <translation>Sans fin</translation>
+    </message>
+    <message>
+        <source>A page without edges</source>
+        <translation>Une page sans bords</translation>
+    </message>
+    <message>
+        <source>Paper sheets</source>
+        <translation>Feuilles de papier</translation>
+    </message>
+    <message>
+        <source>Letter</source>
+        <translation>Letter (US)</translation>
+    </message>
+    <message>
+        <source>Blank</source>
+        <translation>Vierge</translation>
+    </message>
+    <message>
+        <source>Lined</source>
+        <translation>Ligné</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Quadrillé</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>Pointillé</translation>
+    </message>
+    <message>
+        <source>Cornell</source>
+        <translation>Cornell</translation>
+    </message>
+    <message>
+        <source>Lines with a column for keywords and room for a summary</source>
+        <translation>Lignes avec une colonne pour les mots-clés et de la place pour un résumé</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Musique</translation>
+    </message>
+    <message>
+        <source>Staves of five lines</source>
+        <translation>Portées de cinq lignes</translation>
+    </message>
+    <message>
+        <source>Isometric</source>
+        <translation>Isométrique</translation>
+    </message>
+    <message>
+        <source>A grid of triangles</source>
+        <translation>Une grille de triangles</translation>
     </message>
 </context>
 <context>
@@ -1229,8 +1311,20 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Rétablir</translation>
     </message>
     <message>
-        <source>Shapes on/off</source>
-        <translation>Formes oui/non</translation>
+        <source>Insert space</source>
+        <translation>Insérer de l’espace</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>Formes auto</translation>
+    </message>
+    <message>
+        <source>Ruler</source>
+        <translation>Règle</translation>
+    </message>
+    <message>
+        <source>Pen only: ignore touch</source>
+        <translation>Stylet seul : ignorer le toucher</translation>
     </message>
     <message>
         <source>Highlighter</source>
@@ -1239,6 +1333,14 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Pen</source>
         <translation>Stylo</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Plus</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
     </message>
     <message>
         <source>Add a pen or a tool</source>
@@ -1333,6 +1435,49 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     </message>
 </context>
 <context>
+    <name>PenTest</name>
+    <message>
+        <source>none</source>
+        <translation>aucun</translation>
+    </message>
+    <message>
+        <source>side button</source>
+        <translation>bouton latéral</translation>
+    </message>
+    <message>
+        <source>second side button</source>
+        <translation>second bouton latéral</translation>
+    </message>
+    <message>
+        <source>eraser end</source>
+        <translation>bout gomme</translation>
+    </message>
+    <message>
+        <source>Write here with the pen</source>
+        <translation>Écrivez ici avec le stylet</translation>
+    </message>
+    <message>
+        <source>Nothing from a pen yet. If this stays so while you write, the system sees the pen as a mouse: check its driver.</source>
+        <translation>Rien d’un stylet pour l’instant. Si cela ne change pas pendant que vous écrivez, le système prend le stylet pour une souris : vérifiez son pilote.</translation>
+    </message>
+    <message>
+        <source>Pressure %1 % (highest %2 %) · tilt %3° / %4° · button: %5 · %6</source>
+        <translation>Pression %1 % (maximum %2 %) · inclinaison %3° / %4° · bouton : %5 · %6</translation>
+    </message>
+    <message>
+        <source>touching</source>
+        <translation>en contact</translation>
+    </message>
+    <message>
+        <source>hovering</source>
+        <translation>en survol</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Effacer</translation>
+    </message>
+</context>
+<context>
     <name>PlacePicker</name>
     <message>
         <source>Saved in</source>
@@ -1375,6 +1520,22 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
         <translation>Importer des notes de Xournal++, Rnote ou OneNote : un fichier ou tout un dossier de carnet</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>Formes auto</translation>
+    </message>
+    <message>
+        <source>Pen only</source>
+        <translation>Stylet seul</translation>
+    </message>
+    <message>
+        <source>Finger draws</source>
+        <translation>Dessin au doigt</translation>
+    </message>
+    <message>
+        <source>Draw with a finger. When off, fingers only scroll and zoom.</source>
+        <translation>Dessiner avec un doigt. Sinon, les doigts ne font que défiler et zoomer.</translation>
     </message>
     <message>
         <source>Narrow</source>
@@ -1421,6 +1582,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Eraser options</source>
         <translation>Options de la gomme</translation>
+    </message>
+    <message>
+        <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
+        <translation>Insérer de l’espace : faites glisser vers le bas pour repousser tout ce qui est sous le stylet, ou vers le haut pour combler un vide</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -1567,16 +1732,28 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Coller de l’encre ou une capture d’écran (Ctrl+V)</translation>
     </message>
     <message>
-        <source>Shapes</source>
-        <translation>Formes</translation>
+        <source>Dark pages</source>
+        <translation>Pages sombres</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink in dark mode. Files, exports and prints keep their colors.</source>
+        <translation>Papier sombre et encre claire en mode sombre. Les fichiers, exports et impressions gardent leurs couleurs.</translation>
     </message>
     <message>
         <source>Hold the pen still at the end of a stroke to turn it into a line, arrow, circle or polygon</source>
         <translation>Gardez le stylet immobile à la fin d’un trait pour le transformer en ligne, flèche, cercle ou polygone</translation>
     </message>
     <message>
-        <source>Draw with finger (when off, fingers only scroll and zoom)</source>
-        <translation>Dessiner au doigt (désactivé : les doigts font seulement défiler et zoomer)</translation>
+        <source>Ruler</source>
+        <translation>Règle</translation>
+    </message>
+    <message>
+        <source>A straightedge on the page: strokes begun at its edge are straight</source>
+        <translation>Une règle sur la page : les traits commencés à son bord sont droits</translation>
+    </message>
+    <message>
+        <source>Pen only: touch does nothing on the page, wherever the hand rests</source>
+        <translation>Stylet seul : le toucher n’a aucun effet sur la page, où que la main se pose</translation>
     </message>
     <message>
         <source>Screenshot</source>
@@ -1619,40 +1796,8 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Écrire une formule en LaTeX ou Typst : cliquez où elle doit aller, ou sur une formule pour la modifier</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>Sans fin</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Letter (US)</translation>
-    </message>
-    <message>
-        <source>A page without edges</source>
-        <translation>Une page sans bords</translation>
-    </message>
-    <message>
-        <source>Paper sheets</source>
-        <translation>Feuilles de papier</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Paysage</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>Vierge</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>Ligné</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>Quadrillé</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Pointillé</translation>
     </message>
     <message>
         <source>Normal</source>
@@ -1691,12 +1836,28 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Taille réelle (Ctrl+0)</translation>
     </message>
     <message>
-        <source>Notebooks</source>
-        <translation>Carnets</translation>
+        <source>Fit width</source>
+        <translation>Ajuster à la largeur</translation>
     </message>
     <message>
-        <source>Show the notebook list (%1)</source>
-        <translation>Afficher la liste des carnets (%1)</translation>
+        <source>Fit the page&apos;s width to the window, also when it changes size (Ctrl+1)</source>
+        <translation>Ajuster la largeur de la page à la fenêtre, même quand sa taille change (Ctrl+1)</translation>
+    </message>
+    <message>
+        <source>Fit page</source>
+        <translation>Page entière</translation>
+    </message>
+    <message>
+        <source>Show the whole page (Ctrl+2)</source>
+        <translation>Afficher la page entière (Ctrl+2)</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>Pages</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
+        <translation>Vignettes des pages et sommaire d’un PDF (Ctrl+G va à une page)</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -1713,6 +1874,17 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Dark mode</source>
         <translation>Mode sombre</translation>
+    </message>
+</context>
+<context>
+    <name>Ruler</name>
+    <message>
+        <source>Drag to turn the ruler, or turn it with two fingers</source>
+        <translation>Faites glisser pour tourner la règle, ou tournez-la à deux doigts</translation>
+    </message>
+    <message>
+        <source>Put the ruler away</source>
+        <translation>Ranger la règle</translation>
     </message>
 </context>
 <context>
@@ -1899,10 +2071,6 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Pression</translation>
     </message>
     <message>
-        <source>How hard you press for a bold line.</source>
-        <translation>La force d’appui pour un trait épais.</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>Clair</translation>
     </message>
@@ -2024,6 +2192,14 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Main</translation>
     </message>
     <message>
+        <source>Insert space</source>
+        <translation>Insérer de l’espace</translation>
+    </message>
+    <message>
+        <source>How hard you press for a bold line. Off keeps every line the same width.</source>
+        <translation>La force à exercer pour un trait épais. Désactivée, tous les traits gardent la même largeur.</translation>
+    </message>
+    <message>
         <source>The eraser removes</source>
         <translation>La gomme efface</translation>
     </message>
@@ -2088,8 +2264,40 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Bout gomme</translation>
     </message>
     <message>
+        <source>Pen test</source>
+        <translation>Test du stylet</translation>
+    </message>
+    <message>
+        <source>What the pen reports</source>
+        <translation>Ce que transmet le stylet</translation>
+    </message>
+    <message>
+        <source>Press harder and softer, tilt the pen, and try its buttons and eraser end.</source>
+        <translation>Appuyez plus ou moins fort, inclinez le stylet, essayez ses boutons et son bout gomme.</translation>
+    </message>
+    <message>
         <source>Touch</source>
         <translation>Tactile</translation>
+    </message>
+    <message>
+        <source>Touch on the page</source>
+        <translation>Toucher sur la page</translation>
+    </message>
+    <message>
+        <source>Two fingers zoom and scroll either way. With “Ignored” only the pen and the mouse work on the page; menus and buttons still take touch.</source>
+        <translation>Deux doigts zooment et font défiler dans les deux cas. Avec « Ignoré », seuls le stylet et la souris agissent sur la page ; menus et boutons réagissent toujours au toucher.</translation>
+    </message>
+    <message>
+        <source>One finger scrolls</source>
+        <translation>Un doigt fait défiler</translation>
+    </message>
+    <message>
+        <source>Two fingers scroll</source>
+        <translation>Deux doigts font défiler</translation>
+    </message>
+    <message>
+        <source>Ignored</source>
+        <translation>Ignoré</translation>
     </message>
     <message>
         <source>Draw with a finger</source>
@@ -2140,36 +2348,12 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Papier</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>Sans fin</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Letter (US)</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Paysage</translation>
     </message>
     <message>
         <source>Background</source>
         <translation>Arrière-plan</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>Vierge</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>Ligné</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>Quadrillé</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Pointillé</translation>
     </message>
     <message>
         <source>Language</source>
@@ -2202,6 +2386,14 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Dark</source>
         <translation>Sombre</translation>
+    </message>
+    <message>
+        <source>Dark pages in dark mode</source>
+        <translation>Pages sombres en mode sombre</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink on the screen. Files, exports and prints keep their colors.</source>
+        <translation>Papier sombre et encre claire à l’écran. Les fichiers, exports et impressions gardent leurs couleurs.</translation>
     </message>
     <message>
         <source>App color</source>
@@ -2535,6 +2727,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Liste numérotée</translation>
     </message>
     <message>
+        <source>Checklist: tick a box with the Hand or the Text tool</source>
+        <translation>Liste à cocher : cochez une case avec l’outil Main ou Texte</translation>
+    </message>
+    <message>
         <source>Done</source>
         <translation>Terminé</translation>
     </message>
@@ -2550,55 +2746,7 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Menu</translation>
     </message>
     <message>
-        <source>New Page…</source>
-        <translation>Nouvelle page…</translation>
-    </message>
-    <message>
-        <source>New Notebook…</source>
-        <translation>Nouveau carnet…</translation>
-    </message>
-    <message>
-        <source>Open…</source>
-        <translation>Ouvrir…</translation>
-    </message>
-    <message>
-        <source>Import…</source>
-        <translation>Importer…</translation>
-    </message>
-    <message>
-        <source>Import Folder…</source>
-        <translation>Importer un dossier…</translation>
-    </message>
-    <message>
-        <source>Open Library Folder…</source>
-        <translation>Ouvrir le dossier de la bibliothèque…</translation>
-    </message>
-    <message>
-        <source>Save Now</source>
-        <translation>Enregistrer maintenant</translation>
-    </message>
-    <message>
-        <source>Close Page</source>
-        <translation>Fermer la page</translation>
-    </message>
-    <message>
-        <source>Earlier Versions…</source>
-        <translation>Versions précédentes…</translation>
-    </message>
-    <message>
-        <source>Trash…</source>
-        <translation>Corbeille…</translation>
-    </message>
-    <message>
-        <source>Export as PDF…</source>
-        <translation>Exporter en PDF…</translation>
-    </message>
-    <message>
-        <source>Print…</source>
-        <translation>Imprimer…</translation>
-    </message>
-    <message>
-        <source>Clear Page</source>
+        <source>Clear page</source>
         <translation>Effacer la page</translation>
     </message>
     <message>

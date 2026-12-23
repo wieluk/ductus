@@ -118,7 +118,91 @@ enum OpenKind {
         pdf: Option<String>,
         recognized: Vec<ductus_format::RecognizedLine>,
     },
-    Pdf,
+    Pdf {
+        recognized: Vec<ductus_format::RecognizedLine>,
+    },
+}
+
+impl OpenKind {
+    fn recognized(&self) -> &Vec<ductus_format::RecognizedLine> {
+        match self {
+            OpenKind::Svg { recognized, .. } | OpenKind::Pdf { recognized } => recognized,
+        }
+    }
+
+    fn recognized_mut(&mut self) -> &mut Vec<ductus_format::RecognizedLine> {
+        match self {
+            OpenKind::Svg { recognized, .. } | OpenKind::Pdf { recognized } => recognized,
+        }
+    }
+}
+
+/// The text read from ink that is still there, as the PDF keeps it.
+fn lines_for_pdf(
+    doc: &Document,
+    recognized: &[ductus_format::RecognizedLine],
+) -> Vec<ductus_pdf::ReadLine> {
+    if recognized.is_empty() {
+        return Vec::new();
+    }
+    let sheets = ductus_core::stack_sheets(doc.pdf_sheets());
+    ductus_hwr::find_lines(doc.strokes())
+        .iter()
+        .filter_map(|line| {
+            let read = recognized.iter().find(|r| r.key == line.key)?;
+            let page = ductus_pdf::sheet_at(&sheets, line.rect.y0)?;
+            let (x0, y0, _, _) = sheets[page];
+            Some(ductus_pdf::ReadLine {
+                page,
+                rect: (
+                    line.rect.x0 - x0,
+                    line.rect.y0 - y0,
+                    line.rect.width(),
+                    line.rect.height(),
+                ),
+                points: point_count(doc.strokes(), line),
+                text: read.text.clone(),
+                lang: read.lang.clone(),
+            })
+        })
+        .collect()
+}
+
+fn point_count(strokes: &[ductus_core::Stroke], line: &ductus_hwr::InkLine) -> usize {
+    line.strokes.iter().map(|&i| strokes[i].points.len()).sum()
+}
+
+/// By place, not by key: the ink's coordinates are rounded in the file.
+fn lines_from_pdf(
+    sizes: &[(f64, f64)],
+    strokes: &[ductus_core::Stroke],
+    lines: &[ductus_pdf::ReadLine],
+) -> Vec<ductus_format::RecognizedLine> {
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    let sheets = ductus_core::stack_sheets(sizes);
+    ductus_hwr::find_lines(strokes)
+        .into_iter()
+        .filter_map(|line| {
+            let r = line.rect;
+            let points = point_count(strokes, &line);
+            let read = lines.iter().find(|l| {
+                let Some(&(x0, y0, _, _)) = sheets.get(l.page) else {
+                    return false;
+                };
+                let (x, y, w, h) = l.rect;
+                let off = [x + x0 - r.x0, y + y0 - r.y0, w - r.width(), h - r.height()];
+                l.points == points && off.iter().all(|d| d.abs() < 0.1)
+            })?;
+            Some(ductus_format::RecognizedLine {
+                key: line.key,
+                text: read.text.clone(),
+                rect: (r.x0, r.y0, r.width(), r.height()),
+                lang: read.lang.clone(),
+            })
+        })
+        .collect()
 }
 
 struct OpenPage {
@@ -236,6 +320,15 @@ fn open_pdf(bytes: Vec<u8>) -> Result<Rc<PdfFile>> {
     Ok(Rc::new(PdfFile::open(bytes).map_err(pdf_error)?))
 }
 
+/// A new page's paper: the open page's, unless a PDF sets that.
+fn new_page_like(open: &CanvasEngine) -> PageSettings {
+    let settings = *open.canvas().page_settings();
+    if settings.kind == PageKind::Pdf {
+        return PageSettings::default();
+    }
+    settings
+}
+
 impl LibraryHandle {
     pub fn root(&self) -> String {
         self.library.root().to_string_lossy().into_owned()
@@ -338,19 +431,13 @@ impl LibraryHandle {
         view: &TreeView,
         out: &mut Vec<TreeRow>,
     ) {
-        let before = out.len();
         self.tree_rows(notebook, depth, color, view, out);
-        let adders: &[&str] = if out.len() == before {
-            &["page", "section"]
-        } else {
-            &["section"]
-        };
-        for adder in adders {
+        for adder in ["page", "section"] {
             out.push(TreeRow {
                 depth,
                 path: notebook.to_owned(),
                 section: "notebooks".into(),
-                placeholder: (*adder).into(),
+                placeholder: adder.into(),
                 ..TreeRow::default()
             });
         }
@@ -562,22 +649,20 @@ impl LibraryHandle {
     }
 
     pub fn create_page(&mut self, parent: &str, name: &str, like: &CanvasEngine) -> Result<String> {
-        let mut settings = *like.canvas().page_settings();
-        if settings.kind == PageKind::Pdf {
-            settings = PageSettings::default();
-        }
-        self.lib_mut().create_page(parent, name, settings)
+        self.lib_mut()
+            .create_page(parent, name, new_page_like(like))
     }
 
     pub fn create_page_styled(
         &mut self,
         parent: &str,
         name: &str,
+        like: &CanvasEngine,
         kind: &str,
         landscape: bool,
         pattern: &str,
     ) -> Result<String> {
-        let settings = crate::engine::styled(PageSettings::default(), kind, landscape, pattern);
+        let settings = crate::engine::styled(new_page_like(like), kind, landscape, pattern);
         self.lib_mut().create_page(parent, name, settings)
     }
 
@@ -754,11 +839,13 @@ impl LibraryHandle {
             let (bytes, disk) = DiskVersion::read(&self.library.abs(path))?;
             let ink = ductus_pdf::read_ink(&bytes).map_err(pdf_error)?;
             let placed = ductus_pdf::read_objects(&bytes).map_err(pdf_error)?;
+            let lines = ductus_pdf::read_lines(&bytes).map_err(pdf_error)?;
             // pdfium shows the PDF without our ink and objects, which the canvas draws.
             let display = ductus_pdf::strip_ductus_annotations(&bytes).map_err(pdf_error)?;
             let file = open_pdf(display)?;
             let sizes = file.page_sizes().to_vec();
             let strokes = ductus_pdf::document_strokes(&sizes, ink);
+            let recognized = lines_from_pdf(&sizes, &strokes, &lines);
             let (mut texts, mut maths, mut images) = (Vec::new(), Vec::new(), Vec::new());
             for object in ductus_pdf::document_objects(&sizes, placed) {
                 match object {
@@ -788,7 +875,7 @@ impl LibraryHandle {
             c.load_document(doc);
             self.open = Some(OpenPage {
                 path: path.to_owned(),
-                kind: OpenKind::Pdf,
+                kind: OpenKind::Pdf { recognized },
                 disk,
             });
             // Parsing the PDF and dropping the previous page freed a lot.
@@ -884,7 +971,8 @@ impl LibraryHandle {
                 });
                 Ok(())
             }
-            OpenKind::Pdf => {
+            OpenKind::Pdf { recognized } => {
+                let recognized = recognized.clone();
                 let picture = |name: &str| Some(canvas.canvas().picture_bytes(name)?.to_vec());
                 let objects = ductus_pdf::objects_by_page(&doc, &picture);
                 let ink = ductus_pdf::ink_by_page(&doc);
@@ -892,9 +980,15 @@ impl LibraryHandle {
                 let text_layer = text_layer.to_vec();
                 self.saver.queue(&path, edited, move || {
                     let current = std::fs::read(save.path())?;
-                    let updated =
-                        ductus_pdf::write_annotations(&current, &ink, &objects, &text_layer)
-                            .map_err(pdf_error)?;
+                    let lines = lines_for_pdf(&doc, &recognized);
+                    let updated = ductus_pdf::write_annotations(
+                        &current,
+                        &ink,
+                        &objects,
+                        &lines,
+                        &text_layer,
+                    )
+                    .map_err(pdf_error)?;
                     disk.write(&save, &updated, edited, &conflict)?;
                     // Rewriting the PDF parsed all of it.
                     drop((current, updated));
@@ -914,7 +1008,7 @@ impl LibraryHandle {
         };
         let path = open.path.clone();
         let kind = match &open.kind {
-            OpenKind::Pdf => None,
+            OpenKind::Pdf { .. } => None,
             OpenKind::Svg {
                 pdf: Some(name), ..
             } => Some(name.clone()),
@@ -956,15 +1050,10 @@ impl LibraryHandle {
         recognizer: &RecognitionHandle,
         lang: &str,
     ) -> usize {
-        let Some(OpenPage {
-            path,
-            kind: OpenKind::Svg { recognized, .. },
-            ..
-        }) = &self.open
-        else {
-            return 0; // PDFs written on directly: not yet
+        let Some(OpenPage { path, kind, .. }) = &self.open else {
+            return 0;
         };
-        let known: HashSet<&str> = recognized.iter().map(|l| l.key.as_str()).collect();
+        let known: HashSet<&str> = kind.recognized().iter().map(|l| l.key.as_str()).collect();
         let strokes = canvas.canvas().document().strokes();
         ductus_hwr::find_lines(strokes)
             .iter()
@@ -991,27 +1080,25 @@ impl LibraryHandle {
             rect: (x, y, w, h),
             lang: (!lang.is_empty() && lang != "auto").then(|| lang.to_owned()),
         };
-        if let Some(OpenPage {
-            path,
-            kind: OpenKind::Svg { recognized, .. },
-            ..
-        }) = &mut self.open
+        if let Some(OpenPage { path, kind, .. }) = &mut self.open
             && path == page
         {
+            let recognized = kind.recognized_mut();
             recognized.retain(|l| l.key != key);
             recognized.push(line);
             return Ok(true);
         }
         // The other half was saved when it was left, so its file below is current too.
-        if let Some(OpenPage {
-            path,
-            kind: OpenKind::Svg { recognized, .. },
-            ..
-        }) = &mut self.parked
+        if let Some(OpenPage { path, kind, .. }) = &mut self.parked
             && path == page
         {
+            let recognized = kind.recognized_mut();
             recognized.retain(|l| l.key != key);
             recognized.push(line.clone());
+        }
+        // Read again when the PDF is opened: its text boxes need the canvas to be written.
+        if is_pdf_path(page) {
+            return Ok(false);
         }
         // Not open (any more): update the file if that ink is still there. A cache, so no history.
         let disk = self
@@ -1124,7 +1211,7 @@ impl LibraryHandle {
         let mut bytes = self.flattened(canvas)?;
         // Notes pages draw formulas themselves; pages over a PDF get them on top.
         if let Some(OpenPage {
-            kind: OpenKind::Svg { pdf: Some(_), .. } | OpenKind::Pdf,
+            kind: OpenKind::Svg { pdf: Some(_), .. } | OpenKind::Pdf { .. },
             ..
         }) = &self.open
         {
@@ -1155,7 +1242,7 @@ impl LibraryHandle {
                 .and_then(ductus_pdf::PdfImage::from_png)
         };
         match &open.kind {
-            OpenKind::Pdf => {
+            OpenKind::Pdf { .. } => {
                 let current = self.lib().read_pdf(&open.path)?;
                 let pictures = ductus_pdf::pictures_by_page(doc, &picture);
                 ductus_pdf::flatten(&current, &ductus_pdf::ink_by_page(doc), &pictures)
@@ -1347,8 +1434,9 @@ mod tests {
             .iter()
             .map(|r| (r.depth, r.section.as_str(), r.name.as_str()))
             .collect();
-        assert_eq!(summary, [(0, "", "Week 1"), (0, "", "")]);
-        assert_eq!(rows[1].placeholder, "section");
+        assert_eq!(summary, [(0, "", "Week 1"), (0, "", ""), (0, "", "")]);
+        assert_eq!(rows[1].placeholder, "page");
+        assert_eq!(rows[2].placeholder, "section");
         // Folders inside a notebook are sections, or groups when they hold sections.
         handle
             .create_folder("Uni/Sem 3/Statik/VO", "Exams")
@@ -1377,6 +1465,7 @@ mod tests {
                 ("Exams", "group", ""),
                 ("2025", "section", ""),
                 ("Labs", "section", ""),
+                ("", "", "page"),
                 ("", "", "section")
             ]
         );

@@ -332,7 +332,10 @@ fn other_readers_show_text_formulas_and_pictures() {
     .map(|object| PlacedObject { page: 0, object });
     let pdf = make_pdf(&[(595.0, 842.0, 0)]);
     // Rendered at one pixel per document unit.
-    let page = render(&write_annotations(&pdf, &[], &objects, &[]).unwrap(), 0);
+    let page = render(
+        &write_annotations(&pdf, &[], &objects, &[], &[]).unwrap(),
+        0,
+    );
     let count = |x0: u32, y0: u32, w: u32, h: u32, f: &dyn Fn((u8, u8, u8)) -> bool| {
         (x0..x0 + w)
             .flat_map(|x| (y0..y0 + h).map(move |y| (x, y)))
@@ -345,4 +348,23 @@ fn other_readers_show_text_formulas_and_pictures() {
     assert!(count(60, 300, 300, 50, &dark) > 30, "the text");
     let blue = |(r, _, b): (u8, u8, u8)| b > 150 && r < 100;
     assert!(count(60, 500, 200, 120, &blue) > 30, "the formula");
+}
+
+#[test]
+fn text_read_from_ink_stays_with_its_page() {
+    let pdf = make_pdf(&[(300.0, 400.0, 0), (300.0, 400.0, 0)]);
+    let line = ReadLine {
+        page: 1,
+        rect: (10.5, 20.0, 100.25, 30.0),
+        points: 42,
+        text: "Grenzwert \u{3b5} (für) x".into(),
+        lang: Some("de".into()),
+    };
+    assert_eq!(read_lines(&pdf).unwrap(), []);
+    let lines = std::slice::from_ref(&line);
+    let ink = sample_ink(1);
+    let saved = write_annotations(&pdf, &ink, &[], lines, &[]).unwrap();
+    assert_eq!(read_lines(&saved).unwrap(), [line]);
+    let cleared = write_annotations(&saved, &ink, &[], &[], &[]).unwrap();
+    assert_eq!(read_lines(&cleared).unwrap(), []);
 }

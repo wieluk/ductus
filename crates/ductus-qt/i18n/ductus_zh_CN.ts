@@ -567,10 +567,6 @@
         <translation>拖动以调整两半的大小；双击恢复等分</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>显示或隐藏笔记本（%1）</translation>
-    </message>
-    <message>
         <source>Choose a library folder</source>
         <translation>选择资料库文件夹</translation>
     </message>
@@ -933,6 +929,14 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Folder: %1</source>
         <translation>文件夹：%1</translation>
     </message>
+    <message>
+        <source>Paper</source>
+        <translation>纸张</translation>
+    </message>
+    <message>
+        <source>Landscape</source>
+        <translation>横向</translation>
+    </message>
 </context>
 <context>
     <name>NotebookTree</name>
@@ -1023,10 +1027,6 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Notebook “%1”</source>
         <translation>笔记本“%1”</translation>
-    </message>
-    <message>
-        <source>No pages yet. Tap to add one.</source>
-        <translation>还没有页面。点按以添加一页。</translation>
     </message>
     <message>
         <source>Sync conflict copy</source>
@@ -1143,10 +1143,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>显示所有文件</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>显示或隐藏笔记本（%1）</translation>
-    </message>
-    <message>
         <source>Open library folder…</source>
         <translation>打开资料库文件夹…</translation>
     </message>
@@ -1179,6 +1175,92 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Close</source>
         <translation>关闭</translation>
+    </message>
+</context>
+<context>
+    <name>PagesPanel</name>
+    <message>
+        <source>Pages</source>
+        <translation>页面</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>目录</translation>
+    </message>
+    <message>
+        <source>The PDF&apos;s table of contents</source>
+        <translation>PDF 的目录</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>第 %1 页</translation>
+    </message>
+    <message>
+        <source>%1, page %2</source>
+        <translation>%1，第 %2 页</translation>
+    </message>
+    <message>
+        <source>Go to page</source>
+        <translation>转到页面</translation>
+    </message>
+</context>
+<context>
+    <name>Papers</name>
+    <message>
+        <source>Endless</source>
+        <translation>无限</translation>
+    </message>
+    <message>
+        <source>A page without edges</source>
+        <translation>没有边界的页面</translation>
+    </message>
+    <message>
+        <source>Paper sheets</source>
+        <translation>纸张页面</translation>
+    </message>
+    <message>
+        <source>Letter</source>
+        <translation>Letter</translation>
+    </message>
+    <message>
+        <source>Blank</source>
+        <translation>空白</translation>
+    </message>
+    <message>
+        <source>Lined</source>
+        <translation>横线</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>方格</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>点阵</translation>
+    </message>
+    <message>
+        <source>Cornell</source>
+        <translation>康奈尔</translation>
+    </message>
+    <message>
+        <source>Lines with a column for keywords and room for a summary</source>
+        <translation>带关键词栏和总结区的横线</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>五线谱</translation>
+    </message>
+    <message>
+        <source>Staves of five lines</source>
+        <translation>五条线的谱表</translation>
+    </message>
+    <message>
+        <source>Isometric</source>
+        <translation>等距</translation>
+    </message>
+    <message>
+        <source>A grid of triangles</source>
+        <translation>三角形网格</translation>
     </message>
 </context>
 <context>
@@ -1224,8 +1306,20 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>重做</translation>
     </message>
     <message>
-        <source>Shapes on/off</source>
-        <translation>开启/关闭形状</translation>
+        <source>Insert space</source>
+        <translation>插入空白</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>自动形状</translation>
+    </message>
+    <message>
+        <source>Ruler</source>
+        <translation>直尺</translation>
+    </message>
+    <message>
+        <source>Pen only: ignore touch</source>
+        <translation>仅限手写笔：忽略触摸</translation>
     </message>
     <message>
         <source>Highlighter</source>
@@ -1234,6 +1328,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pen</source>
         <translation>笔</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
     </message>
     <message>
         <source>Add a pen or a tool</source>
@@ -1328,6 +1430,49 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PenTest</name>
+    <message>
+        <source>none</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>side button</source>
+        <translation>侧键</translation>
+    </message>
+    <message>
+        <source>second side button</source>
+        <translation>第二侧键</translation>
+    </message>
+    <message>
+        <source>eraser end</source>
+        <translation>橡皮擦端</translation>
+    </message>
+    <message>
+        <source>Write here with the pen</source>
+        <translation>用手写笔在此书写</translation>
+    </message>
+    <message>
+        <source>Nothing from a pen yet. If this stays so while you write, the system sees the pen as a mouse: check its driver.</source>
+        <translation>尚未收到手写笔的信号。如果书写时仍然如此，说明系统把手写笔当作鼠标：请检查驱动程序。</translation>
+    </message>
+    <message>
+        <source>Pressure %1 % (highest %2 %) · tilt %3° / %4° · button: %5 · %6</source>
+        <translation>压力 %1 %（最高 %2 %）· 倾斜 %3° / %4° · 按键：%5 · %6</translation>
+    </message>
+    <message>
+        <source>touching</source>
+        <translation>接触中</translation>
+    </message>
+    <message>
+        <source>hovering</source>
+        <translation>悬停中</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
+    </message>
+</context>
+<context>
     <name>PlacePicker</name>
     <message>
         <source>Saved in</source>
@@ -1370,6 +1515,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
         <translation>导入 Xournal++、Rnote 或 OneNote 的笔记：一个文件或整个笔记本文件夹</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>自动形状</translation>
+    </message>
+    <message>
+        <source>Pen only</source>
+        <translation>仅用笔</translation>
+    </message>
+    <message>
+        <source>Finger draws</source>
+        <translation>手指绘制</translation>
+    </message>
+    <message>
+        <source>Draw with a finger. When off, fingers only scroll and zoom.</source>
+        <translation>用手指绘制。关闭时，手指只滚动和缩放。</translation>
     </message>
     <message>
         <source>Narrow</source>
@@ -1416,6 +1577,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Eraser options</source>
         <translation>橡皮擦选项</translation>
+    </message>
+    <message>
+        <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
+        <translation>插入空白：向下拖动可将笔下方的内容继续下移，向上拖动可收拢空隙</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -1562,16 +1727,28 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>粘贴笔迹或屏幕截图（Ctrl+V）</translation>
     </message>
     <message>
-        <source>Shapes</source>
-        <translation>形状</translation>
+        <source>Dark pages</source>
+        <translation>深色页面</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink in dark mode. Files, exports and prints keep their colors.</source>
+        <translation>深色模式下显示深色纸张和浅色墨迹。文件、导出和打印保持原有颜色。</translation>
     </message>
     <message>
         <source>Hold the pen still at the end of a stroke to turn it into a line, arrow, circle or polygon</source>
         <translation>笔画结束时让笔保持不动，即可把它变成直线、箭头、圆或多边形</translation>
     </message>
     <message>
-        <source>Draw with finger (when off, fingers only scroll and zoom)</source>
-        <translation>用手指绘图（关闭时手指只能滚动和缩放）</translation>
+        <source>Ruler</source>
+        <translation>直尺</translation>
+    </message>
+    <message>
+        <source>A straightedge on the page: strokes begun at its edge are straight</source>
+        <translation>页面上的直尺：从其边缘开始的笔画会是直线</translation>
+    </message>
+    <message>
+        <source>Pen only: touch does nothing on the page, wherever the hand rests</source>
+        <translation>仅限手写笔：无论手放在哪里，触摸在页面上都不起作用</translation>
     </message>
     <message>
         <source>Screenshot</source>
@@ -1614,40 +1791,8 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>用 LaTeX 或 Typst 书写公式：点击公式要放置的位置，或点击已有公式进行修改</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>无限</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Letter</translation>
-    </message>
-    <message>
-        <source>A page without edges</source>
-        <translation>没有边界的页面</translation>
-    </message>
-    <message>
-        <source>Paper sheets</source>
-        <translation>纸张页面</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>横向</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>空白</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>横线</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>方格</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>点阵</translation>
     </message>
     <message>
         <source>Normal</source>
@@ -1686,12 +1831,28 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>实际大小（Ctrl+0）</translation>
     </message>
     <message>
-        <source>Notebooks</source>
-        <translation>笔记本</translation>
+        <source>Fit width</source>
+        <translation>适合宽度</translation>
     </message>
     <message>
-        <source>Show the notebook list (%1)</source>
-        <translation>显示笔记本列表（%1）</translation>
+        <source>Fit the page&apos;s width to the window, also when it changes size (Ctrl+1)</source>
+        <translation>使页面宽度适合窗口，窗口大小改变时也会保持 (Ctrl+1)</translation>
+    </message>
+    <message>
+        <source>Fit page</source>
+        <translation>适合页面</translation>
+    </message>
+    <message>
+        <source>Show the whole page (Ctrl+2)</source>
+        <translation>显示整页 (Ctrl+2)</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>页面</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
+        <translation>页面缩略图和 PDF 目录（Ctrl+G 转到页面）</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -1708,6 +1869,17 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Dark mode</source>
         <translation>深色模式</translation>
+    </message>
+</context>
+<context>
+    <name>Ruler</name>
+    <message>
+        <source>Drag to turn the ruler, or turn it with two fingers</source>
+        <translation>拖动或用两指旋转直尺</translation>
+    </message>
+    <message>
+        <source>Put the ruler away</source>
+        <translation>收起直尺</translation>
     </message>
 </context>
 <context>
@@ -1894,10 +2066,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>压力</translation>
     </message>
     <message>
-        <source>How hard you press for a bold line.</source>
-        <translation>画出粗线需要的力度。</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>浅色</translation>
     </message>
@@ -2019,6 +2187,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>抓手</translation>
     </message>
     <message>
+        <source>Insert space</source>
+        <translation>插入空白</translation>
+    </message>
+    <message>
+        <source>How hard you press for a bold line. Off keeps every line the same width.</source>
+        <translation>画出粗线所需的力度。关闭后所有线条粗细相同。</translation>
+    </message>
+    <message>
         <source>The eraser removes</source>
         <translation>橡皮擦擦除</translation>
     </message>
@@ -2083,8 +2259,40 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>橡皮擦端</translation>
     </message>
     <message>
+        <source>Pen test</source>
+        <translation>手写笔测试</translation>
+    </message>
+    <message>
+        <source>What the pen reports</source>
+        <translation>手写笔上报的内容</translation>
+    </message>
+    <message>
+        <source>Press harder and softer, tilt the pen, and try its buttons and eraser end.</source>
+        <translation>用不同力度书写，倾斜手写笔，并试试按键和橡皮擦端。</translation>
+    </message>
+    <message>
         <source>Touch</source>
         <translation>触摸</translation>
+    </message>
+    <message>
+        <source>Touch on the page</source>
+        <translation>页面上的触摸</translation>
+    </message>
+    <message>
+        <source>Two fingers zoom and scroll either way. With “Ignored” only the pen and the mouse work on the page; menus and buttons still take touch.</source>
+        <translation>两种方式下双指都可以缩放和滚动。选择“忽略”时，页面上只有手写笔和鼠标有效；菜单和按钮仍可触摸。</translation>
+    </message>
+    <message>
+        <source>One finger scrolls</source>
+        <translation>单指滚动</translation>
+    </message>
+    <message>
+        <source>Two fingers scroll</source>
+        <translation>双指滚动</translation>
+    </message>
+    <message>
+        <source>Ignored</source>
+        <translation>忽略</translation>
     </message>
     <message>
         <source>Draw with a finger</source>
@@ -2135,36 +2343,12 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>纸张</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>无限</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Letter</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>横向</translation>
     </message>
     <message>
         <source>Background</source>
         <translation>背景</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>空白</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>横线</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>方格</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>点阵</translation>
     </message>
     <message>
         <source>Language</source>
@@ -2197,6 +2381,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Dark</source>
         <translation>深色</translation>
+    </message>
+    <message>
+        <source>Dark pages in dark mode</source>
+        <translation>深色模式下使用深色页面</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink on the screen. Files, exports and prints keep their colors.</source>
+        <translation>在屏幕上显示深色纸张和浅色墨迹。文件、导出和打印保持原有颜色。</translation>
     </message>
     <message>
         <source>App color</source>
@@ -2530,6 +2722,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>编号列表</translation>
     </message>
     <message>
+        <source>Checklist: tick a box with the Hand or the Text tool</source>
+        <translation>清单：用手形或文本工具勾选方框</translation>
+    </message>
+    <message>
         <source>Done</source>
         <translation>完成</translation>
     </message>
@@ -2545,55 +2741,7 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>菜单</translation>
     </message>
     <message>
-        <source>New Page…</source>
-        <translation>新建页面…</translation>
-    </message>
-    <message>
-        <source>New Notebook…</source>
-        <translation>新建笔记本…</translation>
-    </message>
-    <message>
-        <source>Open…</source>
-        <translation>打开…</translation>
-    </message>
-    <message>
-        <source>Import…</source>
-        <translation>导入…</translation>
-    </message>
-    <message>
-        <source>Import Folder…</source>
-        <translation>导入文件夹…</translation>
-    </message>
-    <message>
-        <source>Open Library Folder…</source>
-        <translation>打开资料库文件夹…</translation>
-    </message>
-    <message>
-        <source>Save Now</source>
-        <translation>立即保存</translation>
-    </message>
-    <message>
-        <source>Close Page</source>
-        <translation>关闭页面</translation>
-    </message>
-    <message>
-        <source>Earlier Versions…</source>
-        <translation>早期版本…</translation>
-    </message>
-    <message>
-        <source>Trash…</source>
-        <translation>回收站…</translation>
-    </message>
-    <message>
-        <source>Export as PDF…</source>
-        <translation>导出为 PDF…</translation>
-    </message>
-    <message>
-        <source>Print…</source>
-        <translation>打印…</translation>
-    </message>
-    <message>
-        <source>Clear Page</source>
+        <source>Clear page</source>
         <translation>清空页面</translation>
     </message>
     <message>

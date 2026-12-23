@@ -813,3 +813,35 @@ impl Canvas {
         Some(target)
     }
 }
+
+#[test]
+fn dark_pages_change_the_sheet_and_not_the_desk() {
+    let mut c = Canvas::new();
+    c.set_viewport(1200.0, 700.0, 1.0);
+    c.set_desk(ductus_core::Rgba::rgb(0.5, 0.5, 0.5));
+    let mut settings = PageSettings {
+        kind: ductus_core::PageKind::Paper {
+            size: ductus_core::PaperSize::A5,
+            orientation: ductus_core::Orientation::Portrait,
+        },
+        ..PageSettings::default()
+    };
+    settings.background.pattern = ductus_core::PatternStyle::Blank;
+    c.load_document(Document::with_contents(settings, []));
+    let shades = |c: &mut Canvas| {
+        let views = c.frame();
+        let mut out = std::collections::BTreeSet::new();
+        for v in views {
+            out.extend(c.tile_pixels(v.key).unwrap().chunks(4).map(|p| p[0]));
+        }
+        out
+    };
+    let light = shades(&mut c);
+    c.set_dark_pages(true);
+    let dark = shades(&mut c);
+    assert!(light.contains(&128) && dark.contains(&128), "{dark:?}");
+    assert!(light.iter().any(|&v| v > 245), "{light:?}");
+    assert!(dark.iter().all(|&v| v <= 128), "{dark:?}");
+    c.set_dark_pages(false);
+    assert_eq!(shades(&mut c), light);
+}

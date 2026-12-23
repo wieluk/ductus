@@ -30,6 +30,9 @@ impl Canvas {
             (self.view.width / 2.0 - sheet.center().x * z).round(),
             (24.0 - sheet.y0 * z).round(),
         );
+        if let Some(target) = self.fit_target() {
+            self.fit_to(target);
+        }
     }
 
     pub fn clear_mark(&mut self) {

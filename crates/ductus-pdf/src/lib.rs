@@ -10,14 +10,14 @@ mod pictures;
 mod testpdf;
 
 pub use annot::{
-    PageInk, PageObject, PlacedObject, flatten, read_ink, read_objects, strip_ductus_annotations,
-    write_annotations,
+    PageInk, PageObject, PlacedObject, ReadLine, flatten, read_ink, read_lines, read_objects,
+    strip_ductus_annotations, write_annotations,
 };
 pub use blank::insert_blank_page;
 pub use engine::{engine, pdfium_status};
 pub use export::{
     document_objects, document_strokes, export_notes, ink_by_page, math_overlay, objects_by_page,
-    page_areas,
+    page_areas, sheet_at,
 };
 pub use file::{PdfFile, PdfPainter};
 pub use merge::{SheetSource, compose, merge};

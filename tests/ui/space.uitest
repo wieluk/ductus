@@ -1,0 +1,25 @@
+# Insert space pushes what lies below the pen down, in one undo step.
+size 1280 800
+click-item tab_insert
+click-item insertText
+click 480,240
+type above
+key Escape
+click-item insertText
+click 480,400
+type below
+key Escape
+click-item tab_draw
+click-item toolSpace
+expect-prop canvas tool Space
+pen p=0.6 700,340 700,440
+expect-prop canvas selectionCount 0
+shot moved
+# The box went along: a click where it was opens nothing, one where it is does.
+click-item toolText
+click 500,510
+expect-text textEdit_2 below
+key Escape
+key Ctrl+Z
+wait 100
+shot undone

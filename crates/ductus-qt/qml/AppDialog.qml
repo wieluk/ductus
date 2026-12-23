@@ -119,7 +119,7 @@ Dialog {
                 id: acceptButton
                 text: dialog.acceptText
                 fill: dialog.destructive ? Theme.danger : Theme.accent
-                ink: "#ffffff"
+                ink: Theme.onAccent
                 onClicked: dialog.accept()
             }
         }

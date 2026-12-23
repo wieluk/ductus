@@ -38,10 +38,10 @@ expect-file Uni/Mech/Statics
 expect-no-file Uni/Mech/notebook
 expect-text location_Uni/Mech/Statics Statics
 # Its own order, apart from the folders.
-expect-prop row_Uni/Mech/Statics index 9
+expect-prop row_Uni/Mech/Statics index 11
 right-click-item row_Uni/Mech/Statics
 click-item menuMoveUp
-expect-prop row_Uni/Mech/Statics index 6
+expect-prop row_Uni/Mech/Statics index 7
 # Recent pages can be cleared.
 click-item clearRecent
 expect-hidden recent_Uni/Mech/Statics/Week1
@@ -98,10 +98,8 @@ click-item settingsClose
 expect-prop notebookTree x 878
 pen 880,400 780,400
 expect-prop notebookTree width 502
-# The sidebar folds away from its own bottom and comes back from the same corner.
-click-item sidebarCollapse
+click-item sidebarToggle
 expect-hidden notebookTree
 shot collapsed
-click-item sidebarExpand
+click-item sidebarToggle
 expect-prop notebookTree visible true
-expect-hidden sidebarExpand

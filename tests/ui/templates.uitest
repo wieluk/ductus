@@ -1,0 +1,16 @@
+# Cornell, music and isometric paper: chosen in the ribbon, stored in the page, exported.
+size 1500 900
+click-item tab_page
+click-item page_a4
+click-item pattern_cornell
+expect-in-file My Notebook/First page.svg | dx:pattern="cornell"
+shot cornell
+click-item pattern_music
+click-item spacing2
+expect-in-file My Notebook/First page.svg | dx:pattern="music" dx:spacing="9.449"
+shot music
+click-item pattern_isometric
+expect-in-file My Notebook/First page.svg | dx:pattern="isometric"
+export-pdf isometric.pdf
+expect-file isometric.pdf
+shot isometric

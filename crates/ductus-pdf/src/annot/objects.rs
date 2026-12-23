@@ -696,10 +696,10 @@ mod tests {
                 object: PageObject::Picture(image, png.clone()),
             },
         ];
-        let saved = super::super::write_annotations(&pdf, &[], &placed, &[]).unwrap();
+        let saved = super::super::write_annotations(&pdf, &[], &placed, &[], &[]).unwrap();
         assert_eq!(read_objects(&saved).unwrap(), placed);
         // Saving again replaces them; ink-only saves (export) drop them.
-        let again = super::super::write_annotations(&saved, &[], &placed[..1], &[]).unwrap();
+        let again = super::super::write_annotations(&saved, &[], &placed[..1], &[], &[]).unwrap();
         assert_eq!(read_objects(&again).unwrap(), placed[..1]);
         assert!(
             read_objects(&super::super::write_ink(&again, &[]).unwrap())
@@ -763,7 +763,7 @@ mod tests {
         let pdf = crate::testpdf::make_pdf(&[(595.0, 842.0, 0)]);
         let before = content(&pdf, 1);
         let saved =
-            super::super::write_annotations(&pdf, &[], &[text_at(0, "Zebra")], &[]).unwrap();
+            super::super::write_annotations(&pdf, &[], &[text_at(0, "Zebra")], &[], &[]).unwrap();
         assert!(content(&saved, 1).contains("Zebra"));
         // Nothing of it shows a second time as an annotation.
         let doc = Document::load_mem(&saved).unwrap();
@@ -782,8 +782,8 @@ mod tests {
             let mut other = Document::load_mem(&again).unwrap();
             again.clear();
             other.save_to(&mut again).unwrap();
-            again =
-                super::super::write_annotations(&again, &[], &[text_at(0, "Lemur")], &[]).unwrap();
+            again = super::super::write_annotations(&again, &[], &[text_at(0, "Lemur")], &[], &[])
+                .unwrap();
         }
         let text = content(&again, 1);
         assert_eq!(text.matches("Lemur").count(), 1);
@@ -797,7 +797,7 @@ mod tests {
     fn text_another_program_merged_into_the_page_stays_there() {
         let pdf = crate::testpdf::make_pdf(&[(595.0, 842.0, 0)]);
         let saved =
-            super::super::write_annotations(&pdf, &[], &[text_at(0, "Zebra")], &[]).unwrap();
+            super::super::write_annotations(&pdf, &[], &[text_at(0, "Zebra")], &[], &[]).unwrap();
         let mut doc = Document::load_mem(&saved).unwrap();
         let page = *doc.get_pages().get(&1).unwrap();
         let merged = doc.get_page_content(page);
@@ -816,7 +816,7 @@ mod tests {
     #[test]
     fn the_laid_out_text_replaces_the_plain_one() {
         let pdf = crate::testpdf::make_pdf(&[(595.0, 842.0, 0), (595.0, 842.0, 90)]);
-        let plain = super::super::write_annotations(&pdf, &[], &[text_at(1, "Zebra")], &[]);
+        let plain = super::super::write_annotations(&pdf, &[], &[text_at(1, "Zebra")], &[], &[]);
         assert!(content(&plain.unwrap(), 2).contains("Zebra"));
         let mut layer = Document::load_mem(&pdf).unwrap();
         let page = *layer.get_pages().get(&2).unwrap();
@@ -827,7 +827,7 @@ mod tests {
             .set("Contents", mark);
         let mut bytes = Vec::new();
         layer.save_to(&mut bytes).unwrap();
-        let saved = super::super::write_annotations(&pdf, &[], &[text_at(1, "Zebra")], &bytes);
+        let saved = super::super::write_annotations(&pdf, &[], &[text_at(1, "Zebra")], &[], &bytes);
         let saved = saved.unwrap();
         assert!(!content(&saved, 2).contains("Zebra"));
         let doc = Document::load_mem(&saved).unwrap();

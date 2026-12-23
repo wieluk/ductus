@@ -3,6 +3,7 @@
 #define DUCTUS_TEXTFORMATTER_H
 
 #include <QObject>
+#include <QPointF>
 #include <QPointer>
 #include <QQuickTextDocument>
 #include <QTextCursor>
@@ -30,7 +31,7 @@ class TextFormatter : public QObject
     Q_PROPERTY(int size READ size NOTIFY formatChanged)
     /// 0 for body text, 1 to 3 for headings.
     Q_PROPERTY(int heading READ heading NOTIFY formatChanged)
-    /// 0 none, 1 bullets, 2 numbers.
+    /// 0 none, 1 bullets, 2 numbers, 3 checkboxes.
     Q_PROPERTY(int list READ list NOTIFY formatChanged)
 
 public:
@@ -61,6 +62,8 @@ public:
     Q_INVOKABLE void clear(QQuickTextDocument *document);
     Q_INVOKABLE void setHeading(int level);
     Q_INVOKABLE void toggleList(int kind);
+    /// Ticks or unticks the checkbox at a point of the document; false when there is none.
+    Q_INVOKABLE bool toggleCheckbox(QQuickTextDocument *document, QPointF at) const;
     /// Returns true when it formatted, so the space isn't typed.
     Q_INVOKABLE bool autoFormat();
 

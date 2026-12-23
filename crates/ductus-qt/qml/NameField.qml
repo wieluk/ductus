@@ -23,10 +23,10 @@ ColumnLayout {
 
     spacing: 4
 
-    TextField {
+    AppTextField {
         id: field
         Layout.fillWidth: true
-        selectByMouse: true
+        wrong: box.problem.length > 0
         onAccepted: if (box.valid) box.accepted()
     }
     Label {

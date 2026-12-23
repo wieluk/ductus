@@ -1,0 +1,25 @@
+# The ruler: strokes begun at its edge are straight, it can be turned and put away.
+size 1280 800
+click-item tab_draw
+click-item rulerToggle
+expect-prop canvas rulerVisible true
+wait 100
+pen p=0.6 600,428 640,421 700,435 760,423 820,431
+shot straight
+# Two fingers on it turn it, and it settles on multiples of 15 degrees; the page stays.
+turn 780,470 300 -31
+expect-prop rulerAngle text 30°
+expect-prop canvas zoom 1
+shot turned-by-fingers
+# One finger moves it.
+touch 780,470 820,520
+expect-prop rulerAngle text 30°
+touch 820,520 780,470
+mouse 1066,307 1040,266
+wait 100
+expect-prop rulerAngle text 39°
+shot turned
+click-item rulerClose
+expect-prop canvas rulerVisible false
+expect-prop rulerToggle checked false
+shot away

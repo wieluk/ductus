@@ -80,7 +80,7 @@ Rectangle {
             checkable: true
             checked: ribbon.canvas.shownTool === InkCanvas.Pen
             onClicked: ribbon.canvas.tool = InkCanvas.Pen
-            ColorMark { color: ribbon.canvas.penColor }
+            ColorMark { color: ribbon.canvas.darkPages ? ribbon.canvas.pageColor(ribbon.canvas.penColor) : ribbon.canvas.penColor }
         }
         OptionsButton {
             objectName: "penOptions"
@@ -117,6 +117,14 @@ Rectangle {
             onClicked: eraserMenu.popup(this, 0, height)
         }
         RibbonButton {
+            objectName: "toolSpace"
+            iconName: "space"
+            tip: qsTr("Insert space: drag down to push everything below the pen further down, or up to close a gap")
+            checkable: true
+            checked: ribbon.canvas.shownTool === InkCanvas.Space
+            onClicked: ribbon.canvas.tool = InkCanvas.Space
+        }
+        RibbonButton {
             objectName: "toolText"
             iconName: "text"
             tip: qsTr("Text: click on the page to type; click a text box to edit it")
@@ -124,6 +132,15 @@ Rectangle {
             checked: ribbon.canvas.shownTool === InkCanvas.Text
             onClicked: ribbon.canvas.tool = InkCanvas.Text
         }
+    }
+
+    component PatternButton: RibbonButton {
+        property string key
+        objectName: "pattern_" + key
+        checkable: true
+        enabled: ribbon.canvas.pageKind !== "pdf"
+        checked: enabled && ribbon.canvas.pagePattern === key
+        onClicked: ribbon.canvas.setPageStyle("", ribbon.canvas.pageLandscape, key)
     }
 
     AppMenu {
@@ -231,27 +248,35 @@ Rectangle {
         }
     }
 
+    ScrollArrows {
+        id: arrows
+        anchors.fill: parent
+        anchors.bottomMargin: 1
+        target: scroller
+        readonly property Item row: stack.children[stack.currentIndex] ?? null
+        needed: (row ? row.implicitWidth : 0) + 20
+    }
+
     // A narrow window (a phone) scrolls the buttons sideways instead of cutting them off.
     Flickable {
         id: scroller
-        anchors.fill: parent
-        anchors.bottomMargin: 1
+        anchors.fill: arrows
+        anchors.leftMargin: arrows.endSpace
+        anchors.rightMargin: arrows.endSpace
         clip: true
-        readonly property Item row: stack.children[stack.currentIndex] ?? null
-        contentWidth: Math.max(width, (row ? row.implicitWidth : 0) + 20)
+        contentWidth: Math.max(width, arrows.needed)
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
-        interactive: contentWidth > width
-        ScrollBar.horizontal: ScrollBar {
-            policy: scroller.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
-        }
+        interactive: arrows.more
 
         StackLayout {
             id: stack
             x: 10
             width: scroller.contentWidth - 20
-            height: scroller.height
+            // The rows are as tall as their buttons: centred here.
+            y: Math.round((scroller.height - height) / 2)
+            height: Theme.buttonSize
             currentIndex: ["file", "draw", "insert", "page", "view"].indexOf(ribbon.tab)
             onCurrentIndexChanged: scroller.contentX = 0
 
@@ -367,7 +392,7 @@ Rectangle {
                 }
                 RibbonButton {
                     objectName: "pageToText"
-                    iconName: "text"
+                    iconName: "ink-to-text"
                     text: qsTr("Page to text")
                     tip: qsTr("Replace all handwriting on the page with typed text")
                     enabled: !AppController.converting
@@ -382,17 +407,47 @@ Rectangle {
                 Separator {}
                 RibbonButton {
                     objectName: "shapeAssist"
-                    iconName: "shapes"
-                    text: qsTr("Shapes")
+                    iconName: "auto-shapes"
+                    text: qsTr("Auto shapes")
                     tip: qsTr("Hold the pen still at the end of a stroke to turn it into a line, arrow, circle or polygon")
                     checkable: true
                     checked: ribbon.canvas.shapeAssist
                     onClicked: ribbon.canvas.shapeAssist = checked
                 }
                 RibbonButton {
+                    objectName: "rulerToggle"
+                    iconName: "ruler"
+                    text: qsTr("Ruler")
+                    tip: qsTr("A straightedge on the page: strokes begun at its edge are straight")
+                    checkable: true
+                    checked: ribbon.canvas.rulerVisible
+                    onClicked: ribbon.canvas.rulerVisible = checked
+                }
+                Separator {}
+                RibbonButton {
+                    objectName: "touchLock"
+                    iconName: "pen-only"
+                    text: qsTr("Pen only")
+                    tip: qsTr("Pen only: touch does nothing on the page, wherever the hand rests")
+                    checkable: true
+                    checked: ribbon.canvas.touchMode === 2
+                    // Back to what it was, one finger or two.
+                    property int before: 0
+                    onClicked: {
+                        if (checked) {
+                            before = ribbon.canvas.touchMode
+                            ribbon.canvas.touchMode = 2
+                        } else {
+                            ribbon.canvas.touchMode = before
+                        }
+                    }
+                }
+                RibbonButton {
                     objectName: "fingerDrawing"
-                    iconName: "finger"
-                    tip: qsTr("Draw with finger (when off, fingers only scroll and zoom)")
+                    enabled: ribbon.canvas.touchMode !== 2
+                    iconName: "finger-draw"
+                    text: qsTr("Finger draws")
+                    tip: qsTr("Draw with a finger. When off, fingers only scroll and zoom.")
                     checkable: true
                     checked: ribbon.canvas.fingerDrawing
                     onClicked: ribbon.canvas.fingerDrawing = checked
@@ -456,15 +511,12 @@ Rectangle {
                 enabled: ribbon.canvas.enabled
                 spacing: 2
                 Repeater {
-                    model: [{ key: "endless", label: qsTr("Endless") },
-                            { key: "a4", label: "A4" },
-                            { key: "a5", label: "A5" },
-                            { key: "letter", label: qsTr("Letter") }]
+                    model: Papers.sizes
                     delegate: RibbonButton {
                         required property var modelData
                         objectName: "page_" + modelData.key
                         text: modelData.label
-                        tip: modelData.key === "endless" ? qsTr("A page without edges") : qsTr("Paper sheets")
+                        tip: modelData.tip
                         checkable: true
                         enabled: ribbon.canvas.pageKind !== "pdf"
                         checked: ribbon.canvas.pageKind === modelData.key
@@ -482,18 +534,13 @@ Rectangle {
                 }
                 Separator {}
                 Repeater {
-                    model: [{ key: "blank", label: qsTr("Blank") },
-                            { key: "lined", label: qsTr("Lined") },
-                            { key: "grid", label: qsTr("Grid") },
-                            { key: "dotted", label: qsTr("Dotted") }]
-                    delegate: RibbonButton {
+                    model: Papers.patterns
+                    delegate: PatternButton {
                         required property var modelData
-                        objectName: "pattern_" + modelData.key
+                        key: modelData.key
                         text: modelData.label
-                        checkable: true
-                        enabled: ribbon.canvas.pageKind !== "pdf"
-                        checked: enabled && ribbon.canvas.pagePattern === modelData.key
-                        onClicked: ribbon.canvas.setPageStyle("", ribbon.canvas.pageLandscape, modelData.key)
+                        iconName: "pattern-" + modelData.key
+                        tip: modelData.tip
                     }
                 }
                 Separator {}
@@ -505,7 +552,7 @@ Rectangle {
                         required property var modelData
                         objectName: "spacing" + modelData.level
                         text: modelData.label
-                        tip: ribbon.canvas.pagePattern === "lined" ? qsTr("Space between the lines")
+                        tip: ["lined", "cornell", "music"].includes(ribbon.canvas.pagePattern) ? qsTr("Space between the lines")
                                                                    : qsTr("Space between the grid lines or dots")
                         checkable: true
                         enabled: ribbon.canvas.pageKind !== "pdf" && ribbon.canvas.pagePattern !== "blank"
@@ -559,15 +606,34 @@ Rectangle {
                     tip: qsTr("Actual size (Ctrl+0)")
                     onClicked: ribbon.canvas.resetView()
                 }
+                RibbonButton {
+                    objectName: "fitWidth"
+                    iconName: "fit-width"
+                    text: qsTr("Fit width")
+                    tip: qsTr("Fit the page's width to the window, also when it changes size (Ctrl+1)")
+                    checkable: true
+                    checked: ribbon.canvas.fit === 1
+                    onClicked: ribbon.canvas.fit = checked ? 1 : 0
+                }
+                RibbonButton {
+                    objectName: "fitPage"
+                    iconName: "fit-page"
+                    text: qsTr("Fit page")
+                    tip: qsTr("Show the whole page (Ctrl+2)")
+                    checkable: true
+                    checked: ribbon.canvas.fit === 2
+                    onClicked: ribbon.canvas.fit = checked ? 2 : 0
+                }
                 Separator {}
                 RibbonButton {
-                    objectName: "viewSidebar"
-                    iconName: "sidebar"
-                    text: qsTr("Notebooks")
-                    tip: qsTr("Show the notebook list (%1)").arg("Ctrl+\\")
+                    objectName: "pagesPanelToggle"
+                    iconName: "pages"
+                    text: qsTr("Pages")
+                    tip: qsTr("Small pictures of the pages, and a PDF's contents (Ctrl+G goes to a page)")
                     checkable: true
-                    checked: ribbon.window.compact ? ribbon.window.drawerOpen : ribbon.window.sidebarVisible
-                    onClicked: ribbon.window.toggleSidebar()
+                    enabled: ribbon.canvas.sheetCount > 0
+                    checked: enabled && ribbon.window.pagesPanelVisible
+                    onClicked: ribbon.window.pagesPanelVisible = checked
                 }
                 RibbonButton {
                     objectName: "penBarToggle"
@@ -590,18 +656,24 @@ Rectangle {
                 RibbonButton {
                     objectName: "darkMode"
                     iconName: "dark-mode"
-                    tip: qsTr("Dark mode")
+                    text: qsTr("Dark mode")
                     checkable: true
                     checked: ribbon.window.darkMode
                     onClicked: ribbon.window.themeMode = checked ? "dark" : "light"
+                }
+                RibbonButton {
+                    objectName: "darkPages"
+                    iconName: "dark-page"
+                    text: qsTr("Dark pages")
+                    tip: qsTr("Dark paper and light ink in dark mode. Files, exports and prints keep their colors.")
+                    checkable: true
+                    enabled: ribbon.window.darkMode
+                    checked: enabled && ribbon.window.darkPages
+                    onClicked: ribbon.window.darkPages = checked
                 }
                 Item { Layout.fillWidth: true }
             }
         }
     }
 
-    ScrollArrows {
-        target: scroller
-        color: Theme.ribbon
-    }
 }

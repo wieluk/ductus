@@ -246,7 +246,8 @@ fn background(bg: &Value, k: f64) -> PageBackground {
     let defaults = PageBackground::default();
     let pattern = match bg["pattern"].as_str() {
         Some("lines") => PatternStyle::Lined,
-        Some("grid" | "isometric_grid") => PatternStyle::Grid,
+        Some("grid") => PatternStyle::Grid,
+        Some("isometric_grid") => PatternStyle::Isometric,
         Some("dots" | "isometric_dots") => PatternStyle::Dotted,
         Some(_) => PatternStyle::Blank,
         None => defaults.pattern,

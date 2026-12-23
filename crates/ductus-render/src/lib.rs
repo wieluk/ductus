@@ -1,3 +1,7 @@
+mod dark;
+
+pub use dark::{dark_color, darken, darken_area, kept_color};
+
 use ductus_core::{
     Document, InkPoint, PageKind, PageSettings, PatternStyle, Rgba, Stroke, StrokeStyle, Tool,
 };
@@ -39,6 +43,22 @@ impl StrokePath {
             path,
             color: skia_color(style.color),
         })
+    }
+
+    /// For a page that is darkened afterwards: highlights keep their colour, or they would hardly show.
+    pub fn for_dark_page(mut self) -> Self {
+        if self.layer == Layer::Highlight {
+            self.color = {
+                let c = self.color;
+                skia_color(kept_color(Rgba {
+                    r: c.red(),
+                    g: c.green(),
+                    b: c.blue(),
+                    a: c.alpha(),
+                }))
+            };
+        }
+        self
     }
 
     pub fn fill(path: &kurbo::BezPath, color: Rgba) -> Option<Self> {
@@ -131,6 +151,11 @@ impl PageLayout {
 
 pub trait SheetPainter {
     fn paint(&self, index: usize, sheet: Rect, pixmap: &mut Pixmap, vp: &Viewport);
+
+    /// Its table of contents: depth, title and sheet.
+    fn contents(&self) -> Vec<(u8, String, usize)> {
+        Vec::new()
+    }
 }
 
 fn solid(color: Rgba) -> Paint<'static> {
@@ -148,6 +173,31 @@ fn fill_px(pixmap: &mut Pixmap, x0: f64, y0: f64, x1: f64, y1: f64, paint: &Pain
     }
 }
 
+/// The pattern of one sheet, or of the part of an endless page in view.
+fn render_ruling(pixmap: &mut Pixmap, vp: &Viewport, settings: &PageSettings, sheet: Rect) {
+    let ruling = settings.ruling((sheet.x0, sheet.y0, sheet.x1, sheet.y1));
+    let (x0, y0, x1, y1) = ruling.area;
+    render_pattern(
+        pixmap,
+        vp,
+        settings,
+        Rect::new(x0, y0, x1, y1),
+        ruling.origin.into(),
+    );
+    let line = (vp.scale.sqrt()).clamp(1.0, 2.0).round();
+    let px = |x: f64| (x - vp.origin.x) * vp.scale;
+    let py = |y: f64| (y - vp.origin.y) * vp.scale;
+    let paint = solid(ductus_core::MARGIN_LINE);
+    for (x0, y0, x1, y1) in ruling.marks {
+        let (right, bottom) = if x0 == x1 {
+            (px(x0) + line, py(y1))
+        } else {
+            (px(x1), py(y0) + line)
+        };
+        fill_px(pixmap, px(x0), py(y0), right, bottom, &paint);
+    }
+}
+
 fn render_pattern(
     pixmap: &mut Pixmap,
     vp: &Viewport,
@@ -157,7 +207,12 @@ fn render_pattern(
 ) {
     let bg = &settings.background;
     let step = bg.spacing * vp.scale;
-    if bg.pattern == PatternStyle::Blank || bg.spacing <= 0.0 || step < 6.0 {
+    let densest = if bg.pattern == PatternStyle::Music {
+        3.0
+    } else {
+        6.0
+    };
+    if bg.pattern == PatternStyle::Blank || bg.spacing <= 0.0 || step < densest {
         return; // too dense to be useful at this zoom
     }
     let visible = area.intersect(vp.doc_rect(pixmap.width(), pixmap.height()));
@@ -175,8 +230,31 @@ fn render_pattern(
     let cols = first(visible.x0.max(area.x0), origin.x)..=last(visible.x1.min(area.x1), origin.x);
     match bg.pattern {
         PatternStyle::Blank => {}
-        PatternStyle::Lined | PatternStyle::Grid => {
-            for k in rows.clone() {
+        PatternStyle::Isometric => {
+            let mut b = PathBuilder::new();
+            let lines = ductus_core::isometric_lines(
+                bg.spacing,
+                (origin.x, origin.y),
+                (visible.x0, visible.y0, visible.x1, visible.y1),
+            );
+            for (x0, y0, x1, y1) in lines {
+                b.move_to(px(x0) as f32, py(y0) as f32);
+                b.line_to(px(x1) as f32, py(y1) as f32);
+            }
+            if let Some(path) = b.finish() {
+                let paint = Paint {
+                    anti_alias: true,
+                    ..paint
+                };
+                let stroke = tiny_skia::Stroke {
+                    width: line as f32,
+                    ..tiny_skia::Stroke::default()
+                };
+                pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+            }
+        }
+        PatternStyle::Lined | PatternStyle::Cornell | PatternStyle::Music | PatternStyle::Grid => {
+            for k in rows.clone().filter(|&k| bg.pattern.has_row(k)) {
                 let y = py(origin.y + k as f64 * bg.spacing);
                 fill_px(pixmap, px(visible.x0), y, px(visible.x1), y + line, &paint);
             }
@@ -211,13 +289,7 @@ pub fn render_page_background(
     if !layout.is_paper() {
         pixmap.fill(skia_color(settings.background.paper));
         let area = vp.doc_rect(pixmap.width(), pixmap.height());
-        render_pattern(
-            pixmap,
-            vp,
-            settings,
-            area.inflate(1.0, 1.0),
-            kurbo::Point::ZERO,
-        );
+        render_ruling(pixmap, vp, settings, area.inflate(1.0, 1.0));
         return;
     }
     pixmap.fill(skia_color(desk));
@@ -245,25 +317,7 @@ pub fn render_page_background(
         fill_px(pixmap, x0, y0, x1, y1, &paper);
         match painter {
             Some(painter) => painter.paint(index, sheet, pixmap, vp),
-            None => match settings.ruled_margins() {
-                Some((top, left)) => {
-                    // Lines start below the heading room; the margin line runs the full height.
-                    let ruled = Rect::new(sheet.x0, sheet.y0 + top - 1.0, sheet.x1, sheet.y1);
-                    let origin = kurbo::Point::new(sheet.x0, sheet.y0 + top);
-                    render_pattern(pixmap, vp, settings, ruled, origin);
-                    let x = (sheet.x0 + left - vp.origin.x) * vp.scale;
-                    let line = (vp.scale.sqrt()).clamp(1.0, 2.0).round();
-                    fill_px(
-                        pixmap,
-                        x,
-                        y0,
-                        x + line,
-                        y1,
-                        &solid(ductus_core::MARGIN_LINE),
-                    );
-                }
-                None => render_pattern(pixmap, vp, settings, sheet, sheet.origin()),
-            },
+            None => render_ruling(pixmap, vp, settings, sheet),
         }
     }
 }
@@ -401,6 +455,13 @@ impl Picture {
             levels.push(half);
         }
         Self { levels }
+    }
+
+    /// Drawn on a page that is darkened afterwards, it looks as it is.
+    pub fn for_dark_page(&self) -> Self {
+        let mut full = self.levels[0].clone();
+        dark::undarken(&mut full);
+        Self::from_pixmap(full)
     }
 
     pub fn size(&self) -> (u32, u32) {

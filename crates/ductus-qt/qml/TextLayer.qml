@@ -21,8 +21,8 @@ Item {
     /// Above every layer of the page: what is being edited, drawn or chosen.
     readonly property real topZ: 10000
 
-    /// Text on paper is dark in both themes, like ink.
-    readonly property color ink: "#1a1a1f"
+    /// Dark like ink on light pages, light on dark ones.
+    readonly property color ink: canvas.textColor
     readonly property int fontSize: 16
 
     /// Closes the box being edited; returns its id, 0 when there is none.
@@ -82,6 +82,21 @@ Item {
         editingId = 0
     }
 
+    /// Ticks the checkbox under a tap; false when there is none.
+    function tick(position, id) {
+        for (let i = 0; i < boxes.count; ++i) {
+            const box = boxes.itemAt(i)
+            if (!box || box.textId !== id)
+                continue
+            const p = box.edit.mapFromItem(overlay.canvas, position.x, position.y)
+            if (!formatter.toggleCheckbox(box.edit.textDocument, p))
+                return false
+            canvas.setText(id, formatter.markdown(box.edit.textDocument), box.edit.contentHeight * box.docScale)
+            return true
+        }
+        return false
+    }
+
     function beginNew(position) {
         newAt = canvas.toDoc(position)
         newWidth = Math.max(120, Math.min(400, (overlay.width - position.x) / canvas.zoom - 16))
@@ -94,6 +109,8 @@ Item {
         target: overlay.canvas
         function onTextRequested(position, id) {
             overlay.commit()
+            if (id > 0 && overlay.tick(position, id))
+                return
             if (id > 0) {
                 overlay.edit(id, box => {
                     const p = box.edit.mapFromItem(overlay.canvas, position.x, position.y)
@@ -103,6 +120,7 @@ Item {
                 overlay.beginNew(position)
             }
         }
+        function onTextTapped(position, id) { overlay.tick(position, id) }
         function onToolChanged() {
             if (overlay.canvas.tool !== InkCanvas.Text)
                 overlay.commit()
@@ -122,8 +140,13 @@ Item {
         wrapMode: TextEdit.Wrap
         font.pixelSize: 16
         color: "#1a1a1f"
-        selectionColor: "#b9adf0"
-        selectedTextColor: "#1a1a1f"
+        selectionColor: marks.darkPage ? "#4f4691" : "#b9adf0"
+        selectedTextColor: color
+        property alias darkPage: marks.darkPage
+        TextMarks {
+            id: marks
+            document: boxEdit.textDocument
+        }
         selectByMouse: true
         persistentSelection: true
         transformOrigin: Item.TopLeft
@@ -200,6 +223,8 @@ Item {
             BoxEdit {
                 id: edit
                 objectName: "textEdit_" + box.textId
+                darkPage: overlay.canvas.darkPages
+                color: overlay.ink
                 width: box.boxWidth / box.zoomScale
                 scale: box.zoomScale
                 text: box.markdown
@@ -242,6 +267,8 @@ Item {
         BoxEdit {
             id: newEdit
             objectName: "newTextEdit"
+            darkPage: overlay.canvas.darkPages
+            color: overlay.ink
             width: overlay.newWidth
             scale: overlay.canvas.zoom
             enabled: newBox.visible
@@ -292,18 +319,26 @@ Item {
         }
 
         // A phone's screen is narrower than all the buttons.
-        Flickable {
-            id: formatScroller
+        ScrollArrows {
+            id: formatArrows
             anchors.fill: parent
             anchors.margins: 4
             anchors.leftMargin: 6
             anchors.rightMargin: 6
+            target: formatScroller
+            needed: formatRow.implicitWidth
+        }
+        Flickable {
+            id: formatScroller
+            anchors.fill: formatArrows
+            anchors.leftMargin: formatArrows.endSpace
+            anchors.rightMargin: formatArrows.endSpace
             clip: true
             contentWidth: formatRow.implicitWidth
             contentHeight: height
             flickableDirection: Flickable.HorizontalFlick
             boundsBehavior: Flickable.StopAtBounds
-            interactive: contentWidth > width
+            interactive: formatArrows.more
 
             RowLayout {
                 id: formatRow
@@ -438,6 +473,13 @@ Item {
                     checked: formatter.list === 2
                     onClicked: formatter.toggleList(2)
                 }
+                FormatButton {
+                    objectName: "formatChecklist"
+                    iconName: "checklist"
+                    tip: qsTr("Checklist: tick a box with the Hand or the Text tool")
+                    checked: formatter.list === 3
+                    onClicked: formatter.toggleList(3)
+                }
                 BarSeparator {}
                 RibbonButton {
                     objectName: "formatDone"
@@ -446,10 +488,6 @@ Item {
                     onClicked: overlay.commit()
                 }
             }
-        }
-        ScrollArrows {
-            target: formatScroller
-            color: Theme.popup
         }
     }
 }

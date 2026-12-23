@@ -1,5 +1,6 @@
 #include "ductus-qt/cpp/textformatter.h"
 
+#include <QAbstractTextDocumentLayout>
 #include <QTextBlock>
 #include <QTextCharFormat>
 #include <QTextDocument>
@@ -264,6 +265,10 @@ QString TextFormatter::markdown(QQuickTextDocument *document) const
                      + (list->format().style() == QTextListFormat::ListDecimal
                             ? QString::number(list->itemNumber(block) + 1) + QStringLiteral(". ")
                             : QStringLiteral("- "));
+            const auto marker = block.blockFormat().marker();
+            if (marker != QTextBlockFormat::MarkerType::NoMarker)
+                prefix += marker == QTextBlockFormat::MarkerType::Checked ? QStringLiteral("[x] ")
+                                                                          : QStringLiteral("[ ] ");
         } else if (heading > 0) {
             prefix = QString(qMin(heading, 6), u'#') + u' ';
         }
@@ -314,6 +319,8 @@ int TextFormatter::list() const
     const QTextCursor c = cursor();
     if (c.isNull() || !c.currentList())
         return 0;
+    if (c.blockFormat().marker() != QTextBlockFormat::MarkerType::NoMarker)
+        return 3;
     const auto style = c.currentList()->format().style();
     return style == QTextListFormat::ListDecimal ? 2 : 1;
 }
@@ -372,7 +379,9 @@ bool TextFormatter::autoFormat()
     const QString typed = c.block().text().left(c.positionInBlock());
     int list = 0;
     int heading = 0;
-    if (typed == u"-" || typed == u"*")
+    if (typed == u"[]" || typed == u"[ ]")
+        list = 3;
+    else if (typed == u"-" || typed == u"*")
         list = 1;
     else if (typed == u"1.")
         list = 2;
@@ -385,10 +394,28 @@ bool TextFormatter::autoFormat()
     c.removeSelectedText();
     c.endEditBlock();
     m_selectionStart = m_selectionEnd = m_cursorPosition = c.position();
-    if (list > 0 && this->list() == 0)
+    // "- [ ]": a box joins the list the dash began.
+    if (list > 0 && (this->list() == 0 || (list == 3 && this->list() == 1)))
         toggleList(list);
     else if (heading > 0)
         setHeading(heading);
+    return true;
+}
+
+bool TextFormatter::toggleCheckbox(QQuickTextDocument *document, QPointF at) const
+{
+    if (!document)
+        return false;
+    const QTextBlock block = document->textDocument()->documentLayout()->blockWithMarkerAt(at);
+    if (!block.isValid())
+        return false;
+    const auto marker = block.blockFormat().marker();
+    if (marker == QTextBlockFormat::MarkerType::NoMarker)
+        return false;
+    QTextBlockFormat format;
+    format.setMarker(marker == QTextBlockFormat::MarkerType::Checked ? QTextBlockFormat::MarkerType::Unchecked
+                                                                     : QTextBlockFormat::MarkerType::Checked);
+    QTextCursor(block).mergeBlockFormat(format);
     return true;
 }
 
@@ -402,6 +429,7 @@ void TextFormatter::toggleList(int kind)
         QTextBlockFormat block = c.blockFormat();
         block.setObjectIndex(-1);
         block.setIndent(0);
+        block.setMarker(QTextBlockFormat::MarkerType::NoMarker);
         if (QTextList *current = c.currentList()) {
             for (int i = current->count() - 1; i >= 0; --i)
                 current->remove(current->item(i));
@@ -414,6 +442,10 @@ void TextFormatter::toggleList(int kind)
             current->setFormat(format);
         else
             c.createList(format);
+        QTextBlockFormat box;
+        box.setMarker(kind == 3 ? QTextBlockFormat::MarkerType::Unchecked
+                                : QTextBlockFormat::MarkerType::NoMarker);
+        c.mergeBlockFormat(box);
     }
     c.endEditBlock();
     Q_EMIT formatChanged();

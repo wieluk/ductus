@@ -1,0 +1,23 @@
+# Dark pages are a view: ink and text keep their colors in the file.
+size 1280 800
+pen p=0.6 480,300 700,300
+click-item tab_view
+expect-prop darkPages enabled false
+expect-prop canvas darkPages false
+click-item darkMode
+expect-prop canvas darkPages true
+expect-prop canvas textColor #e5e5e9
+shot dark
+click-item darkPages
+expect-prop canvas darkPages false
+expect-prop canvas textColor #1a1a1f
+shot dark-app-light-page
+click-item darkPages
+click-item tab_insert
+click-item insertText
+click 480,400
+type Night
+key Escape
+pen p=0.6 480,500 700,500
+expect-in-file My Notebook/First page.svg | Night
+expect-in-file My Notebook/First page.svg | #1a1a1f

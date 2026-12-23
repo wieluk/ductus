@@ -190,8 +190,11 @@ Item {
                         }
                     }
                 }
-                Item { Layout.fillWidth: true }
                 Label {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    horizontalAlignment: Text.AlignRight
+                    elide: Text.ElideRight
                     text: qsTr("Enter: done · Shift+Enter: new line")
                     color: Theme.textMuted
                     font.pixelSize: 11
@@ -293,7 +296,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(36, sourceField.implicitHeight + 12)
                 radius: 6
-                color: Theme.dark ? "#24222c" : "#f6f5f9"
+                color: Theme.field
                 border.width: 1
                 border.color: sourceField.activeFocus ? Theme.accent : Theme.separator
 
@@ -349,7 +352,8 @@ Item {
                 Layout.fillWidth: true
                 RibbonButton {
                     objectName: "mathSaveFavorite"
-                    text: "☆ " + qsTr("Save as favorite")
+                    text: panel.width < 400 ? "☆" : "☆ " + qsTr("Save as favorite")
+                    Accessible.name: qsTr("Save as favorite")
                     tip: qsTr("Keep this formula under ★ Favorites")
                     enabled: sourceField.length > 0
                     onClicked: maths.saveFormula()

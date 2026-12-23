@@ -214,8 +214,10 @@ impl Parser<'_> {
         match attrs.get("type").map(String::as_str) {
             Some("solid") => {
                 let (pattern, spacing) = match attrs.get("style").map(String::as_str) {
-                    Some("lined" | "ruled" | "staves") => (PatternStyle::Lined, 24.0),
-                    Some("graph" | "isograph") => (PatternStyle::Grid, 14.17),
+                    Some("lined" | "ruled") => (PatternStyle::Lined, 24.0),
+                    Some("staves") => (PatternStyle::Music, 5.0),
+                    Some("graph") => (PatternStyle::Grid, 14.17),
+                    Some("isograph") => (PatternStyle::Isometric, 14.17),
                     Some("dotted" | "isodotted") => (PatternStyle::Dotted, 14.17),
                     _ => (PatternStyle::Blank, 14.17),
                 };

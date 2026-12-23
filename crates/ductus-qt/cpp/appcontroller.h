@@ -209,7 +209,9 @@ public:
     /// In a new folder named `name` (its first page opens), or `location` itself.
     Q_INVOKABLE QString addNotebook(const QString &location, const QString &name, bool ownFolder);
     /// A page in `folder` (a notebook or one of its sections), which opens.
-    Q_INVOKABLE QString addPage(const QString &folder, const QString &name);
+    Q_INVOKABLE QString addPage(const QString &folder, const QString &name, const QVariantMap &paper = {});
+    /// The paper a new page gets, as {kind, landscape, pattern}: the default, or like the open page's.
+    Q_INVOKABLE QVariantMap newPagePaper() const;
     /// Beside the open page, else the Inbox.
     Q_INVOKABLE QString defaultPageFolder() const;
     /// Where a new notebook goes unless the user picks another place.
@@ -379,7 +381,7 @@ private:
     bool ensureFolder(const QString &folder);
     static bool inside(const QString &path, const QString &folder);
     void clearFocusOutside(const QString &path);
-    QString createPage(const QString &parent, const QString &baseName = {});
+    QString createPage(const QString &parent, const QString &baseName = {}, const QVariantMap &paper = {});
     bool paintPages(QPrinter &printer);
     QByteArray textOverlay();
     /// That canvas's half of a split view becomes the one the ribbon, pen bar and keys act on.
@@ -462,6 +464,8 @@ private:
     bool m_recognitionUnsaved = false;
     void setDirty(bool dirty);
     QTimer m_saveTimer;
+    /// Writing without a pause restarts m_saveTimer over and over; this one keeps its time.
+    QTimer m_checkpointTimer;
     QTimer m_refreshTimer;
     QFileSystemWatcher m_watcher;
     void queueSave();

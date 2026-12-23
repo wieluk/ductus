@@ -115,7 +115,7 @@ impl Canvas {
                     markdown: t.markdown.clone(),
                     screen: self.view.to_screen_rect(text_rect(&shown)),
                     scale: self.view.zoom * shown.scale,
-                    selected,
+                    selected: selected && self.spacing_line().is_none(),
                     z: z.get(&t.id).copied().unwrap_or(1.0),
                 }
             })

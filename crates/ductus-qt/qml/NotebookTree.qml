@@ -60,7 +60,6 @@ Rectangle {
 
     signal deleteRequested(string path, string name, bool isFolder)
     signal openFolderRequested()
-    signal collapseRequested()
     /// "" for the default place.
     signal newPageRequested(string folder)
     signal newNotebookRequested(string location)
@@ -497,7 +496,7 @@ Rectangle {
                     && (AppController.notebookView ? isNotebook && depth === 0 : isFolder)
                 readonly property color mark: color.length > 0 ? color : Theme.accent
 
-                objectName: (placeholder === "section" ? "addSection_" : placeholder ? "empty_"
+                objectName: (placeholder === "section" ? "addSection_" : placeholder ? "addPage_"
                              : section === "recent" ? "recent_" : quick ? "quick_" : "row_") + path
                 Accessible.role: Accessible.ListItem
                 Accessible.name: name
@@ -580,7 +579,7 @@ Rectangle {
                     height: parent.height - 12
                     anchors.verticalCenter: parent.verticalCenter
                     radius: 1.5
-                    color: row.mark
+                    color: Theme.mark(row.mark)
                 }
 
                 RowLayout {
@@ -603,10 +602,10 @@ Rectangle {
                         Layout.preferredWidth: 12
                         Layout.preferredHeight: 12
                         radius: 3
-                        color: row.mark
+                        color: Theme.mark(row.mark)
                     }
                     IconImage {
-                        visible: (!row.isSubject || row.isNotebook) && row.placeholder !== "page"
+                        visible: !row.isSubject || row.isNotebook
                         Layout.preferredWidth: 16
                         Layout.preferredHeight: 16
                         source: Qt.resolvedUrl(row.placeholder ? "icons/plus.svg"
@@ -617,7 +616,7 @@ Rectangle {
                                                : row.isPdf ? "icons/pdf.svg"
                                                : row.isFile ? "icons/file.svg" : "icons/page.svg")
                         sourceSize: Qt.size(16, 16)
-                        color: row.isFolder ? row.mark : Theme.textMuted
+                        color: row.isFolder ? Theme.mark(row.mark) : Theme.textMuted
                     }
 
                     ColumnLayout {
@@ -627,11 +626,10 @@ Rectangle {
                         Label {
                             Layout.fillWidth: true
                             text: row.placeholder === "section" ? qsTr("New section")
-                                  : row.placeholder ? qsTr("No pages yet. Tap to add one.") : row.name
+                                  : row.placeholder ? qsTr("New page…") : row.name
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             color: row.isFile || row.placeholder ? Theme.textMuted : Theme.text
-                            font.italic: row.placeholder === "page"
                             font.pixelSize: 13
                             font.weight: (row.isSubject && !row.quick) || row.isCurrent ? Font.DemiBold : Font.Normal
                         }
@@ -645,24 +643,18 @@ Rectangle {
                             font.pixelSize: 11
                         }
                     }
-                    TextField {
+                    AppTextField {
                         id: nameField
                         objectName: "renameField"
                         readonly property string problem: AppController.nameProblem(text)
                         visible: sidebar.renaming === row.path && !row.quick && !row.placeholder
                         Layout.fillWidth: true
                         text: row.name
-                        font.pixelSize: 13
-                        color: Theme.text
-                        selectByMouse: true
+                        implicitHeight: 28
+                        leftPadding: 6
+                        wrong: problem.length > 0
                         ToolTip.visible: visible && problem.length > 0
                         ToolTip.text: problem
-                        background: Rectangle {
-                            radius: 4
-                            color: Theme.popup
-                            border.width: 1
-                            border.color: nameField.problem.length > 0 ? Theme.danger : Theme.accent
-                        }
                         onVisibleChanged: {
                             if (visible) {
                                 forceActiveFocus()
@@ -937,17 +929,10 @@ Rectangle {
             Layout.rightMargin: 6
             Layout.topMargin: 4
             Layout.bottomMargin: 4
-            RibbonButton {
-                objectName: "sidebarCollapse"
-                iconName: "sidebar"
-                tip: qsTr("Show or hide notebooks (%1)").arg("Ctrl+\\")
-                implicitHeight: 30
-                implicitWidth: 30
-                onClicked: sidebar.collapseRequested()
-            }
             Label {
                 objectName: "libraryLabel"
                 Layout.fillWidth: true
+                Layout.leftMargin: 6
                 text: AppController.libraryDisplayPath
                 elide: Text.ElideMiddle
                 color: Theme.textMuted

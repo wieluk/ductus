@@ -30,12 +30,15 @@ Rectangle {
         { tool: "lasso", icon: "lasso", label: qsTr("Lasso") },
         { tool: "hand", icon: "hand", label: qsTr("Hand: move text, formulas and pictures, or scroll") },
         { tool: "eraser", icon: "eraser", label: qsTr("Eraser") },
+        { tool: "space", icon: "space", label: qsTr("Insert space") },
         { tool: "text", icon: "text", label: qsTr("Text") },
         { tool: "math", icon: "math", label: qsTr("Math") },
         { tool: "screenshot", icon: "screenshot", label: qsTr("Screenshot") },
         { tool: "picture", icon: "image", label: qsTr("Picture…") },
         { tool: "paste", icon: "paste", label: qsTr("Paste") },
-        { tool: "shapes", icon: "shapes", label: qsTr("Shapes on/off") }
+        { tool: "shapes", icon: "auto-shapes", label: qsTr("Auto shapes") },
+        { tool: "ruler", icon: "ruler", label: qsTr("Ruler") },
+        { tool: "touch", icon: "pen-only", label: qsTr("Pen only: ignore touch") }
     ]
     // Groups: what the pen does, pens, highlighters, then what it places.
     readonly property var defaults: [
@@ -105,9 +108,12 @@ Rectangle {
         case "lasso": return canvas.shownTool === InkCanvas.Lasso
         case "hand": return canvas.shownTool === InkCanvas.Hand
         case "eraser": return canvas.shownTool === InkCanvas.Eraser
+        case "space": return canvas.shownTool === InkCanvas.Space
         case "text": return canvas.shownTool === InkCanvas.Text
         case "math": return canvas.shownTool === InkCanvas.Math
         case "shapes": return canvas.shapeAssist
+        case "ruler": return canvas.rulerVisible
+        case "touch": return canvas.touchMode === 2
         default: return false
         }
     }
@@ -117,12 +123,15 @@ Rectangle {
         case "lasso": canvas.tool = InkCanvas.Lasso; break
         case "hand": canvas.tool = InkCanvas.Hand; break
         case "eraser": canvas.tool = InkCanvas.Eraser; break
+        case "space": canvas.tool = InkCanvas.Space; break
         case "text": canvas.tool = InkCanvas.Text; break
         case "math": canvas.tool = InkCanvas.Math; break
         case "screenshot": screenshotRequested(); break
         case "picture": pictureRequested(); break
         case "paste": canvas.paste(); break
         case "shapes": canvas.shapeAssist = !canvas.shapeAssist; break
+        case "ruler": canvas.rulerVisible = !canvas.rulerVisible; break
+        case "touch": canvas.touchMode = canvas.touchMode === 2 ? 0 : 2; break
         }
     }
 
@@ -207,14 +216,25 @@ Rectangle {
         anchors.bottom: footer.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.topMargin: 6
+        readonly property bool more: contentHeight > bar.height - footer.height - 12
+        anchors.topMargin: more ? 22 : 6
+        anchors.bottomMargin: more ? 16 : 0
         clip: true
         contentWidth: width
         contentHeight: column.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
         // Arranging drags the items themselves.
-        interactive: contentHeight > height && !bar.arranging
-        ScrollIndicator.vertical: ScrollIndicator {}
+        interactive: more && !bar.arranging
+        function scrollBy(delta) {
+            slide.to = Math.max(0, Math.min(contentHeight - height, contentY + delta))
+            slide.restart()
+        }
+        NumberAnimation on contentY {
+            id: slide
+            running: false
+            duration: 160
+            easing.type: Easing.OutCubic
+        }
 
         Column {
             id: column
@@ -254,6 +274,8 @@ Rectangle {
                             ? Math.min(12, modelData.width / 2)
                             : Math.max(2, Math.min(8, modelData.width * 1.3))
                         readonly property var info: isTool ? bar.toolInfo(modelData.tool) : null
+                        readonly property color ink: bar.canvas.darkPages && modelData.type === "pen" ? bar.canvas.pageColor(modelData.color)
+                                                                                     : modelData.color ?? "transparent"
                         readonly property bool active: isTool ? bar.toolChecked(modelData.tool)
                                                               : bar.isActive(modelData)
                         readonly property bool dragged: bar.dragFrom === index
@@ -344,12 +366,12 @@ Rectangle {
                                 anchors.centerIn: parent
                                 rotation: -35
                                 pattern: item.modelData.pattern || "solid"
-                                color: item.isTool ? "transparent" : item.modelData.color
+                                color: item.ink
                             }
                             // A light halo keeps dark pens visible on the dark bar, without a white chip.
                             Rectangle {
                                 visible: Theme.dark && !item.isTool
-                                         && (item.highlighter || (item.modelData.pattern || "solid") === "solid")
+                                         && (item.highlighter || !bar.canvas.darkPages && (item.modelData.pattern || "solid") === "solid")
                                 anchors.centerIn: parent
                                 width: 26
                                 height: item.swatchHeight + 4
@@ -365,7 +387,7 @@ Rectangle {
                                 height: item.swatchHeight
                                 radius: item.highlighter ? 2 : height / 2
                                 rotation: -35
-                                color: item.isTool ? "transparent" : item.modelData.color
+                                color: item.ink
                                 opacity: item.highlighter ? 0.6 : 1
                             }
                             IconImage {
@@ -406,6 +428,49 @@ Rectangle {
             }
         }
     }
+
+    // Room of their own, so no tool shows half under them without a hint that there is more.
+    component End: Item {
+        id: end
+        property bool atEnd: false
+        visible: barScroller.more && (atEnd ? barScroller.contentY < barScroller.contentHeight - barScroller.height - 1
+                                            : barScroller.contentY > 1)
+        x: 4
+        width: parent.width - 8
+        height: 16
+        y: atEnd ? barScroller.y + barScroller.height : barScroller.y - height
+        Rectangle {
+            y: end.atEnd ? -height : parent.height
+            width: parent.width
+            height: 14
+            gradient: Gradient {
+                GradientStop { position: end.atEnd ? 1 : 0; color: Theme.popup }
+                GradientStop { position: end.atEnd ? 0 : 1; color: Qt.alpha(Theme.popup, 0) }
+            }
+        }
+        AbstractButton {
+            objectName: end.atEnd ? "barMore" : "barBack"
+            anchors.fill: parent
+            focusPolicy: Qt.NoFocus
+            Accessible.name: end.atEnd ? qsTr("More") : qsTr("Back")
+            onClicked: barScroller.scrollBy((end.atEnd ? 1 : -1) * barScroller.height * 0.7)
+            contentItem: Item {
+                IconImage {
+                    anchors.centerIn: parent
+                    source: Qt.resolvedUrl("icons/chevron.svg")
+                    sourceSize: Qt.size(14, 14)
+                    rotation: end.atEnd ? 90 : -90
+                    color: Theme.textMuted
+                }
+            }
+            background: Rectangle {
+                radius: 4
+                color: parent.hovered ? Theme.hover : "transparent"
+            }
+        }
+    }
+    End {}
+    End { atEnd: true }
 
     Column {
         id: footer

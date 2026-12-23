@@ -291,14 +291,31 @@ fn canvas_rect(doc: &Document) -> Rect {
     }
 }
 
-fn pattern_def(bg: &PageBackground, origin: kurbo::Point) -> Option<String> {
+/// One tile of the pattern, its first line a unit below the tile's top so none is cut.
+fn pattern_def(bg: &PageBackground) -> Option<String> {
     let s = num(bg.spacing, 3);
     let ink = bg.ink.to_hex();
-    let (x, y) = (num(origin.x, 2), num(origin.y, 2));
+    let (mut width, mut height) = (s.clone(), s.clone());
     let content = match bg.pattern {
         PatternStyle::Blank => return None,
-        PatternStyle::Lined => {
-            format!(r#"<path d="M0,{s}H{s}" stroke="{ink}" stroke-width="0.6"/>"#)
+        PatternStyle::Lined | PatternStyle::Cornell => {
+            format!(r#"<path d="M0,1H{s}" stroke="{ink}" stroke-width="0.6"/>"#)
+        }
+        PatternStyle::Music => {
+            height = num(bg.spacing * ductus_core::STAFF_PERIOD as f64, 3);
+            let lines: String = (0..ductus_core::STAFF_PERIOD)
+                .filter(|&k| bg.pattern.has_row(k))
+                .map(|k| format!("M0,{}H{s}", num(1.0 + k as f64 * bg.spacing, 3)))
+                .collect();
+            format!(r#"<path d="{lines}" stroke="{ink}" stroke-width="0.6"/>"#)
+        }
+        PatternStyle::Isometric => {
+            let w = bg.spacing * 3f64.sqrt();
+            width = num(w, 3);
+            let half = num(w / 2.0, 3);
+            format!(
+                r#"<path d="M0,0V{s}M{half},0V{s}M{width},0V{s}M0,0L{width},{s}M0,{s}L{width},0" fill="none" stroke="{ink}" stroke-width="0.5"/>"#
+            )
         }
         PatternStyle::Grid => {
             format!(r#"<path d="M0,{s}H{s}M{s},0V{s}" stroke="{ink}" stroke-width="0.5"/>"#)
@@ -308,7 +325,7 @@ fn pattern_def(bg: &PageBackground, origin: kurbo::Point) -> Option<String> {
         ),
     };
     Some(format!(
-        r#"<pattern id="dx-pattern" patternUnits="userSpaceOnUse" x="{x}" y="{y}" width="{s}" height="{s}">{content}</pattern>"#
+        r#"<pattern id="dx-pattern" patternUnits="userSpaceOnUse" width="{width}" height="{height}">{content}</pattern>"#
     ))
 }
 
@@ -499,7 +516,10 @@ fn markdown_html(markdown: &str) -> String {
     let mut events = Vec::new();
     // Browsers open these files too: links only to the web or mail, and no pictures from elsewhere.
     let mut kept_links: Vec<bool> = Vec::new();
-    for event in Parser::new_ext(markdown, Options::ENABLE_STRIKETHROUGH) {
+    for event in Parser::new_ext(
+        markdown,
+        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
+    ) {
         match event {
             Event::Start(Tag::Link { ref dest_url, .. }) => {
                 let url = dest_url.trim_start().to_ascii_lowercase();
@@ -668,8 +688,7 @@ pub fn write_page(page: &PageFile) -> String {
     }
     // PDF pages show the PDF instead of a pattern.
     let patterned = bg.pattern != PatternStyle::Blank && settings.kind != PageKind::Pdf;
-    let pattern_origin = kurbo::Point::ZERO;
-    if let Some(def) = pattern_def(bg, pattern_origin).filter(|_| patterned) {
+    if let Some(def) = pattern_def(bg).filter(|_| patterned) {
         writeln!(svg, "<defs>{def}</defs>").unwrap();
     }
     svg.push_str(r#"<g dx:layer="paper">"#);
@@ -682,32 +701,38 @@ pub fn write_page(page: &PageFile) -> String {
             num(r.height(), 2)
         );
         write!(svg, r#"<rect {geom} fill="{}"/>"#, bg.paper.to_hex()).unwrap();
-        match settings.ruled_margins().filter(|_| patterned) {
-            Some((top, left)) => {
-                // Lines below the heading room, and the margin line.
+        if patterned {
+            // Shifted as a whole, so the pattern starts where the app starts it.
+            let ruling = settings.ruling((r.x0, r.y0, r.x1, r.y1));
+            let (x0, y0, x1, y1) = ruling.area;
+            let first_line = f64::from(u8::from(matches!(
+                bg.pattern,
+                PatternStyle::Lined | PatternStyle::Cornell | PatternStyle::Music
+            )));
+            let (ox, oy) = (ruling.origin.0, ruling.origin.1 - first_line);
+            write!(
+                svg,
+                r#"<rect x="{}" y="{}" width="{}" height="{}" transform="translate({},{})" fill="url(#dx-pattern)"/>"#,
+                num(x0 - ox, 2),
+                num(y0 - oy, 2),
+                num(x1 - x0, 2),
+                num((y1 - y0).max(0.0), 2),
+                num(ox, 2),
+                num(oy, 2)
+            )
+            .unwrap();
+            for (x0, y0, x1, y1) in ruling.marks {
                 write!(
                     svg,
-                    r#"<rect x="{}" y="{}" width="{}" height="{}" fill="url(#dx-pattern)"/>"#,
-                    num(r.x0, 2),
-                    num(r.y0 + top, 2),
-                    num(r.width(), 2),
-                    num((r.height() - top).max(0.0), 2)
-                )
-                .unwrap();
-                write!(
-                    svg,
-                    r#"<path d="M{},{}V{}" stroke="{}" stroke-width="0.8"/>"#,
-                    num(r.x0 + left, 2),
-                    num(r.y0, 2),
-                    num(r.y1, 2),
+                    r#"<path d="M{},{}L{},{}" stroke="{}" stroke-width="0.8"/>"#,
+                    num(x0, 2),
+                    num(y0, 2),
+                    num(x1, 2),
+                    num(y1, 2),
                     ductus_core::MARGIN_LINE.to_hex()
                 )
                 .unwrap();
             }
-            None if patterned => {
-                write!(svg, r#"<rect {geom} fill="url(#dx-pattern)"/>"#).unwrap();
-            }
-            None => {}
         }
     }
     svg.push_str("</g>\n");

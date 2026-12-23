@@ -11,6 +11,8 @@ ApplicationWindow {
     /// "system", "light" or "dark".
     property string themeMode: "system"
     property bool darkMode: false
+    /// Pages turn dark with the app.
+    property bool darkPages: true
     property color appColor: Theme.colors[0]
     property bool sidebarVisible: true
     property int sidebarWidth: Theme.sidebarWidth
@@ -18,6 +20,7 @@ ApplicationWindow {
     /// Only the page and the pen bar.
     readonly property bool fullScreen: visibility === Window.FullScreen
     property bool penBarRight: false
+    property bool pagesPanelVisible: false
     property bool sidebarRight: false
     property alias currentTab: titleBar.currentTab
     /// A phone or a narrow window: the notebooks open as a drawer over the page.
@@ -158,12 +161,16 @@ ApplicationWindow {
     Settings {
         category: "ui"
         property alias themeMode: window.themeMode
+        property alias darkPages: window.darkPages
         property alias appColor: window.appColor
         property alias maximized: window.maximized
         property alias splitRatio: window.splitRatio
         property alias sidebarVisible: window.sidebarVisible
         property alias sidebarWidth: window.sidebarWidth
         property alias penBarRight: window.penBarRight
+        property alias pagesPanelVisible: window.pagesPanelVisible
+        property alias pageFit: canvasA.fit
+        property alias touchMode: canvasA.touchMode
         property alias sidebarRight: window.sidebarRight
         property alias holdDelay: canvasA.holdDelay
         property alias palmRejection: canvasA.palmRejection
@@ -250,7 +257,7 @@ ApplicationWindow {
     Instantiator {
         model: ["tool", "penColor", "penWidth", "penPattern", "highlighterColor", "highlighterWidth",
                 "eraserWholeStrokes", "eraserSize", "shapeAssist", "fingerDrawing", "holdDelay",
-                "palmRejection", "penTipVisible", "penTipSize", "pressureResponse", "smoothing",
+                "palmRejection", "touchMode", "penTipVisible", "penTipSize", "pressureResponse", "smoothing",
                 "penButtonTool", "penButton2Tool", "eraserEndTool", "penButtonsSwitch"]
         delegate: Binding {
             required property string modelData
@@ -319,6 +326,16 @@ ApplicationWindow {
         onActivatedAmbiguously: canvas.redo()
     }
     Shortcut { sequence: "Ctrl+0"; onActivated: canvas.resetView() }
+    Shortcut { sequence: "Ctrl+1"; onActivated: canvas.fit = 1 }
+    Shortcut { sequence: "Ctrl+2"; onActivated: canvas.fit = 2 }
+    Shortcut {
+        sequence: "Ctrl+G"
+        enabled: canvas.enabled && canvas.sheetCount > 0
+        onActivated: {
+            window.pagesPanelVisible = true
+            Qt.callLater(() => (paneA.active ? paneA : paneB).askPage())
+        }
+    }
     Shortcut {
         sequences: [StandardKey.ZoomIn, "Ctrl+="]
         onActivated: canvas.zoomBy(1.25)
@@ -475,7 +492,6 @@ ApplicationWindow {
                     deleteDialog.open()
                 }
                 onOpenFolderRequested: commands.openLibrary()
-                onCollapseRequested: window.toggleSidebar()
                 onNewPageRequested: (folder) => newPageDialog.show(folder)
                 onNewNotebookRequested: (location) => newNotebookDialog.show(location)
                 onMakeNotebookRequested: (folder) => newNotebookDialog.showForFolder(folder)
@@ -543,6 +559,8 @@ ApplicationWindow {
                         pageTitle: window.pageTitle
                         fullScreen: window.fullScreen
                         lowWindow: window.height < 560
+                        pagesPanelVisible: window.pagesPanelVisible
+                        pagesPanelLeft: window.penBarRight
                         leftInset: pageArea.leftPane === paneA && penBar.visible && !window.penBarRight
                                    ? penBar.x + penBar.width + 8 : 8
                         rightInset: pageArea.rightPane === paneA && penBar.visible && window.penBarRight
@@ -557,6 +575,7 @@ ApplicationWindow {
                             anchors.fill: parent
                             z: -1
                             deskColor: Theme.desk
+                            darkPages: window.darkMode && window.darkPages
                             enabled: paneA.page.length > 0
                         }
                     }
@@ -605,6 +624,8 @@ ApplicationWindow {
                         pageTitle: window.pageTitle
                         fullScreen: window.fullScreen
                         lowWindow: window.height < 560
+                        pagesPanelVisible: window.pagesPanelVisible
+                        pagesPanelLeft: window.penBarRight
                         leftInset: pageArea.leftPane === paneB && penBar.visible && !window.penBarRight
                                    ? penBar.x + penBar.width + 8 : 8
                         rightInset: pageArea.rightPane === paneB && penBar.visible && window.penBarRight
@@ -619,6 +640,7 @@ ApplicationWindow {
                             anchors.fill: parent
                             z: -1
                             deskColor: Theme.desk
+                            darkPages: window.darkMode && window.darkPages
                             enabled: paneB.page.length > 0
                         }
                     }
@@ -638,34 +660,9 @@ ApplicationWindow {
                     x: window.penBarRight ? parent.width - width - 10 : 10
                     // Centred on the page, below the tabs.
                     readonly property Item area: pageArea.leftPane.area
-                    y: area.y + (area.height - height) / 2
-                    // Clear of the corner button on its side.
-                    height: Math.min(implicitHeight, area.height - 20
-                                     - (sidebarOpener.visible && window.penBarRight === window.sidebarRight
-                                        ? 2 * (sidebarOpener.height + 8) : 0))
+                    y: pageArea.leftPane.areaTop + (area.height - height) / 2
+                    height: Math.min(implicitHeight, area.height - 20)
                     clip: true
-                }
-
-                // The hidden sidebar comes back from where it was collapsed.
-                Rectangle {
-                    id: sidebarOpener
-                    visible: !window.compact && !window.sidebarVisible && !window.fullScreen
-                    x: window.sidebarRight ? parent.width - width - 10 : 10
-                    y: parent.height - height - 10
-                    width: opener.implicitWidth + 8
-                    height: opener.implicitHeight + 8
-                    radius: 10
-                    color: Theme.popup
-                    border.width: 1
-                    border.color: Theme.ribbonBorder
-                    RibbonButton {
-                        id: opener
-                        objectName: "sidebarExpand"
-                        anchors.centerIn: parent
-                        iconName: "sidebar"
-                        tip: qsTr("Show or hide notebooks (%1)").arg("Ctrl+\\")
-                        onClicked: window.toggleSidebar()
-                    }
                 }
 
                 Toast {

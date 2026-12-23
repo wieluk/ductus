@@ -13,7 +13,8 @@ pub use history::{Command, History};
 pub use memory::release_freed_memory;
 pub use page::{
     MARGIN_LINE, Orientation, PageBackground, PageKind, PageSettings, PaperSize, PatternStyle,
-    SHEET_GAP, SheetRect, UNITS_PER_MM, UNITS_PER_POINT, stack_sheets,
+    Ruling, SHEET_GAP, STAFF_PERIOD, SheetRect, UNITS_PER_MM, UNITS_PER_POINT, isometric_lines,
+    stack_sheets,
 };
 pub use stroke::{
     Image, InkPoint, LinePattern, MathBox, Rgba, Stroke, StrokeId, StrokeStyle, TextBox, Tool,

@@ -113,14 +113,22 @@ class InkCanvas : public QQuickItem
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY viewChanged)
+    /// 0 as zoomed, 1 the page's width, 2 the whole page: it stays fitted until the user zooms.
+    Q_PROPERTY(int fit READ fit WRITE setFit NOTIFY fitChanged)
+    /// 0 on an endless page.
+    Q_PROPERTY(int sheetCount READ sheetCount NOTIFY sheetsChanged)
+    /// The sheet in the middle of the view, from 0; -1 without sheets.
+    Q_PROPERTY(int currentSheet READ currentSheet NOTIFY sheetsChanged)
+    /// The straightedge (see setRuler) is out.
+    Q_PROPERTY(bool rulerVisible READ rulerVisible WRITE setRulerVisible NOTIFY rulerVisibleChanged)
     /// "endless", or a paper size name ("a4", "a5", "letter").
     Q_PROPERTY(QString pageKind READ pageKind NOTIFY pageStyleChanged)
     Q_PROPERTY(bool pageLandscape READ pageLandscape NOTIFY pageStyleChanged)
-    /// "blank", "lined", "grid" or "dotted".
+    /// A PatternStyle's name, e.g. "lined".
     Q_PROPERTY(QString pagePattern READ pagePattern NOTIFY pageStyleChanged)
     /// 0 narrow, 1 normal, 2 wide.
     Q_PROPERTY(int pageSpacing READ pageSpacing WRITE setPageSpacing NOTIFY pageStyleChanged)
-    /// 0 light, 1 normal, 2 firm.
+    /// 0 light, 1 normal, 2 firm, 3 the same width however hard the pen presses.
     Q_PROPERTY(int pressureResponse READ pressureResponse WRITE setPressureResponse NOTIFY inputSettingsChanged)
     /// 0 = off … 3 = strong.
     Q_PROPERTY(int smoothing READ smoothing WRITE setSmoothing NOTIFY inputSettingsChanged)
@@ -137,6 +145,8 @@ class InkCanvas : public QQuickItem
     Q_PROPERTY(bool selectionTurns READ selectionTurns NOTIFY selectionChanged)
     Q_PROPERTY(QRectF selectionRect READ selectionRect NOTIFY selectionChanged)
     Q_PROPERTY(int holdDelay READ holdDelay WRITE setHoldDelay NOTIFY inputSettingsChanged)
+    /// One finger scrolls (0), only two do (1), or touch does nothing on the page (2).
+    Q_PROPERTY(int touchMode READ touchMode WRITE setTouchMode NOTIFY inputSettingsChanged)
     /// Touch is ignored this long (ms) after pen activity, so a resting palm doesn't scroll.
     Q_PROPERTY(int palmRejection READ palmRejection WRITE setPalmRejection NOTIFY inputSettingsChanged)
     /// What a pen stroke does with its side button held (the second one on pens with two) or with
@@ -151,10 +161,14 @@ class InkCanvas : public QQuickItem
     /// Radius of the pen-tip dot in logical pixels.
     Q_PROPERTY(qreal penTipSize READ penTipSize WRITE setPenTipSize NOTIFY inputSettingsChanged)
     Q_PROPERTY(QColor deskColor READ deskColor WRITE setDeskColor NOTIFY deskColorChanged)
+    /// Dark paper and light ink, on the screen only.
+    Q_PROPERTY(bool darkPages READ darkPages WRITE setDarkPages NOTIFY darkPagesChanged)
+    /// The text's own color on the page, as shown.
+    Q_PROPERTY(QColor textColor READ textColor NOTIFY darkPagesChanged)
 
 public:
     /// Text and Math aren't engine tools: they place boxes.
-    enum Tool { Pen, Highlighter, Eraser, Lasso, Text, Math, Hand };
+    enum Tool { Pen, Highlighter, Eraser, Lasso, Text, Math, Hand, Space };
     Q_ENUM(Tool)
 
     explicit InkCanvas(QQuickItem *parent = nullptr);
@@ -178,12 +192,25 @@ public:
     bool canUndo() const;
     bool canRedo() const;
     qreal zoom() const;
+    int fit() const;
+    void setFit(int fit);
+    int sheetCount() const { return m_sheetCount; }
+    int currentSheet() const { return m_currentSheet; }
+    bool rulerVisible() const { return m_rulerVisible; }
+    void setRulerVisible(bool on);
+    int touchMode() const { return m_touchMode; }
+    void setTouchMode(int mode);
     QString pageKind() const;
     bool pageLandscape() const;
     QString pagePattern() const;
     int pageSpacing() const;
     void setPageSpacing(int level);
     QColor deskColor() const { return m_deskColor; }
+    bool darkPages() const { return m_darkPages; }
+    void setDarkPages(bool on);
+    QColor textColor() const;
+    /// A pen's color as it looks on the page.
+    Q_INVOKABLE QColor pageColor(const QColor &color) const;
     int pressureResponse() const { return m_pressureResponse; }
     void setPressureResponse(int response);
     int smoothing() const { return m_smoothing; }
@@ -280,7 +307,11 @@ public:
     Q_INVOKABLE bool commitMath();
     Q_INVOKABLE void cancelMath();
     void focusDocRect(const QRectF &rect);
-    void focusSheet(int index);
+    Q_INVOKABLE void focusSheet(int index);
+    /// The PDF's table of contents: { depth, title, sheet } each.
+    Q_INVOKABLE QVariantList contents() const;
+    /// The straightedge, in this item's coordinates; `length` 0 when it is put away.
+    Q_INVOKABLE void setRuler(QPointF center, qreal degrees, qreal length, qreal width);
 
 Q_SIGNALS:
     /// The page changed on screen: its InkLayer items repaint too.
@@ -295,14 +326,23 @@ Q_SIGNALS:
     void fingerDrawingChanged();
     void historyChanged();
     void viewChanged();
+    void fitChanged();
+    void sheetsChanged();
+    void rulerVisibleChanged();
+    /// What the pen reports, on or off the page: position in the scene, pressure (0 to 1), tilt in
+    /// degrees, `button` 0 none, 1, 2 or 3 for the eraser end, and whether the tip touches.
+    void penReported(QPointF scene, qreal pressure, qreal tiltX, qreal tiltY, int button, bool down);
     void pageStyleChanged();
     void deskColorChanged();
+    void darkPagesChanged();
     void inputSettingsChanged();
     void eraserWholeStrokesChanged();
     void eraserSizeChanged();
     void shapeAssistChanged();
     void selectionChanged();
     void textRequested(QPointF position, qint64 id);
+    /// The hand tapped a text box rather than moving it.
+    void textTapped(QPointF position, qint64 id);
     void mathRequested(QPointF position, qint64 id);
     void mathDraftChanged();
     void textCommitRequested();
@@ -355,6 +395,9 @@ private:
     bool ownsScenePoint(QPointF scenePosition) const;
     QQuickItem *inputItemAt(QQuickItem *item, QPointF scenePosition) const;
     void afterEdit();
+    /// A press of the hand that ends where it began.
+    void beginTap(QPointF position, bool hand);
+    void endTap(QPointF position);
     void trackHold(QPointF position);
     void stopHold();
     void onHold();
@@ -363,6 +406,7 @@ private:
     void refreshTexts();
     bool insertFromMime(const QMimeData *mime, QPointF at);
     void viewMoved();
+    void updateSheets();
     void showPenTip(QPointF position);
     void hidePenTip();
     void hideCursor(bool hide);
@@ -370,6 +414,7 @@ private:
     rust::Box<CanvasEngine> m_engine;
     QColor m_penColor;
     QColor m_deskColor;
+    bool m_darkPages = false;
     QString m_penPattern = QStringLiteral("solid");
     QColor m_highlighterColor = QColor::fromRgbF(1.0f, 0.85f, 0.1f);
     qreal m_highlighterWidth = 18;
@@ -401,11 +446,17 @@ private:
     QPointF m_tapStart;
     QElapsedTimer m_tapTime;
     bool m_tapCandidate = false;
+    bool m_handTap = false;
     QTimer m_settleTimer;
 
     bool m_shapeAssist = true;
     int m_holdDelay = 500;
     int m_palmRejection = 600;
+    int m_touchMode = 0;
+    bool m_rulerVisible = false;
+    int m_fit = 0;
+    int m_sheetCount = 0;
+    int m_currentSheet = -1;
     /// Pen button, second pen button, eraser end.
     std::array<int, 3> m_penButtonTools{Eraser, Eraser, Eraser};
     bool m_penButtonsSwitch = false;

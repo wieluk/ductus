@@ -572,10 +572,6 @@
         <translation>Arraste para redimensionar as metades; clique duplo para metades iguais</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>Mostrar ou ocultar cadernos (%1)</translation>
-    </message>
-    <message>
         <source>Choose a library folder</source>
         <translation>Escolher uma pasta de biblioteca</translation>
     </message>
@@ -938,6 +934,14 @@ As suas alterações continuam na página aberta. Verifique se a pasta existe e 
         <source>Folder: %1</source>
         <translation>Pasta: %1</translation>
     </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papel</translation>
+    </message>
+    <message>
+        <source>Landscape</source>
+        <translation>Paisagem</translation>
+    </message>
 </context>
 <context>
     <name>NotebookTree</name>
@@ -1028,10 +1032,6 @@ As suas alterações continuam na página aberta. Verifique se a pasta existe e 
     <message>
         <source>Notebook “%1”</source>
         <translation>Caderno “%1”</translation>
-    </message>
-    <message>
-        <source>No pages yet. Tap to add one.</source>
-        <translation>Ainda não há páginas. Toque para adicionar uma.</translation>
     </message>
     <message>
         <source>Sync conflict copy</source>
@@ -1148,10 +1148,6 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Mostrar todos os arquivos</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>Mostrar ou ocultar cadernos (%1)</translation>
-    </message>
-    <message>
         <source>Open library folder…</source>
         <translation>Abrir pasta da biblioteca…</translation>
     </message>
@@ -1184,6 +1180,92 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Close</source>
         <translation>Fechar</translation>
+    </message>
+</context>
+<context>
+    <name>PagesPanel</name>
+    <message>
+        <source>Pages</source>
+        <translation>Páginas</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Conteúdo</translation>
+    </message>
+    <message>
+        <source>The PDF&apos;s table of contents</source>
+        <translation>O sumário do PDF</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Página %1</translation>
+    </message>
+    <message>
+        <source>%1, page %2</source>
+        <translation>%1, página %2</translation>
+    </message>
+    <message>
+        <source>Go to page</source>
+        <translation>Ir para a página</translation>
+    </message>
+</context>
+<context>
+    <name>Papers</name>
+    <message>
+        <source>Endless</source>
+        <translation>Sem fim</translation>
+    </message>
+    <message>
+        <source>A page without edges</source>
+        <translation>Uma página sem bordas</translation>
+    </message>
+    <message>
+        <source>Paper sheets</source>
+        <translation>Folhas de papel</translation>
+    </message>
+    <message>
+        <source>Letter</source>
+        <translation>Carta</translation>
+    </message>
+    <message>
+        <source>Blank</source>
+        <translation>Em branco</translation>
+    </message>
+    <message>
+        <source>Lined</source>
+        <translation>Pautado</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Quadriculado</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>Pontilhado</translation>
+    </message>
+    <message>
+        <source>Cornell</source>
+        <translation>Cornell</translation>
+    </message>
+    <message>
+        <source>Lines with a column for keywords and room for a summary</source>
+        <translation>Linhas com uma coluna para palavras-chave e espaço para um resumo</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Música</translation>
+    </message>
+    <message>
+        <source>Staves of five lines</source>
+        <translation>Pautas de cinco linhas</translation>
+    </message>
+    <message>
+        <source>Isometric</source>
+        <translation>Isométrico</translation>
+    </message>
+    <message>
+        <source>A grid of triangles</source>
+        <translation>Uma grade de triângulos</translation>
     </message>
 </context>
 <context>
@@ -1229,8 +1311,20 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Refazer</translation>
     </message>
     <message>
-        <source>Shapes on/off</source>
-        <translation>Formas ligadas/desligadas</translation>
+        <source>Insert space</source>
+        <translation>Inserir espaço</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>Formas automáticas</translation>
+    </message>
+    <message>
+        <source>Ruler</source>
+        <translation>Régua</translation>
+    </message>
+    <message>
+        <source>Pen only: ignore touch</source>
+        <translation>Só caneta: ignorar o toque</translation>
     </message>
     <message>
         <source>Highlighter</source>
@@ -1239,6 +1333,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Pen</source>
         <translation>Caneta</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mais</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Voltar</translation>
     </message>
     <message>
         <source>Add a pen or a tool</source>
@@ -1333,6 +1435,49 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     </message>
 </context>
 <context>
+    <name>PenTest</name>
+    <message>
+        <source>none</source>
+        <translation>nenhum</translation>
+    </message>
+    <message>
+        <source>side button</source>
+        <translation>botão lateral</translation>
+    </message>
+    <message>
+        <source>second side button</source>
+        <translation>segundo botão lateral</translation>
+    </message>
+    <message>
+        <source>eraser end</source>
+        <translation>ponta da borracha</translation>
+    </message>
+    <message>
+        <source>Write here with the pen</source>
+        <translation>Escreva aqui com a caneta</translation>
+    </message>
+    <message>
+        <source>Nothing from a pen yet. If this stays so while you write, the system sees the pen as a mouse: check its driver.</source>
+        <translation>Ainda nada de uma caneta. Se continuar assim enquanto escreve, o sistema vê a caneta como um mouse: verifique o driver.</translation>
+    </message>
+    <message>
+        <source>Pressure %1 % (highest %2 %) · tilt %3° / %4° · button: %5 · %6</source>
+        <translation>Pressão %1 % (máxima %2 %) · inclinação %3° / %4° · botão: %5 · %6</translation>
+    </message>
+    <message>
+        <source>touching</source>
+        <translation>tocando</translation>
+    </message>
+    <message>
+        <source>hovering</source>
+        <translation>pairando</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Limpar</translation>
+    </message>
+</context>
+<context>
     <name>PlacePicker</name>
     <message>
         <source>Saved in</source>
@@ -1375,6 +1520,22 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
         <translation>Trazer notas do Xournal++, Rnote ou OneNote: um arquivo ou uma pasta de caderno inteira</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>Formas automáticas</translation>
+    </message>
+    <message>
+        <source>Pen only</source>
+        <translation>Só caneta</translation>
+    </message>
+    <message>
+        <source>Finger draws</source>
+        <translation>Desenhar com o dedo</translation>
+    </message>
+    <message>
+        <source>Draw with a finger. When off, fingers only scroll and zoom.</source>
+        <translation>Desenha com o dedo. Desligado, os dedos só rolam e ampliam.</translation>
     </message>
     <message>
         <source>Narrow</source>
@@ -1421,6 +1582,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Eraser options</source>
         <translation>Opções da borracha</translation>
+    </message>
+    <message>
+        <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
+        <translation>Inserir espaço: arraste para baixo para empurrar tudo o que está abaixo da caneta, ou para cima para fechar uma lacuna</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -1567,16 +1732,28 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Colar tinta ou uma captura de tela (Ctrl+V)</translation>
     </message>
     <message>
-        <source>Shapes</source>
-        <translation>Formas</translation>
+        <source>Dark pages</source>
+        <translation>Páginas escuras</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink in dark mode. Files, exports and prints keep their colors.</source>
+        <translation>Papel escuro e tinta clara no modo escuro. Arquivos, exportações e impressões mantêm as cores.</translation>
     </message>
     <message>
         <source>Hold the pen still at the end of a stroke to turn it into a line, arrow, circle or polygon</source>
         <translation>Mantenha a caneta parada no fim de um traço para transformá-lo em linha, seta, círculo ou polígono</translation>
     </message>
     <message>
-        <source>Draw with finger (when off, fingers only scroll and zoom)</source>
-        <translation>Desenhar com o dedo (desligado: os dedos só rolam e dão zoom)</translation>
+        <source>Ruler</source>
+        <translation>Régua</translation>
+    </message>
+    <message>
+        <source>A straightedge on the page: strokes begun at its edge are straight</source>
+        <translation>Uma régua na página: os traços começados na sua borda ficam retos</translation>
+    </message>
+    <message>
+        <source>Pen only: touch does nothing on the page, wherever the hand rests</source>
+        <translation>Só caneta: o toque não faz nada na página, onde quer que a mão pouse</translation>
     </message>
     <message>
         <source>Screenshot</source>
@@ -1619,40 +1796,8 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Escrever uma fórmula em LaTeX ou Typst: clique onde ela deve ficar, ou em uma fórmula para alterá-la</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>Sem fim</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Carta</translation>
-    </message>
-    <message>
-        <source>A page without edges</source>
-        <translation>Uma página sem bordas</translation>
-    </message>
-    <message>
-        <source>Paper sheets</source>
-        <translation>Folhas de papel</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Paisagem</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>Em branco</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>Pautado</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>Quadriculado</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Pontilhado</translation>
     </message>
     <message>
         <source>Normal</source>
@@ -1691,12 +1836,28 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Tamanho real (Ctrl+0)</translation>
     </message>
     <message>
-        <source>Notebooks</source>
-        <translation>Cadernos</translation>
+        <source>Fit width</source>
+        <translation>Ajustar à largura</translation>
     </message>
     <message>
-        <source>Show the notebook list (%1)</source>
-        <translation>Mostrar a lista de cadernos (%1)</translation>
+        <source>Fit the page&apos;s width to the window, also when it changes size (Ctrl+1)</source>
+        <translation>Ajustar a largura da página à janela, também quando muda de tamanho (Ctrl+1)</translation>
+    </message>
+    <message>
+        <source>Fit page</source>
+        <translation>Ajustar à página</translation>
+    </message>
+    <message>
+        <source>Show the whole page (Ctrl+2)</source>
+        <translation>Mostrar a página inteira (Ctrl+2)</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>Páginas</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
+        <translation>Miniaturas das páginas e o sumário de um PDF (Ctrl+G vai para uma página)</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -1713,6 +1874,17 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Dark mode</source>
         <translation>Modo escuro</translation>
+    </message>
+</context>
+<context>
+    <name>Ruler</name>
+    <message>
+        <source>Drag to turn the ruler, or turn it with two fingers</source>
+        <translation>Arraste para girar a régua ou gire-a com dois dedos</translation>
+    </message>
+    <message>
+        <source>Put the ruler away</source>
+        <translation>Guardar a régua</translation>
     </message>
 </context>
 <context>
@@ -1899,10 +2071,6 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Pressão</translation>
     </message>
     <message>
-        <source>How hard you press for a bold line.</source>
-        <translation>Com que força você pressiona para uma linha grossa.</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>Claro</translation>
     </message>
@@ -2024,6 +2192,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Mão</translation>
     </message>
     <message>
+        <source>Insert space</source>
+        <translation>Inserir espaço</translation>
+    </message>
+    <message>
+        <source>How hard you press for a bold line. Off keeps every line the same width.</source>
+        <translation>A força necessária para um traço grosso. Desligada, todos os traços têm a mesma largura.</translation>
+    </message>
+    <message>
         <source>The eraser removes</source>
         <translation>A borracha apaga</translation>
     </message>
@@ -2088,8 +2264,40 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Ponta borracha</translation>
     </message>
     <message>
+        <source>Pen test</source>
+        <translation>Teste da caneta</translation>
+    </message>
+    <message>
+        <source>What the pen reports</source>
+        <translation>O que a caneta transmite</translation>
+    </message>
+    <message>
+        <source>Press harder and softer, tilt the pen, and try its buttons and eraser end.</source>
+        <translation>Pressione com mais e menos força, incline a caneta e experimente os botões e a ponta da borracha.</translation>
+    </message>
+    <message>
         <source>Touch</source>
         <translation>Toque</translation>
+    </message>
+    <message>
+        <source>Touch on the page</source>
+        <translation>Toque na página</translation>
+    </message>
+    <message>
+        <source>Two fingers zoom and scroll either way. With “Ignored” only the pen and the mouse work on the page; menus and buttons still take touch.</source>
+        <translation>Dois dedos ampliam e deslocam em ambos os casos. Com “Ignorado”, só a caneta e o mouse funcionam na página; menus e botões continuam aceitando o toque.</translation>
+    </message>
+    <message>
+        <source>One finger scrolls</source>
+        <translation>Um dedo desloca</translation>
+    </message>
+    <message>
+        <source>Two fingers scroll</source>
+        <translation>Dois dedos deslocam</translation>
+    </message>
+    <message>
+        <source>Ignored</source>
+        <translation>Ignorado</translation>
     </message>
     <message>
         <source>Draw with a finger</source>
@@ -2140,36 +2348,12 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Papel</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>Sem fim</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Carta</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Paisagem</translation>
     </message>
     <message>
         <source>Background</source>
         <translation>Fundo</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>Em branco</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>Pautado</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>Quadriculado</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Pontilhado</translation>
     </message>
     <message>
         <source>Language</source>
@@ -2202,6 +2386,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Dark</source>
         <translation>Escuro</translation>
+    </message>
+    <message>
+        <source>Dark pages in dark mode</source>
+        <translation>Páginas escuras no modo escuro</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink on the screen. Files, exports and prints keep their colors.</source>
+        <translation>Papel escuro e tinta clara na tela. Arquivos, exportações e impressões mantêm as cores.</translation>
     </message>
     <message>
         <source>App color</source>
@@ -2535,6 +2727,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Lista numerada</translation>
     </message>
     <message>
+        <source>Checklist: tick a box with the Hand or the Text tool</source>
+        <translation>Lista de verificação: marque uma caixa com a ferramenta Mão ou Texto</translation>
+    </message>
+    <message>
         <source>Done</source>
         <translation>Concluído</translation>
     </message>
@@ -2550,55 +2746,7 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Menu</translation>
     </message>
     <message>
-        <source>New Page…</source>
-        <translation>Nova página…</translation>
-    </message>
-    <message>
-        <source>New Notebook…</source>
-        <translation>Novo caderno…</translation>
-    </message>
-    <message>
-        <source>Open…</source>
-        <translation>Abrir…</translation>
-    </message>
-    <message>
-        <source>Import…</source>
-        <translation>Importar…</translation>
-    </message>
-    <message>
-        <source>Import Folder…</source>
-        <translation>Importar pasta…</translation>
-    </message>
-    <message>
-        <source>Open Library Folder…</source>
-        <translation>Abrir pasta da biblioteca…</translation>
-    </message>
-    <message>
-        <source>Save Now</source>
-        <translation>Salvar agora</translation>
-    </message>
-    <message>
-        <source>Close Page</source>
-        <translation>Fechar página</translation>
-    </message>
-    <message>
-        <source>Earlier Versions…</source>
-        <translation>Versões anteriores…</translation>
-    </message>
-    <message>
-        <source>Trash…</source>
-        <translation>Lixeira…</translation>
-    </message>
-    <message>
-        <source>Export as PDF…</source>
-        <translation>Exportar como PDF…</translation>
-    </message>
-    <message>
-        <source>Print…</source>
-        <translation>Imprimir…</translation>
-    </message>
-    <message>
-        <source>Clear Page</source>
+        <source>Clear page</source>
         <translation>Limpar página</translation>
     </message>
     <message>

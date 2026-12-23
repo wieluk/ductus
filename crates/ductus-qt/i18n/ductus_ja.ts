@@ -567,10 +567,6 @@
         <translation>ドラッグで左右の幅を変更、ダブルクリックで半分ずつ</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>ノートの表示／非表示（%1）</translation>
-    </message>
-    <message>
         <source>Choose a library folder</source>
         <translation>ライブラリフォルダーを選択</translation>
     </message>
@@ -933,6 +929,14 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Folder: %1</source>
         <translation>フォルダー：%1</translation>
     </message>
+    <message>
+        <source>Paper</source>
+        <translation>用紙</translation>
+    </message>
+    <message>
+        <source>Landscape</source>
+        <translation>横向き</translation>
+    </message>
 </context>
 <context>
     <name>NotebookTree</name>
@@ -1023,10 +1027,6 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Notebook “%1”</source>
         <translation>ノート「%1」</translation>
-    </message>
-    <message>
-        <source>No pages yet. Tap to add one.</source>
-        <translation>ページはまだありません。タップして追加してください。</translation>
     </message>
     <message>
         <source>Sync conflict copy</source>
@@ -1143,10 +1143,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>すべてのファイルを表示</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>ノートの表示／非表示（%1）</translation>
-    </message>
-    <message>
         <source>Open library folder…</source>
         <translation>ライブラリフォルダーを開く…</translation>
     </message>
@@ -1179,6 +1175,92 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Close</source>
         <translation>閉じる</translation>
+    </message>
+</context>
+<context>
+    <name>PagesPanel</name>
+    <message>
+        <source>Pages</source>
+        <translation>ページ</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>目次</translation>
+    </message>
+    <message>
+        <source>The PDF&apos;s table of contents</source>
+        <translation>PDFの目次</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>%1ページ</translation>
+    </message>
+    <message>
+        <source>%1, page %2</source>
+        <translation>%1、%2ページ</translation>
+    </message>
+    <message>
+        <source>Go to page</source>
+        <translation>ページへ移動</translation>
+    </message>
+</context>
+<context>
+    <name>Papers</name>
+    <message>
+        <source>Endless</source>
+        <translation>無限</translation>
+    </message>
+    <message>
+        <source>A page without edges</source>
+        <translation>端のないページ</translation>
+    </message>
+    <message>
+        <source>Paper sheets</source>
+        <translation>用紙サイズ</translation>
+    </message>
+    <message>
+        <source>Letter</source>
+        <translation>レター</translation>
+    </message>
+    <message>
+        <source>Blank</source>
+        <translation>白紙</translation>
+    </message>
+    <message>
+        <source>Lined</source>
+        <translation>罫線</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>方眼</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>ドット</translation>
+    </message>
+    <message>
+        <source>Cornell</source>
+        <translation>コーネル式</translation>
+    </message>
+    <message>
+        <source>Lines with a column for keywords and room for a summary</source>
+        <translation>キーワード欄とまとめ欄のある罫線</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>五線譜</translation>
+    </message>
+    <message>
+        <source>Staves of five lines</source>
+        <translation>5本線の譜表</translation>
+    </message>
+    <message>
+        <source>Isometric</source>
+        <translation>アイソメ</translation>
+    </message>
+    <message>
+        <source>A grid of triangles</source>
+        <translation>三角形の方眼</translation>
     </message>
 </context>
 <context>
@@ -1224,8 +1306,20 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>やり直す</translation>
     </message>
     <message>
-        <source>Shapes on/off</source>
-        <translation>図形のオン／オフ</translation>
+        <source>Insert space</source>
+        <translation>スペースを挿入</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>自動図形</translation>
+    </message>
+    <message>
+        <source>Ruler</source>
+        <translation>定規</translation>
+    </message>
+    <message>
+        <source>Pen only: ignore touch</source>
+        <translation>ペンのみ：タッチを無視</translation>
     </message>
     <message>
         <source>Highlighter</source>
@@ -1234,6 +1328,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pen</source>
         <translation>ペン</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>その他</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>戻る</translation>
     </message>
     <message>
         <source>Add a pen or a tool</source>
@@ -1328,6 +1430,49 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     </message>
 </context>
 <context>
+    <name>PenTest</name>
+    <message>
+        <source>none</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <source>side button</source>
+        <translation>サイドボタン</translation>
+    </message>
+    <message>
+        <source>second side button</source>
+        <translation>2つ目のサイドボタン</translation>
+    </message>
+    <message>
+        <source>eraser end</source>
+        <translation>消しゴム側</translation>
+    </message>
+    <message>
+        <source>Write here with the pen</source>
+        <translation>ここにペンで書いてください</translation>
+    </message>
+    <message>
+        <source>Nothing from a pen yet. If this stays so while you write, the system sees the pen as a mouse: check its driver.</source>
+        <translation>ペンからの入力はまだありません。書いても変わらない場合、システムがペンをマウスとして認識しています。ドライバーを確認してください。</translation>
+    </message>
+    <message>
+        <source>Pressure %1 % (highest %2 %) · tilt %3° / %4° · button: %5 · %6</source>
+        <translation>筆圧 %1 %（最大 %2 %）· 傾き %3° / %4° · ボタン：%5 · %6</translation>
+    </message>
+    <message>
+        <source>touching</source>
+        <translation>接触中</translation>
+    </message>
+    <message>
+        <source>hovering</source>
+        <translation>ホバー中</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>クリア</translation>
+    </message>
+</context>
+<context>
     <name>PlacePicker</name>
     <message>
         <source>Saved in</source>
@@ -1370,6 +1515,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
         <translation>Xournal++、Rnote、OneNote のノートを取り込む：ファイル、またはノートのフォルダー全体</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>自動図形</translation>
+    </message>
+    <message>
+        <source>Pen only</source>
+        <translation>ペンのみ</translation>
+    </message>
+    <message>
+        <source>Finger draws</source>
+        <translation>指で描く</translation>
+    </message>
+    <message>
+        <source>Draw with a finger. When off, fingers only scroll and zoom.</source>
+        <translation>指で描きます。オフのとき、指はスクロールとズームだけです。</translation>
     </message>
     <message>
         <source>Narrow</source>
@@ -1416,6 +1577,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Eraser options</source>
         <translation>消しゴムのオプション</translation>
+    </message>
+    <message>
+        <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
+        <translation>スペースを挿入：下へドラッグするとペンより下の内容がさらに下がり、上へドラッグすると隙間が詰まります</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -1562,16 +1727,28 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>インクまたはスクリーンショットを貼り付け（Ctrl+V）</translation>
     </message>
     <message>
-        <source>Shapes</source>
-        <translation>図形</translation>
+        <source>Dark pages</source>
+        <translation>暗いページ</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink in dark mode. Files, exports and prints keep their colors.</source>
+        <translation>ダークモードで紙を暗く、インクを明るく表示します。ファイル、書き出し、印刷の色は変わりません。</translation>
     </message>
     <message>
         <source>Hold the pen still at the end of a stroke to turn it into a line, arrow, circle or polygon</source>
         <translation>線の終わりでペンを止めると、直線・矢印・円・多角形に変わります</translation>
     </message>
     <message>
-        <source>Draw with finger (when off, fingers only scroll and zoom)</source>
-        <translation>指で描く（オフのとき、指はスクロールとズームのみ）</translation>
+        <source>Ruler</source>
+        <translation>定規</translation>
+    </message>
+    <message>
+        <source>A straightedge on the page: strokes begun at its edge are straight</source>
+        <translation>ページ上の定規：縁から書き始めた線はまっすぐになります</translation>
+    </message>
+    <message>
+        <source>Pen only: touch does nothing on the page, wherever the hand rests</source>
+        <translation>ペンのみ：手をどこに置いても、ページ上のタッチは無視されます</translation>
     </message>
     <message>
         <source>Screenshot</source>
@@ -1614,40 +1791,8 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>LaTeX または Typst で数式を書く：置きたい場所をクリック、または数式をクリックして変更</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>無限</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>レター</translation>
-    </message>
-    <message>
-        <source>A page without edges</source>
-        <translation>端のないページ</translation>
-    </message>
-    <message>
-        <source>Paper sheets</source>
-        <translation>用紙サイズ</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>横向き</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>白紙</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>罫線</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>方眼</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>ドット</translation>
     </message>
     <message>
         <source>Normal</source>
@@ -1686,12 +1831,28 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>実際のサイズ（Ctrl+0）</translation>
     </message>
     <message>
-        <source>Notebooks</source>
-        <translation>ノート</translation>
+        <source>Fit width</source>
+        <translation>幅に合わせる</translation>
     </message>
     <message>
-        <source>Show the notebook list (%1)</source>
-        <translation>ノート一覧を表示（%1）</translation>
+        <source>Fit the page&apos;s width to the window, also when it changes size (Ctrl+1)</source>
+        <translation>ページの幅をウィンドウに合わせます。サイズを変えても保たれます（Ctrl+1）</translation>
+    </message>
+    <message>
+        <source>Fit page</source>
+        <translation>全体を表示</translation>
+    </message>
+    <message>
+        <source>Show the whole page (Ctrl+2)</source>
+        <translation>ページ全体を表示（Ctrl+2）</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>ページ</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
+        <translation>ページのサムネイルとPDFの目次（Ctrl+Gでページへ移動）</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -1708,6 +1869,17 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Dark mode</source>
         <translation>ダークモード</translation>
+    </message>
+</context>
+<context>
+    <name>Ruler</name>
+    <message>
+        <source>Drag to turn the ruler, or turn it with two fingers</source>
+        <translation>ドラッグか2本の指で定規を回します</translation>
+    </message>
+    <message>
+        <source>Put the ruler away</source>
+        <translation>定規を片付ける</translation>
     </message>
 </context>
 <context>
@@ -1894,10 +2066,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>筆圧</translation>
     </message>
     <message>
-        <source>How hard you press for a bold line.</source>
-        <translation>太い線にするためにどれだけ強く押すか。</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>ライト</translation>
     </message>
@@ -2019,6 +2187,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>手のひら</translation>
     </message>
     <message>
+        <source>Insert space</source>
+        <translation>スペースを挿入</translation>
+    </message>
+    <message>
+        <source>How hard you press for a bold line. Off keeps every line the same width.</source>
+        <translation>太い線にするための筆圧です。オフにすると線の太さが一定になります。</translation>
+    </message>
+    <message>
         <source>The eraser removes</source>
         <translation>消しゴムで消すもの</translation>
     </message>
@@ -2083,8 +2259,40 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>消しゴム側</translation>
     </message>
     <message>
+        <source>Pen test</source>
+        <translation>ペンのテスト</translation>
+    </message>
+    <message>
+        <source>What the pen reports</source>
+        <translation>ペンが送る情報</translation>
+    </message>
+    <message>
+        <source>Press harder and softer, tilt the pen, and try its buttons and eraser end.</source>
+        <translation>強弱をつけて書き、ペンを傾け、ボタンと消しゴム側も試してください。</translation>
+    </message>
+    <message>
         <source>Touch</source>
         <translation>タッチ</translation>
+    </message>
+    <message>
+        <source>Touch on the page</source>
+        <translation>ページ上のタッチ</translation>
+    </message>
+    <message>
+        <source>Two fingers zoom and scroll either way. With “Ignored” only the pen and the mouse work on the page; menus and buttons still take touch.</source>
+        <translation>どちらの場合も2本指で拡大とスクロールができます。「無視」にするとページ上ではペンとマウスだけが使え、メニューとボタンは引き続きタッチできます。</translation>
+    </message>
+    <message>
+        <source>One finger scrolls</source>
+        <translation>1本指でスクロール</translation>
+    </message>
+    <message>
+        <source>Two fingers scroll</source>
+        <translation>2本指でスクロール</translation>
+    </message>
+    <message>
+        <source>Ignored</source>
+        <translation>無視</translation>
     </message>
     <message>
         <source>Draw with a finger</source>
@@ -2135,36 +2343,12 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>用紙</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>無限</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>レター</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>横向き</translation>
     </message>
     <message>
         <source>Background</source>
         <translation>背景</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>白紙</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>罫線</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>方眼</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>ドット</translation>
     </message>
     <message>
         <source>Language</source>
@@ -2197,6 +2381,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Dark</source>
         <translation>ダーク</translation>
+    </message>
+    <message>
+        <source>Dark pages in dark mode</source>
+        <translation>ダークモードではページも暗くする</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink on the screen. Files, exports and prints keep their colors.</source>
+        <translation>画面上で紙を暗く、インクを明るく表示します。ファイル、書き出し、印刷の色は変わりません。</translation>
     </message>
     <message>
         <source>App color</source>
@@ -2530,6 +2722,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>番号付きリスト</translation>
     </message>
     <message>
+        <source>Checklist: tick a box with the Hand or the Text tool</source>
+        <translation>チェックリスト：手のひらツールかテキストツールでチェックを付けます</translation>
+    </message>
+    <message>
         <source>Done</source>
         <translation>完了</translation>
     </message>
@@ -2545,55 +2741,7 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>メニュー</translation>
     </message>
     <message>
-        <source>New Page…</source>
-        <translation>新しいページ…</translation>
-    </message>
-    <message>
-        <source>New Notebook…</source>
-        <translation>新しいノート…</translation>
-    </message>
-    <message>
-        <source>Open…</source>
-        <translation>開く…</translation>
-    </message>
-    <message>
-        <source>Import…</source>
-        <translation>取り込む…</translation>
-    </message>
-    <message>
-        <source>Import Folder…</source>
-        <translation>フォルダーを取り込む…</translation>
-    </message>
-    <message>
-        <source>Open Library Folder…</source>
-        <translation>ライブラリフォルダーを開く…</translation>
-    </message>
-    <message>
-        <source>Save Now</source>
-        <translation>今すぐ保存</translation>
-    </message>
-    <message>
-        <source>Close Page</source>
-        <translation>ページを閉じる</translation>
-    </message>
-    <message>
-        <source>Earlier Versions…</source>
-        <translation>以前のバージョン…</translation>
-    </message>
-    <message>
-        <source>Trash…</source>
-        <translation>ごみ箱…</translation>
-    </message>
-    <message>
-        <source>Export as PDF…</source>
-        <translation>PDF としてエクスポート…</translation>
-    </message>
-    <message>
-        <source>Print…</source>
-        <translation>印刷…</translation>
-    </message>
-    <message>
-        <source>Clear Page</source>
+        <source>Clear page</source>
         <translation>ページを消去</translation>
     </message>
     <message>

@@ -123,12 +123,20 @@ struct PdfMemo {
     stamp: i64,
     pages: usize,
     entries: Vec<Entry>,
+    /// From handwriting on the PDF, which changes while its text stays.
+    ink: Vec<Entry>,
+}
+
+impl PdfMemo {
+    fn all(&self) -> Vec<Entry> {
+        self.entries.iter().chain(&self.ink).cloned().collect()
+    }
 }
 
 fn markdown_text(markdown: &str) -> String {
-    use pulldown_cmark::{Event, Parser};
+    use pulldown_cmark::{Event, Options, Parser};
     let mut out = String::new();
-    for event in Parser::new(markdown) {
+    for event in Parser::new_ext(markdown, Options::ENABLE_TASKLISTS) {
         match event {
             Event::Text(t) | Event::Code(t) => out.push_str(&t),
             Event::SoftBreak | Event::HardBreak | Event::End(_) => out.push(' '),
@@ -156,6 +164,23 @@ fn pdf_entries(file: &ductus_pdf::PdfFile) -> Vec<Entry> {
                 text,
                 page: Some(i),
                 rect: None,
+            })
+        })
+        .collect()
+}
+
+fn ink_entries(file: &ductus_pdf::PdfFile, lines: Vec<ductus_pdf::ReadLine>) -> Vec<Entry> {
+    let sheets = ductus_core::stack_sheets(file.page_sizes());
+    lines
+        .into_iter()
+        .filter_map(|line| {
+            let &(x0, y0, _, _) = sheets.get(line.page)?;
+            let (x, y, w, h) = line.rect;
+            Some(Entry {
+                kind: Kind::Ink,
+                text: line.text,
+                page: Some(line.page),
+                rect: Some((x + x0, y + y0, w, h)),
             })
         })
         .collect()
@@ -296,12 +321,13 @@ impl Index {
             && memo.file == path
             && memo.stamp == stamp
         {
-            return memo.entries.clone();
+            return memo.all();
         }
-        let Ok(file) = std::fs::read(path)
-            .map_err(|_| ())
-            .and_then(|bytes| ductus_pdf::PdfFile::open(bytes).map_err(|_| ()))
-        else {
+        let Ok((file, lines)) = std::fs::read(path).map_err(|_| ()).and_then(|bytes| {
+            let lines = ductus_pdf::read_lines(&bytes).unwrap_or_default();
+            let file = ductus_pdf::PdfFile::open(bytes).map_err(|_| ())?;
+            Ok((file, lines))
+        }) else {
             return Vec::new();
         };
         let entries = match self.pdf_memo.take() {
@@ -310,13 +336,14 @@ impl Index {
             }
             _ => pdf_entries(&file),
         };
-        self.pdf_memo = Some(PdfMemo {
+        let memo = self.pdf_memo.insert(PdfMemo {
             file: path.to_owned(),
             stamp,
             pages: file.page_count(),
-            entries: entries.clone(),
+            entries,
+            ink: ink_entries(&file, lines),
         });
-        entries
+        memo.all()
     }
 
     /// `saved`: just saved by Ductus, so indexed again even if the timestamp looks unchanged.

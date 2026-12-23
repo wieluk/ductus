@@ -1,0 +1,21 @@
+# The pages panel: small pictures of the sheets, the PDF's contents, and going to a page.
+size 1300 900
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 500
+click-item tab_view
+click-item pagesPanelToggle
+wait 600
+expect-prop canvas currentSheet 0
+expect-text pageCount / 3
+shot panel
+click-item sheet_1
+expect-prop canvas currentSheet 1
+expect-text pageField 2
+key Ctrl+G
+wait 100
+type 3
+key Return
+expect-prop canvas currentSheet 2
+pen p=0.8 560,400 800,600
+wait 1200
+shot ink

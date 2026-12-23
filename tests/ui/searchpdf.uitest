@@ -1,0 +1,27 @@
+# Handwriting on a PDF is read too: its text is kept in the PDF and found by search.
+size 1280 800
+setenv DUCTUS_TEST_RECOGNIZER Grenzwert einer Folge
+import-pdf annotate tests/fixtures/lecture.pdf
+click-item tab_draw
+click-item toolPen
+pen p=0.6 520,400 540,380 560,410 580,385 600,405 620,382 640,400
+expect-in-file My Notebook/lecture.pdf | DuctusLines
+expect-in-file My Notebook/lecture.pdf | (Grenzwert einer Folge)
+# Away and back: the text is still known, also after the ink is saved again.
+click-item row_My Notebook/First page
+expect-text pageTitle First page
+key Ctrl+K
+type wertein
+wait 400
+expect-text searchStatus Nothing found.
+click 900,600
+key Ctrl+K
+type renzwert
+wait 600
+shot found
+key Return
+wait 600
+shot opened
+click-item toolPen
+pen p=0.6 520,600 700,600
+expect-in-file My Notebook/lecture.pdf | (Grenzwert einer Folge)

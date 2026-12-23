@@ -572,10 +572,6 @@
         <translation>Ziehen, um die Hälften anzupassen; Doppelklick für gleiche Hälften</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>Notizbücher ein- oder ausblenden (%1)</translation>
-    </message>
-    <message>
         <source>Choose a library folder</source>
         <translation>Bibliotheksordner wählen</translation>
     </message>
@@ -938,6 +934,14 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
         <source>Folder: %1</source>
         <translation>Ordner: %1</translation>
     </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papier</translation>
+    </message>
+    <message>
+        <source>Landscape</source>
+        <translation>Querformat</translation>
+    </message>
 </context>
 <context>
     <name>NotebookTree</name>
@@ -1028,10 +1032,6 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
     <message>
         <source>Notebook “%1”</source>
         <translation>Notizbuch „%1“</translation>
-    </message>
-    <message>
-        <source>No pages yet. Tap to add one.</source>
-        <translation>Noch keine Seiten. Tippe, um eine hinzuzufügen.</translation>
     </message>
     <message>
         <source>Sync conflict copy</source>
@@ -1148,10 +1148,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Alle Dateien anzeigen</translation>
     </message>
     <message>
-        <source>Show or hide notebooks (%1)</source>
-        <translation>Notizbücher ein- oder ausblenden (%1)</translation>
-    </message>
-    <message>
         <source>Open library folder…</source>
         <translation>Bibliotheksordner öffnen…</translation>
     </message>
@@ -1184,6 +1180,92 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>PagesPanel</name>
+    <message>
+        <source>Pages</source>
+        <translation>Seiten</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Inhalt</translation>
+    </message>
+    <message>
+        <source>The PDF&apos;s table of contents</source>
+        <translation>Das Inhaltsverzeichnis der PDF</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Seite %1</translation>
+    </message>
+    <message>
+        <source>%1, page %2</source>
+        <translation>%1, Seite %2</translation>
+    </message>
+    <message>
+        <source>Go to page</source>
+        <translation>Gehe zu Seite</translation>
+    </message>
+</context>
+<context>
+    <name>Papers</name>
+    <message>
+        <source>Endless</source>
+        <translation>Endlos</translation>
+    </message>
+    <message>
+        <source>A page without edges</source>
+        <translation>Eine Seite ohne Ränder</translation>
+    </message>
+    <message>
+        <source>Paper sheets</source>
+        <translation>Papierbögen</translation>
+    </message>
+    <message>
+        <source>Letter</source>
+        <translation>Letter</translation>
+    </message>
+    <message>
+        <source>Blank</source>
+        <translation>Leer</translation>
+    </message>
+    <message>
+        <source>Lined</source>
+        <translation>Liniert</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Kariert</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>Punktiert</translation>
+    </message>
+    <message>
+        <source>Cornell</source>
+        <translation>Cornell</translation>
+    </message>
+    <message>
+        <source>Lines with a column for keywords and room for a summary</source>
+        <translation>Linien mit einer Spalte für Stichwörter und Platz für eine Zusammenfassung</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Noten</translation>
+    </message>
+    <message>
+        <source>Staves of five lines</source>
+        <translation>Notensysteme mit fünf Linien</translation>
+    </message>
+    <message>
+        <source>Isometric</source>
+        <translation>Isometrisch</translation>
+    </message>
+    <message>
+        <source>A grid of triangles</source>
+        <translation>Ein Raster aus Dreiecken</translation>
     </message>
 </context>
 <context>
@@ -1229,8 +1311,20 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Wiederholen</translation>
     </message>
     <message>
-        <source>Shapes on/off</source>
-        <translation>Formen an/aus</translation>
+        <source>Insert space</source>
+        <translation>Platz einfügen</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>Auto-Formen</translation>
+    </message>
+    <message>
+        <source>Ruler</source>
+        <translation>Lineal</translation>
+    </message>
+    <message>
+        <source>Pen only: ignore touch</source>
+        <translation>Nur Stift: Berührungen ignorieren</translation>
     </message>
     <message>
         <source>Highlighter</source>
@@ -1239,6 +1333,14 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Pen</source>
         <translation>Stift</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mehr</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zurück</translation>
     </message>
     <message>
         <source>Add a pen or a tool</source>
@@ -1333,6 +1435,49 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     </message>
 </context>
 <context>
+    <name>PenTest</name>
+    <message>
+        <source>none</source>
+        <translation>keine</translation>
+    </message>
+    <message>
+        <source>side button</source>
+        <translation>Seitentaste</translation>
+    </message>
+    <message>
+        <source>second side button</source>
+        <translation>zweite Seitentaste</translation>
+    </message>
+    <message>
+        <source>eraser end</source>
+        <translation>Radiererende</translation>
+    </message>
+    <message>
+        <source>Write here with the pen</source>
+        <translation>Hier mit dem Stift schreiben</translation>
+    </message>
+    <message>
+        <source>Nothing from a pen yet. If this stays so while you write, the system sees the pen as a mouse: check its driver.</source>
+        <translation>Noch nichts von einem Stift. Bleibt das beim Schreiben so, hält das System den Stift für eine Maus: Prüfe seinen Treiber.</translation>
+    </message>
+    <message>
+        <source>Pressure %1 % (highest %2 %) · tilt %3° / %4° · button: %5 · %6</source>
+        <translation>Druck %1 % (höchster %2 %) · Neigung %3° / %4° · Taste: %5 · %6</translation>
+    </message>
+    <message>
+        <source>touching</source>
+        <translation>berührt</translation>
+    </message>
+    <message>
+        <source>hovering</source>
+        <translation>schwebt</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Leeren</translation>
+    </message>
+</context>
+<context>
     <name>PlacePicker</name>
     <message>
         <source>Saved in</source>
@@ -1375,6 +1520,22 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Bring in notes from Xournal++, Rnote or OneNote: a file or a whole notebook folder</source>
         <translation>Notizen aus Xournal++, Rnote oder OneNote übernehmen: eine Datei oder einen ganzen Notizbuchordner</translation>
+    </message>
+    <message>
+        <source>Auto shapes</source>
+        <translation>Auto-Formen</translation>
+    </message>
+    <message>
+        <source>Pen only</source>
+        <translation>Nur Stift</translation>
+    </message>
+    <message>
+        <source>Finger draws</source>
+        <translation>Finger zeichnet</translation>
+    </message>
+    <message>
+        <source>Draw with a finger. When off, fingers only scroll and zoom.</source>
+        <translation>Mit dem Finger zeichnen. Sonst scrollen und zoomen Finger nur.</translation>
     </message>
     <message>
         <source>Narrow</source>
@@ -1421,6 +1582,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Eraser options</source>
         <translation>Radierer-Optionen</translation>
+    </message>
+    <message>
+        <source>Insert space: drag down to push everything below the pen further down, or up to close a gap</source>
+        <translation>Platz einfügen: nach unten ziehen schiebt alles unter dem Stift weiter hinunter, nach oben schließt eine Lücke</translation>
     </message>
     <message>
         <source>Text: click on the page to type; click a text box to edit it</source>
@@ -1567,16 +1732,28 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Tinte oder Bildschirmfoto einfügen (Strg+V)</translation>
     </message>
     <message>
-        <source>Shapes</source>
-        <translation>Formen</translation>
+        <source>Dark pages</source>
+        <translation>Dunkle Seiten</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink in dark mode. Files, exports and prints keep their colors.</source>
+        <translation>Dunkles Papier und helle Tinte im dunklen Design. Dateien, Exporte und Ausdrucke behalten ihre Farben.</translation>
     </message>
     <message>
         <source>Hold the pen still at the end of a stroke to turn it into a line, arrow, circle or polygon</source>
         <translation>Halte den Stift am Ende eines Strichs still, um ihn in eine Linie, einen Pfeil, einen Kreis oder ein Vieleck zu verwandeln</translation>
     </message>
     <message>
-        <source>Draw with finger (when off, fingers only scroll and zoom)</source>
-        <translation>Mit dem Finger zeichnen (aus: Finger scrollen und zoomen nur)</translation>
+        <source>Ruler</source>
+        <translation>Lineal</translation>
+    </message>
+    <message>
+        <source>A straightedge on the page: strokes begun at its edge are straight</source>
+        <translation>Ein Lineal auf der Seite: Striche, die an seiner Kante beginnen, werden gerade</translation>
+    </message>
+    <message>
+        <source>Pen only: touch does nothing on the page, wherever the hand rests</source>
+        <translation>Nur Stift: Berührungen bewirken auf der Seite nichts, wo auch immer die Hand liegt</translation>
     </message>
     <message>
         <source>Screenshot</source>
@@ -1619,40 +1796,8 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Eine Formel in LaTeX oder Typst schreiben: dorthin klicken, wo sie hin soll, oder auf eine Formel, um sie zu ändern</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>Endlos</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Letter</translation>
-    </message>
-    <message>
-        <source>A page without edges</source>
-        <translation>Eine Seite ohne Ränder</translation>
-    </message>
-    <message>
-        <source>Paper sheets</source>
-        <translation>Papierbögen</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Querformat</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>Leer</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>Liniert</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>Kariert</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Punktiert</translation>
     </message>
     <message>
         <source>Normal</source>
@@ -1691,12 +1836,28 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Originalgröße (Strg+0)</translation>
     </message>
     <message>
-        <source>Notebooks</source>
-        <translation>Notizbücher</translation>
+        <source>Fit width</source>
+        <translation>Seitenbreite</translation>
     </message>
     <message>
-        <source>Show the notebook list (%1)</source>
-        <translation>Notizbuchliste anzeigen (%1)</translation>
+        <source>Fit the page&apos;s width to the window, also when it changes size (Ctrl+1)</source>
+        <translation>Die Seite an die Fensterbreite anpassen, auch wenn sich diese ändert (Strg+1)</translation>
+    </message>
+    <message>
+        <source>Fit page</source>
+        <translation>Ganze Seite</translation>
+    </message>
+    <message>
+        <source>Show the whole page (Ctrl+2)</source>
+        <translation>Die ganze Seite zeigen (Strg+2)</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>Seiten</translation>
+    </message>
+    <message>
+        <source>Small pictures of the pages, and a PDF&apos;s contents (Ctrl+G goes to a page)</source>
+        <translation>Kleine Bilder der Seiten und der Inhalt einer PDF (Strg+G springt zu einer Seite)</translation>
     </message>
     <message>
         <source>Pen bar</source>
@@ -1713,6 +1874,17 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Dark mode</source>
         <translation>Dunkler Modus</translation>
+    </message>
+</context>
+<context>
+    <name>Ruler</name>
+    <message>
+        <source>Drag to turn the ruler, or turn it with two fingers</source>
+        <translation>Ziehen, um das Lineal zu drehen, oder mit zwei Fingern drehen</translation>
+    </message>
+    <message>
+        <source>Put the ruler away</source>
+        <translation>Das Lineal weglegen</translation>
     </message>
 </context>
 <context>
@@ -1899,10 +2071,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Druck</translation>
     </message>
     <message>
-        <source>How hard you press for a bold line.</source>
-        <translation>Wie fest du für eine kräftige Linie drückst.</translation>
-    </message>
-    <message>
         <source>Light</source>
         <translation>Hell</translation>
     </message>
@@ -2024,6 +2192,14 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Hand</translation>
     </message>
     <message>
+        <source>Insert space</source>
+        <translation>Platz einfügen</translation>
+    </message>
+    <message>
+        <source>How hard you press for a bold line. Off keeps every line the same width.</source>
+        <translation>Wie fest du für einen kräftigen Strich drückst. „Aus“ hält jeden Strich gleich breit.</translation>
+    </message>
+    <message>
         <source>The eraser removes</source>
         <translation>Der Radierer entfernt</translation>
     </message>
@@ -2088,8 +2264,40 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Radiererende</translation>
     </message>
     <message>
+        <source>Pen test</source>
+        <translation>Stifttest</translation>
+    </message>
+    <message>
+        <source>What the pen reports</source>
+        <translation>Was der Stift meldet</translation>
+    </message>
+    <message>
+        <source>Press harder and softer, tilt the pen, and try its buttons and eraser end.</source>
+        <translation>Drücke fester und leichter, neige den Stift und probiere seine Tasten und das Radiererende.</translation>
+    </message>
+    <message>
         <source>Touch</source>
         <translation>Berührung</translation>
+    </message>
+    <message>
+        <source>Touch on the page</source>
+        <translation>Berührung auf der Seite</translation>
+    </message>
+    <message>
+        <source>Two fingers zoom and scroll either way. With “Ignored” only the pen and the mouse work on the page; menus and buttons still take touch.</source>
+        <translation>Zwei Finger zoomen und scrollen in jedem Fall. Bei „Ignoriert“ wirken auf der Seite nur Stift und Maus; Menüs und Tasten reagieren weiter auf Berührung.</translation>
+    </message>
+    <message>
+        <source>One finger scrolls</source>
+        <translation>Ein Finger scrollt</translation>
+    </message>
+    <message>
+        <source>Two fingers scroll</source>
+        <translation>Zwei Finger scrollen</translation>
+    </message>
+    <message>
+        <source>Ignored</source>
+        <translation>Ignoriert</translation>
     </message>
     <message>
         <source>Draw with a finger</source>
@@ -2140,36 +2348,12 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Papier</translation>
     </message>
     <message>
-        <source>Endless</source>
-        <translation>Endlos</translation>
-    </message>
-    <message>
-        <source>Letter</source>
-        <translation>Letter</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Querformat</translation>
     </message>
     <message>
         <source>Background</source>
         <translation>Hintergrund</translation>
-    </message>
-    <message>
-        <source>Blank</source>
-        <translation>Leer</translation>
-    </message>
-    <message>
-        <source>Lined</source>
-        <translation>Liniert</translation>
-    </message>
-    <message>
-        <source>Grid</source>
-        <translation>Kariert</translation>
-    </message>
-    <message>
-        <source>Dotted</source>
-        <translation>Punktiert</translation>
     </message>
     <message>
         <source>Language</source>
@@ -2202,6 +2386,14 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Dark</source>
         <translation>Dunkel</translation>
+    </message>
+    <message>
+        <source>Dark pages in dark mode</source>
+        <translation>Dunkle Seiten im dunklen Design</translation>
+    </message>
+    <message>
+        <source>Dark paper and light ink on the screen. Files, exports and prints keep their colors.</source>
+        <translation>Dunkles Papier und helle Tinte am Bildschirm. Dateien, Exporte und Ausdrucke behalten ihre Farben.</translation>
     </message>
     <message>
         <source>App color</source>
@@ -2535,6 +2727,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Nummerierte Liste</translation>
     </message>
     <message>
+        <source>Checklist: tick a box with the Hand or the Text tool</source>
+        <translation>Checkliste: Kästchen mit dem Hand- oder dem Textwerkzeug abhaken</translation>
+    </message>
+    <message>
         <source>Done</source>
         <translation>Fertig</translation>
     </message>
@@ -2550,55 +2746,7 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Menü</translation>
     </message>
     <message>
-        <source>New Page…</source>
-        <translation>Neue Seite…</translation>
-    </message>
-    <message>
-        <source>New Notebook…</source>
-        <translation>Neues Notizbuch…</translation>
-    </message>
-    <message>
-        <source>Open…</source>
-        <translation>Öffnen…</translation>
-    </message>
-    <message>
-        <source>Import…</source>
-        <translation>Importieren…</translation>
-    </message>
-    <message>
-        <source>Import Folder…</source>
-        <translation>Ordner importieren…</translation>
-    </message>
-    <message>
-        <source>Open Library Folder…</source>
-        <translation>Bibliotheksordner öffnen…</translation>
-    </message>
-    <message>
-        <source>Save Now</source>
-        <translation>Jetzt speichern</translation>
-    </message>
-    <message>
-        <source>Close Page</source>
-        <translation>Seite schließen</translation>
-    </message>
-    <message>
-        <source>Earlier Versions…</source>
-        <translation>Frühere Versionen…</translation>
-    </message>
-    <message>
-        <source>Trash…</source>
-        <translation>Papierkorb…</translation>
-    </message>
-    <message>
-        <source>Export as PDF…</source>
-        <translation>Als PDF exportieren…</translation>
-    </message>
-    <message>
-        <source>Print…</source>
-        <translation>Drucken…</translation>
-    </message>
-    <message>
-        <source>Clear Page</source>
+        <source>Clear page</source>
         <translation>Seite leeren</translation>
     </message>
     <message>

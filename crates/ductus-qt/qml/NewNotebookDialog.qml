@@ -58,13 +58,12 @@ AppDialog {
             title: dialog.markOnly ? qsTr("Folder") : qsTr("Saved in")
             changeable: !dialog.markOnly
         }
-        CheckBox {
+        AppCheckBox {
             id: ownFolder
             objectName: "newNotebookOwnFolder"
             visible: !dialog.markOnly
             checked: true
             text: qsTr("In a new folder with its name")
-            font.pixelSize: 13
         }
         Label {
             Layout.fillWidth: true

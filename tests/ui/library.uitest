@@ -40,8 +40,8 @@ click-item notebookSwitcher
 click-item switchNotebook_Uni/3. Semester/Biophysik
 expect-prop notebookTree focused true
 expect-text notebookSwitcherLabel Biophysik
-# Its one page, then the row that adds a section.
-expect-prop notebookList count 2
+# Its one page, then the rows that add a page and a section.
+expect-prop notebookList count 3
 expect-hidden quick_My Notebook/First page
 click-item focusClear
 expect-prop notebookTree focused false

@@ -295,7 +295,7 @@ Item {
                             // On this page its name and place would only repeat.
                             RowLayout {
                                 Layout.fillWidth: true
-                                visible: !box.onPage || result.modelData.kind === "pdf"
+                                visible: !box.onPage || result.modelData.page >= 0
                                 Label {
                                     visible: !box.onPage
                                     text: result.modelData.title
@@ -309,7 +309,7 @@ Item {
                                 Label {
                                     Layout.fillWidth: true
                                     text: [box.onPage ? "" : result.modelData.location,
-                                           result.modelData.kind === "pdf"
+                                           result.modelData.page >= 0
                                            ? qsTr("page %1").arg(result.modelData.page + 1) : ""]
                                           .filter(t => t.length > 0).join("  ·  ")
                                     textFormat: Text.PlainText

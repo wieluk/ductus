@@ -14,6 +14,8 @@ key Ctrl+N
 expect-prop newPageName visible true
 shot newpage
 key Escape
+click-item scrollRight
+wait 300
 click-item tab_draw
 pen p=0.6 120,400 260,430
 expect-in-file My Notebook/First page.svg | dx:ink

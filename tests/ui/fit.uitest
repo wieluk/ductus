@@ -1,0 +1,21 @@
+# Fit width follows the window until the user zooms; fit page shows a whole sheet.
+size 1300 800
+click-item tab_page
+click-item page_a4
+click-item tab_view
+click-item fitWidth
+expect-prop canvas fit 1
+expect-text zoomLabel 1
+shot width
+click-item sidebarToggle
+wait 300
+shot width-without-sidebar
+pinch 700,450 200 300
+expect-prop canvas fit 0
+key Ctrl+2
+expect-prop canvas fit 2
+expect-prop fitPage checked true
+shot page
+key Ctrl+0
+expect-prop canvas fit 0
+expect-text zoomLabel 100%

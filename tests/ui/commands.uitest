@@ -1,33 +1,43 @@
-# The commands the title bar menu, the ribbon and the keyboard share each open the same thing.
+# What the ribbon, the notebook list and the keyboard share opens the same thing.
 size 1280 800
-click-item appMenuButton
-click-item menuNewPage
+click-item tab_file
+click-item fileNewPage
 expect-prop newPageWhere visible true
 key Escape
 expect-hidden newPageWhere
 key Ctrl+N
 expect-prop newPageWhere visible true
 key Escape
-click-item tab_file
+# A new page gets the paper chosen for it.
+click-item addPage_My Notebook
+click-item newPageKind_a5
+click-item newPageTurned
+click-item newPagePaper_cornell
+type Lecture
+key Return
+expect-file My Notebook/Lecture.svg
+expect-prop canvas pageKind a5
+expect-prop canvas pageLandscape true
+expect-prop canvas pagePattern cornell
 click-item fileNewNotebook
 expect-prop newNotebookOwnFolder visible true
 key Escape
-click-item appMenuButton
-click-item menuHistory
+click-item fileHistory
 expect-prop historyClose visible true
 click-item historyClose
 click-item fileTrash
 expect-prop trashClose visible true
 click-item trashClose
 click-item appMenuButton
-click-item menuTrash
-expect-prop trashClose visible true
-click-item trashClose
+click-item menuSettings
+expect-prop settingsClose visible true
+click-item settingsClose
 click-item fileSettings
 expect-prop settingsClose visible true
 click-item settingsClose
 # Without an open page there is nothing to close, export, print or look back at.
 expect-prop fileExport enabled true
+click-item fileClosePage
 click-item fileClosePage
 expect-prop noPage visible true
 expect-prop fileClosePage enabled false
@@ -35,7 +45,5 @@ expect-prop fileExport enabled false
 expect-prop filePrint enabled false
 expect-prop fileHistory enabled false
 click-item appMenuButton
-expect-prop menuExportPdf enabled false
-expect-prop menuPrint enabled false
-expect-prop menuClosePage enabled false
+expect-prop menuClearPage enabled false
 key Escape

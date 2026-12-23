@@ -85,6 +85,44 @@ impl PdfFile {
         Ok(())
     }
 
+    /// The bookmarks: depth, title and page. At most 2000, whatever the file claims.
+    pub fn contents(&self) -> Vec<(u8, String, usize)> {
+        const MOST: usize = 2000;
+        const DEEPEST: u8 = 8;
+        let mut out = Vec::new();
+        // What is left to visit, the next one last.
+        let mut left: Vec<(u8, PdfBookmark)> = self
+            .document
+            .bookmarks()
+            .root()
+            .map(|b| (0, b))
+            .into_iter()
+            .collect();
+        // Counts what it visits, not what it finds: broken bookmarks can go round in circles.
+        for _ in 0..MOST {
+            let Some((depth, bookmark)) = left.pop() else {
+                break;
+            };
+            let page = bookmark
+                .destination()
+                .and_then(|d| d.page_index().ok())
+                .or_else(|| match bookmark.action()? {
+                    PdfAction::LocalDestination(a) => a.destination().ok()?.page_index().ok(),
+                    _ => None,
+                });
+            if let (Some(title), Some(page)) = (bookmark.title(), page)
+                && !title.trim().is_empty()
+            {
+                out.push((depth, title.trim().to_owned(), page as usize));
+            }
+            left.extend(bookmark.next_sibling().map(|b| (depth, b)));
+            if depth < DEEPEST {
+                left.extend(bookmark.first_child().map(|b| (depth + 1, b)));
+            }
+        }
+        out
+    }
+
     pub fn page_text(&self, index: usize) -> Result<String, Error> {
         let page = self.document.pages().get(index as PdfPageIndex)?;
         Ok(page.text()?.all())
@@ -104,5 +142,71 @@ impl SheetPainter for PdfPainter {
         );
         // A page that fails to render stays blank.
         let _ = self.0.render_into(index, pixmap, origin, vp.scale);
+    }
+
+    fn contents(&self) -> Vec<(u8, String, usize)> {
+        self.0.contents()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::{Document, Object, dictionary};
+
+    /// Three pages; bookmarks "One" (with "Inside" below it) and "Two", then an untitled one that
+    /// leads back to itself through a second.
+    fn with_bookmarks() -> Vec<u8> {
+        let mut doc =
+            Document::load_mem(&crate::testpdf::make_pdf(&[(300.0, 400.0, 0); 3])).unwrap();
+        let pages: Vec<_> = doc.get_pages().into_values().collect();
+        let [root, one, inside, two, a, b] = std::array::from_fn(|_| doc.new_object_id());
+        let to = |page: usize| Object::Array(vec![pages[page].into(), "Fit".into()]);
+        for (id, entry) in [
+            (
+                root,
+                dictionary! { "First" => one, "Last" => b, "Count" => 5 },
+            ),
+            (
+                one,
+                dictionary! {
+                    "Title" => Object::string_literal("One"), "Parent" => root, "Dest" => to(0),
+                    "First" => inside, "Last" => inside, "Count" => 1, "Next" => two,
+                },
+            ),
+            (
+                inside,
+                dictionary! {
+                    "Title" => Object::string_literal("Inside"), "Parent" => one, "Dest" => to(1),
+                },
+            ),
+            (
+                two,
+                dictionary! {
+                    "Title" => Object::string_literal("Two"), "Parent" => root, "Dest" => to(2),
+                    "Next" => a,
+                },
+            ),
+            (a, dictionary! { "Parent" => root, "Next" => b }),
+            (b, dictionary! { "Parent" => root, "Next" => a }),
+        ] {
+            doc.objects.insert(id, Object::Dictionary(entry));
+        }
+        doc.catalog_mut().unwrap().set("Outlines", root);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn contents_lists_the_bookmarks() {
+        if crate::engine().is_err() {
+            return;
+        }
+        let file = PdfFile::open(with_bookmarks()).unwrap();
+        let expected = [(0, "One", 0), (1, "Inside", 1), (0, "Two", 2)];
+        let found = file.contents();
+        let found: Vec<_> = found.iter().map(|(d, t, p)| (*d, t.as_str(), *p)).collect();
+        assert_eq!(found, expected);
     }
 }

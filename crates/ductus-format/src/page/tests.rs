@@ -113,6 +113,31 @@ fn round_trip_keeps_page_settings() {
     );
 }
 
+#[test]
+fn round_trip_keeps_every_template() {
+    for pattern in [
+        PatternStyle::Blank,
+        PatternStyle::Lined,
+        PatternStyle::Grid,
+        PatternStyle::Dotted,
+        PatternStyle::Cornell,
+        PatternStyle::Music,
+        PatternStyle::Isometric,
+    ] {
+        let mut settings = paper_settings();
+        settings.background.pattern = pattern;
+        let svg = write_page(&sample_page(settings));
+        let back = read_page(&svg).unwrap();
+        assert_eq!(back.document.settings().background.pattern, pattern);
+        // Other viewers draw it too.
+        assert_eq!(
+            svg.contains("url(#dx-pattern)"),
+            pattern != PatternStyle::Blank,
+            "{pattern:?}"
+        );
+    }
+}
+
 fn paper_settings_after_hex(mut s: PageSettings) -> PageSettings {
     let q = |c: Rgba| {
         let r = |v: f32| (v * 255.0).round() / 255.0;
@@ -492,6 +517,13 @@ fn compact_outlines_stay_within_two_hundredths() {
             .max((f64::from(g.y) - e.y).abs());
         assert!(off < 0.02, "{off} units off at {e:?}");
     }
+}
+
+#[test]
+fn checklists_show_their_boxes_in_browsers() {
+    let html = super::markdown_html("- [ ] open\n- [x] done");
+    assert_eq!(html.matches("type=\"checkbox\"").count(), 2, "{html}");
+    assert_eq!(html.matches("checked").count(), 1, "{html}");
 }
 
 #[test]

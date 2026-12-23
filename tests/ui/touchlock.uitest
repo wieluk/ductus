@@ -1,0 +1,18 @@
+# Pen only: touch does nothing on the page. Two fingers only: one finger doesn't scroll.
+size 1280 800
+click-item tab_draw
+click-item touchLock
+expect-prop canvas touchMode 2
+pinch 700,450 100 300
+expect-prop canvas zoom 1
+click-item touchLock
+expect-prop canvas touchMode 0
+pinch 700,450 100 200
+expect-prop canvas zoom 2
+key Ctrl+0
+click-item tab_page
+click-item page_a4
+key Ctrl+2
+expect-prop canvas currentSheet 0
+touch 700,700 700,200
+expect-prop canvas currentSheet 1

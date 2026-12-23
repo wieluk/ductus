@@ -16,7 +16,10 @@ pub struct RawSample {
 #[derive(Debug, Clone, Copy)]
 pub struct PressureCurve {
     pub gamma: f64,
+    /// For pens and mice that don't report pressure.
     pub fallback: f64,
+    /// Every line as even as one without pressure.
+    pub ignored: bool,
 }
 
 impl Default for PressureCurve {
@@ -24,6 +27,7 @@ impl Default for PressureCurve {
         Self {
             gamma: 1.0,
             fallback: 0.6,
+            ignored: false,
         }
     }
 }
@@ -31,8 +35,8 @@ impl Default for PressureCurve {
 impl PressureCurve {
     pub fn map(&self, pressure: Option<f64>) -> f64 {
         match pressure {
-            Some(p) => p.clamp(0.0, 1.0).powf(self.gamma),
-            None => self.fallback,
+            Some(p) if !self.ignored => p.clamp(0.0, 1.0).powf(self.gamma),
+            _ => self.fallback,
         }
     }
 }

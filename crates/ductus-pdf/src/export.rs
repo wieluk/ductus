@@ -100,49 +100,52 @@ fn pattern_ops(doc: &Document, area: Rect, scale: f64, ops: &mut Vec<Operation>)
     if bg.pattern == PatternStyle::Blank || bg.spacing <= 0.0 {
         return;
     }
-    let margins = doc.settings().ruled_margins();
-    if let Some((_, left)) = margins {
-        let x = n((left) * scale);
+    let ruling = doc.settings().ruling((area.x0, area.y0, area.x1, area.y1));
+    let sheet = area;
+    let px = |x: f64| n((x - sheet.x0) * scale);
+    let py = |y: f64| n((sheet.y1 - y) * scale);
+    let line = |(x0, y0, x1, y1): (f64, f64, f64, f64), ops: &mut Vec<Operation>| {
+        ops.push(Operation::new("m", vec![px(x0), py(y0)]));
+        ops.push(Operation::new("l", vec![px(x1), py(y1)]));
+    };
+    if !ruling.marks.is_empty() {
         ops.push(Operation::new("RG", color(ductus_core::MARGIN_LINE)));
         ops.push(Operation::new("w", vec![n(0.6)]));
-        ops.push(Operation::new("m", vec![x.clone(), n(0.0)]));
-        ops.push(Operation::new("l", vec![x, n(area.height() * scale)]));
+        for &mark in &ruling.marks {
+            line(mark, ops);
+        }
         ops.push(Operation::new("S", vec![]));
     }
     ops.push(Operation::new("rg", color(bg.ink)));
     ops.push(Operation::new("RG", color(bg.ink)));
     ops.push(Operation::new("w", vec![n(0.4)]));
-    // Paper patterns start at the sheet edge, endless ones at the origin.
-    let origin = if doc.settings().kind == PageKind::Endless {
-        Point::ZERO
-    } else {
-        area.origin() + kurbo::Vec2::new(0.0, margins.map_or(0.0, |(top, _)| top))
-    };
-    let area = match margins {
-        Some((top, _)) => Rect::new(area.x0, area.y0 + top - 1.0, area.x1, area.y1),
-        None => area,
-    };
+    let origin = Point::from(ruling.origin);
+    let (x0, y0, x1, y1) = ruling.area;
+    let area = Rect::new(x0, y0, x1, y1);
     let first = |lo: f64, o: f64| ((lo - o) / bg.spacing).floor() as i64 + 1;
     let last = |hi: f64, o: f64| ((hi - o) / bg.spacing).ceil() as i64 - 1;
     let ys: Vec<f64> = (first(area.y0, origin.y)..=last(area.y1, origin.y))
+        .filter(|&k| bg.pattern.has_row(k))
         .map(|k| origin.y + k as f64 * bg.spacing)
         .collect();
     let xs: Vec<f64> = (first(area.x0, origin.x)..=last(area.x1, origin.x))
         .map(|k| origin.x + k as f64 * bg.spacing)
         .collect();
-    let px = |x: f64| n((x - area.x0) * scale);
-    let py = |y: f64| n((area.y1 - y) * scale);
     match bg.pattern {
-        PatternStyle::Lined | PatternStyle::Grid => {
+        PatternStyle::Lined | PatternStyle::Cornell | PatternStyle::Music | PatternStyle::Grid => {
             for &y in &ys {
-                ops.push(Operation::new("m", vec![px(area.x0), py(y)]));
-                ops.push(Operation::new("l", vec![px(area.x1), py(y)]));
+                line((area.x0, y, area.x1, y), ops);
             }
             if bg.pattern == PatternStyle::Grid {
                 for &x in &xs {
-                    ops.push(Operation::new("m", vec![px(x), py(area.y0)]));
-                    ops.push(Operation::new("l", vec![px(x), py(area.y1)]));
+                    line((x, area.y0, x, area.y1), ops);
                 }
+            }
+            ops.push(Operation::new("S", vec![]));
+        }
+        PatternStyle::Isometric => {
+            for l in ductus_core::isometric_lines(bg.spacing, ruling.origin, ruling.area) {
+                line(l, ops);
             }
             ops.push(Operation::new("S", vec![]));
         }
@@ -150,7 +153,7 @@ fn pattern_ops(doc: &Document, area: Rect, scale: f64, ops: &mut Vec<Operation>)
             let r = 0.6;
             for &y in &ys {
                 for &x in &xs {
-                    let (cx, cy) = ((x - area.x0) * scale, (area.y1 - y) * scale);
+                    let (cx, cy) = ((x - sheet.x0) * scale, (sheet.y1 - y) * scale);
                     ops.push(Operation::new(
                         "re",
                         vec![n(cx - r), n(cy - r), n(2.0 * r), n(2.0 * r)],
@@ -308,7 +311,7 @@ pub fn ink_by_page(doc: &Document) -> Vec<crate::PageInk> {
 }
 
 /// The sheet a thing starting at `y` belongs to, like ink: the gap below a sheet still counts.
-pub(crate) fn sheet_at(sheets: &[(f64, f64, f64, f64)], y: f64) -> Option<usize> {
+pub fn sheet_at(sheets: &[(f64, f64, f64, f64)], y: f64) -> Option<usize> {
     sheets
         .iter()
         .position(|&(_, top, _, h)| y < top + h + SHEET_GAP / 2.0)
@@ -465,7 +468,8 @@ mod tests {
         let ink = pixmap.pixel(150, 100).unwrap().demultiply();
         assert!(ink.red() < 80, "ink at (150, 100)");
         // Lines start below the heading room (25 mm), one every 30 units.
-        let (top, left) = a5.ruled_margins().unwrap();
+        let ruling = a5.ruling((0.0, 0.0, w, h));
+        let (top, left) = (ruling.origin.1, ruling.marks[0].0);
         // The pixmap is in page units, like the margins.
         let y = (top + 30.0).round() as u32;
         let line = pixmap.pixel(150, y).unwrap().demultiply();
@@ -478,5 +482,46 @@ mod tests {
             margin.red() > margin.blue() + 20,
             "the red margin line at x = {x}"
         );
+    }
+
+    #[test]
+    fn every_template_shows_in_the_pdf() {
+        if crate::engine().is_err() {
+            return;
+        }
+        // Darkness of the ink-coloured pattern along a column and a row of the sheet.
+        let marked = |pattern| {
+            let settings = PageSettings {
+                kind: PageKind::Paper {
+                    size: PaperSize::A5,
+                    orientation: Orientation::Portrait,
+                },
+                background: ductus_core::PageBackground {
+                    pattern,
+                    spacing: 30.0,
+                    ..ductus_core::PageBackground::default()
+                },
+            };
+            let doc = Document::with_contents(settings, []);
+            let file = crate::PdfFile::open(export_notes(&doc, &|_| None).unwrap()).unwrap();
+            let (w, h) = file.page_sizes()[0];
+            let mut pixmap = tiny_skia::Pixmap::new(w.ceil() as u32, h.ceil() as u32).unwrap();
+            file.render_into(0, &mut pixmap, (0.0, 0.0), 1.0).unwrap();
+            let dark = |x: u32, y: u32| pixmap.pixel(x, y).unwrap().green() < 235;
+            // Neighbouring dark pixels are one line.
+            let lines = |on: Vec<bool>| on.windows(2).filter(|w| !w[0] && w[1]).count();
+            (
+                lines((0..pixmap.height()).map(|y| dark(300, y)).collect()),
+                lines((0..pixmap.width()).map(|x| dark(x, 400)).collect()),
+            )
+        };
+        // Every paper sheet has the red margin line.
+        assert_eq!(marked(PatternStyle::Blank), (0, 1));
+        let staves = marked(PatternStyle::Music).0;
+        assert!(staves >= 5 && staves % 5 == 0, "{staves} staff lines");
+        let (rows, columns) = marked(PatternStyle::Cornell);
+        assert!(rows > 10 && columns >= 1, "{rows} rows, {columns} columns");
+        let (_, slanted) = marked(PatternStyle::Isometric);
+        assert!(slanted > 20, "{slanted} lines across");
     }
 }

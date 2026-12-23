@@ -16,7 +16,9 @@ const KEY_WIDTH: &str = "DuctusWidth";
 const KEY_LINE: &str = "DuctusLine";
 const KEY_BASE: &str = "DuctusBase";
 
+mod lines;
 mod objects;
+pub use lines::{ReadLine, read_lines};
 pub use objects::{PageObject, PlacedObject, read_objects};
 
 #[derive(Debug, Clone)]
@@ -460,16 +462,17 @@ fn add_annotation(
 }
 
 pub(crate) fn write_ink(bytes: &[u8], ink: &[PageInk]) -> Result<Vec<u8>, Error> {
-    write_annotations(bytes, ink, &[], &[])
+    write_annotations(bytes, ink, &[], &[], &[])
 }
 
-/// Our ink, text boxes, formulas and pictures replace the ones saved before, in one update.
+/// Our ink, text boxes, formulas, pictures and the text read from ink replace the ones saved before, in one update.
 /// `text_layer` is a PDF with a page per page of this one and the text boxes laid out on it;
 /// without it they are set in plain Helvetica.
 pub fn write_annotations(
     bytes: &[u8],
     ink: &[PageInk],
     objects: &[PlacedObject],
+    lines: &[ReadLine],
     text_layer: &[u8],
 ) -> Result<Vec<u8>, Error> {
     let base_len = base_length(bytes);
@@ -496,7 +499,10 @@ pub fn write_annotations(
             .collect();
         let new_ink: Vec<&PageInk> = ink.iter().filter(|i| i.page == index).collect();
         let new_objects: Vec<&PlacedObject> = objects.iter().filter(|o| o.page == index).collect();
-        if kept.len() == existing.len() && new_ink.is_empty() && new_objects.is_empty() {
+        let new_lines: Vec<&ReadLine> = lines.iter().filter(|l| l.page == index).collect();
+        let had_lines = prev.get_dictionary(page)?.has(lines::KEY_LINES.as_bytes());
+        let changed = kept.len() < existing.len() || had_lines;
+        if !changed && new_ink.is_empty() && new_objects.is_empty() {
             continue;
         }
         let geometry = PageGeometry::of(&prev, page);
@@ -520,9 +526,9 @@ pub fn write_annotations(
                 form,
             )?);
         }
-        inc.new_document
-            .get_dictionary_mut(page)?
-            .set("Annots", Object::Array(annots));
+        let dict = inc.new_document.get_dictionary_mut(page)?;
+        dict.set("Annots", Object::Array(annots));
+        lines::set_lines(dict, &new_lines);
     }
     inc.new_document
         .trailer
