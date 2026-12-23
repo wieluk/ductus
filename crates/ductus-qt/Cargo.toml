@@ -43,6 +43,8 @@ tempfile = "3"
 
 [build-dependencies]
 cxx-qt-build = "0.10"
+# Only here to stay on the release that belongs to cxx above.
+cxx-gen = "=0.7.198"
 # Its QResourceFile names a compiled translation inside the resources.
 qt-build-utils = "0.10"
 
