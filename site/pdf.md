@@ -38,4 +38,4 @@ pages have no text to select.
 
 - **File, Export PDF…** saves the open page as a PDF.
 - **Export as PDF…** in the menu of a notebook or section exports all of its pages into one PDF.
-- **File, Print…** prints the open page. This is not available on Android.
+- **File, Print…** prints the open page. This is not available on Android and iPad.

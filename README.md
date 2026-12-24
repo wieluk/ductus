@@ -1,6 +1,6 @@
 # Ductus
 
-Handwritten notebooks for pen and touch, on Linux, Windows and Android.
+Handwritten notebooks for pen and touch, on Linux, Windows, Android and iPad.
 
 ![Physics notes with drawings and formulas](site/public/screenshots/notes.webp)
 
@@ -24,6 +24,8 @@ Download the file for your system from [Releases](https://github.com/wieluk/duct
 - **Linux:** `flatpak install --user Ductus-<version>-linux-x86_64.flatpak` (ARM: `linux-aarch64`)
 - **Windows:** run `Ductus-<version>-windows-x64-setup.exe` (ARM: `windows-arm64`)
 - **Android:** open `Ductus-<version>-android-arm64.apk` and allow the install
+- **iPad (experimental):** install `Ductus-<version>-ios-arm64.ipa` with your own Apple ID,
+  [step by step](https://wieluk.github.io/ductus/docs/getting-started#install-on-an-ipad)
 
 Ductus tells you when a new version is out.
 

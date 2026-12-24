@@ -1,6 +1,6 @@
 # Ductus documentation
 
-Ductus is an app for handwritten notebooks with pen and touch, on Linux, Windows and Android.
+Ductus is an app for handwritten notebooks with pen and touch, on Linux, Windows, Android and iPad.
 
 ![Physics notes with drawings and formulas](/screenshots/notes.webp)
 

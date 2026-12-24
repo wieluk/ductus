@@ -10,12 +10,29 @@ Download the file for your system from the
 | Linux | `.flatpak` | `flatpak install --user Ductus-<version>-linux-x86_64.flatpak`. On ARM, take `linux-aarch64`. |
 | Windows | `-setup.exe` | `windows-x64` for most PCs, `windows-arm64` for PCs with a Snapdragon or other ARM processor. Needs no administrator rights. |
 | Android | `.apk` | For 64-bit ARM devices. Android asks you to allow the install. |
+| iPad | `.ipa` | Experimental, needs iPadOS 17. See [Install on an iPad](#install-on-an-ipad). |
 
 On Linux you can also install from the Ductus repository:
 
 ```bash
 flatpak install --user https://wieluk.github.io/ductus/repo/ductus.flatpakref
 ```
+
+### Install on an iPad
+
+Ductus isn't in the App Store. You install it with your own Apple ID; a free one is enough. One of
+these tools does it:
+
+- **[Sideloadly](https://sideloadly.io)** on a Windows PC or Mac: connect the iPad, choose the
+  `.ipa` file and start.
+- **[SideStore](https://sidestore.io)** on the iPad itself: needs a computer only to set it up, then
+  opens the `.ipa` file.
+
+If the iPad doesn't open Ductus at first, turn on **Settings, Privacy & Security, Developer Mode**
+and trust your Apple ID in **Settings, General, VPN & Device Management**.
+
+With a free Apple ID, Apple lets an app run for **7 days**. Then it doesn't open until the tool
+refreshes it, and both tools can do that for you. Your notes stay.
 
 ## First start
 
@@ -41,6 +58,11 @@ On Android, Ductus asks once whether to keep notes in **Documents/Ductus**. This
 
 If you kept them in the app, **Settings, Library, Move them to Documents** moves them later.
 
+## Where an iPad keeps notes
+
+Notes are in the app's own folder. The Files app shows it under **On My iPad, Ductus**. Deleting
+Ductus deletes them too, so copy them somewhere else first.
+
 ## Updates
 
 Ductus looks for a new version when it starts and once a day, and offers each one once. Nothing
@@ -49,6 +71,7 @@ installs before you agree.
 - **Flatpak**: updates come from the Ductus repository.
 - **Windows installer**: the update downloads and installs itself.
 - **Android**: the update downloads, then Android asks before installing it.
+- **iPad**: Ductus opens the download page. Install the new `.ipa` file over the old app.
 
 The check asks GitHub for the newest release and sends nothing else. Turn it off in
 **Settings, About**.
