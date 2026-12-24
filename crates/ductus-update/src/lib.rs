@@ -131,7 +131,8 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_body(Some(Duration::from_secs(600)))
-        .user_agent(concat!("Ductus/", env!("CARGO_PKG_VERSION")))
+        // GitHub wants a name; the version or system is nobody's business.
+        .user_agent("Ductus")
         .https_only(!TEST_FEEDS.load(Ordering::Relaxed))
         .build()
         .into()
