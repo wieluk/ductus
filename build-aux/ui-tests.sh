@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs tests/ui/*.uitest against the app on the offscreen platform; screenshots go to target/ui-shots.
+# Windows has its own: build-aux/windows/ui-tests.ps1.
 #   ui-tests.sh [path/to/ductus] [script-glob]   (a build with --features test-hooks)
 set -euo pipefail
 
@@ -11,17 +12,12 @@ fi
 if [ -z "${DUCTUS_ONNXRUNTIME:-}" ] && [ -d target/onnxruntime/lib ]; then
   export DUCTUS_ONNXRUNTIME=$PWD/target/onnxruntime/lib
 fi
-# Windows' offscreen platform finds no fonts unless pointed at them.
-if [ -n "${WINDIR:-}" ]; then
-  export QT_QPA_FONTDIR="$WINDIR\\Fonts"
-fi
 failed=0
 for script in tests/ui/${2:-*}.uitest; do
   name=$(basename "$script" .uitest)
   shots=target/ui-shots/$name
   rm -rf "$shots"
   sandbox=$(mktemp -d)
-  command -v cygpath > /dev/null && sandbox=$(cygpath -m "$sandbox")
   # `# env: NAME=VALUE` lines in a script set the app's environment.
   script_env=()
   while IFS= read -r line; do script_env+=("$line"); done < <(sed -n 's/^# env: //p' "$script")

@@ -65,11 +65,9 @@ if (-not $SkipTests) {
     Copy-Item target\release\ductus-test.exe $app\
     $qtTest = -not (Test-Path $app\Qt6Test.dll)
     if ($qtTest) { Copy-Item "$env:QT_ROOT_DIR\bin\Qt6Test.dll" $app\ }
-    & $bash build-aux/ui-tests.sh target/windows/Ductus/ductus-test.exe
-    $failed = $LASTEXITCODE
+    & "$PSScriptRoot\ui-tests.ps1" $app\ductus-test.exe
     Remove-Item $app\ductus-test.exe
     if ($qtTest) { Remove-Item $app\Qt6Test.dll }
-    if ($failed -ne 0) { throw "UI tests failed" }
 }
 
 if ($NoPackage) { exit 0 }
