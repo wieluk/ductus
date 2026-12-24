@@ -111,7 +111,7 @@ fn page_annotations(doc: &Document, page: ObjectId) -> Vec<(&Object, Option<&Dic
 fn is_ours(annotation: &(&Object, Option<&Dictionary>)) -> bool {
     annotation
         .1
-        .is_some_and(|d| d.has(KEY_INK) || d.has(objects::KEY_OBJECT))
+        .is_some_and(|d| d.has(KEY_INK) || d.has(objects::KEY_DRAWN))
 }
 
 /// The page's annotations without ours, if there were any of ours.

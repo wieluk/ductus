@@ -7,16 +7,14 @@ use super::{color_object, color_of, page_annotations};
 use crate::PdfImage;
 use crate::content::{draw, fill, numbers, picture_at};
 use crate::overlay::PageForm;
-use crate::tree::{
-    PageGeometry, PageParts, dictionary_at, number_at, rect_object, resolve, text_at,
-};
+use crate::tree::{PageGeometry, PageParts, number_at, rect_object, resolve, text_at};
 use ductus_core::{Image, Item, MathBox, Png, StrokeId, TextBox, UNITS_PER_POINT};
 use ductus_ink::{item_box, item_rect};
 use kurbo::{Affine, Rect, Size};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use tiny_skia::{ColorU8, IntSize, Pixmap};
 
-pub(super) const KEY_OBJECT: &[u8] = b"DuctusObject";
+const KEY_OBJECT: &[u8] = b"DuctusObject";
 const KEY_SOURCE: &[u8] = b"DuctusSource";
 const KEY_SYNTAX: &[u8] = b"DuctusSyntax";
 const KEY_SCALE: &[u8] = b"DuctusScale";
@@ -25,7 +23,7 @@ const KEY_BOX: &[u8] = b"DuctusBox";
 /// Clockwise degrees it is turned about its centre, if it is.
 const KEY_ANGLE: &[u8] = b"DuctusAngle";
 /// On an annotation: the content stream of the page that draws the object.
-const KEY_DRAWN: &[u8] = b"DuctusDrawn";
+pub(super) const KEY_DRAWN: &[u8] = b"DuctusDrawn";
 /// On an annotation: a picture's image.
 const KEY_IMAGE: &[u8] = b"DuctusImage";
 /// Marks the stream before the page's own content, which only saves the graphics state.
@@ -318,20 +316,6 @@ fn annotation(page: ObjectId, rect: Rect, local: Rect, item: &Item) -> Dictionar
     annot
 }
 
-/// The image of a picture; files from before `KEY_IMAGE` have it in the annotation's appearance.
-fn picture_image<'a>(doc: &'a Document, annot: &'a Dictionary) -> Option<&'a Stream> {
-    let stream = |dict: &'a Dictionary, key: &[u8]| {
-        let object = resolve(doc, dict.get(key).ok()?)?;
-        object.as_stream().ok()
-    };
-    if annot.has(KEY_IMAGE) {
-        return stream(annot, KEY_IMAGE);
-    }
-    let form = stream(dictionary_at(doc, annot, b"AP")?, b"N")?;
-    let resources = dictionary_at(doc, &form.dict, b"Resources")?;
-    stream(dictionary_at(doc, resources, b"XObject")?, b"Im0")
-}
-
 /// Nothing beyond `most` bytes: a few bytes can unpack to gigabytes.
 fn unpacked(stream: &Stream, most: usize) -> Option<Vec<u8>> {
     if stream.dict.has(b"Filter") {
@@ -343,7 +327,7 @@ fn unpacked(stream: &Stream, most: usize) -> Option<Vec<u8>> {
 
 /// A picture annotation's image as PNG.
 fn picture_png(doc: &Document, annot: &Dictionary) -> Option<Png> {
-    let image = picture_image(doc, annot)?;
+    let image = resolve(doc, annot.get(KEY_IMAGE).ok()?)?.as_stream().ok()?;
     let side = |key| u32::try_from(image.dict.get(key).ok()?.as_i64().ok()?).ok();
     let size = IntSize::from_wh(side(b"Width")?, side(b"Height")?)?;
     let pixels = size.width() as usize * size.height() as usize;
@@ -420,7 +404,7 @@ fn read_object(doc: &Document, dict: &Dictionary) -> Option<(Item, Png)> {
 pub(super) fn read(doc: &Document, page: ObjectId, index: usize) -> Vec<PlacedObject> {
     let contents = PageParts::of(doc, page).contents;
     // One whose stream is gone became page content, and is no longer an object.
-    let editable = |d: &&Dictionary| d.get(KEY_DRAWN).map_or(true, |s| contents.contains(s));
+    let editable = |d: &&Dictionary| d.get(KEY_DRAWN).is_ok_and(|s| contents.contains(s));
     page_annotations(doc, page)
         .iter()
         .filter_map(|a| a.1)
@@ -439,7 +423,7 @@ pub(super) fn read(doc: &Document, page: ObjectId, index: usize) -> Vec<PlacedOb
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::{page_ids, resources};
+    use crate::tree::{dictionary_at, page_ids, resources};
     use crate::{Additions, read_saved, write_annotations};
     use ductus_core::Rgba;
 
@@ -624,6 +608,28 @@ mod tests {
         assert!(read(&bytes).is_empty());
         let shown = shown(&bytes);
         assert!(content(&shown, 1).contains("Zebra"));
+    }
+
+    #[test]
+    fn an_object_ductus_cannot_read_stays_in_the_pdf() {
+        let pdf = crate::testpdf::make_pdf(&[(595.0, 842.0, 0)]);
+        let mut doc = Document::load_mem(&pdf).unwrap();
+        let page = page_ids(&doc)[0];
+        let foreign = dictionary! { "Type" => "Annot", KEY_OBJECT => "picture" };
+        let foreign = doc.add_object(foreign);
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("Annots", vec![foreign.into()]);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        assert!(read(&bytes).is_empty());
+        let saved = write_all(&bytes, &[text_at(0, "Zebra")], &[]);
+        assert_eq!(read(&saved), [text_at(0, "Zebra")]);
+        for pdf in [&saved, &shown(&saved)] {
+            let doc = Document::load_mem(pdf).unwrap();
+            let annots = page_annotations(&doc, page_ids(&doc)[0]);
+            assert!(annots.iter().any(|a| !a.1.unwrap().has(KEY_DRAWN)));
+        }
     }
 
     #[test]
