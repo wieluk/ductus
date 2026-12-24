@@ -118,6 +118,8 @@ QStringList openable(const rust::Vec<rust::String> &files)
 
 std::int32_t run_app(rust::Str program, rust::Vec<rust::String> files)
 {
+    // ONNX Runtime, which reads handwriting, would otherwise report to Microsoft.
+    qputenv("ORT_DISABLE_TELEMETRY", "1");
     // Qt for Android looks for its plugins next to argv[0], the app's library.
     static std::string arg0 = program.empty() ? std::string("ductus") : std::string(program);
     static int argc = 1;

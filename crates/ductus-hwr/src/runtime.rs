@@ -27,7 +27,9 @@ fn load() -> Result<Environment, String> {
     for path in ductus_core::library_paths("onnxruntime", "DUCTUS_ONNXRUNTIME") {
         match ort::init_from(&path) {
             Ok(builder) => {
-                return builder.with_name("ductus").build().map_err(err);
+                // Microsoft's builds report to it by default; app.cpp turns off the rest.
+                let builder = builder.with_name("ductus").with_telemetry(false);
+                return builder.build().map_err(err);
             }
             Err(e) => errors.push(e.to_string()),
         }
