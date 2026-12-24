@@ -286,6 +286,7 @@ Rectangle {
                 }
                 RibbonButton {
                     objectName: "fileOpenLibrary"
+                    visible: AppController.canChooseLibrary
                     iconName: "folder-open"
                     text: qsTr("Library…")
                     tip: qsTr("Choose the folder your notebooks live in")

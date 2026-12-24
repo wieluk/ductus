@@ -1,0 +1,51 @@
+name: Build for iOS
+description: Builds the unsigned .ipa, or tests the app in the iPad simulator, with build-aux/ios.
+inputs:
+  sdk:
+    description: device or simulator
+    default: device
+  qt-version:
+    description: Qt for iOS and the desktop Qt its tools need
+    # renovate: datasource=github-tags depName=qt/qtbase
+    default: "6.10.3"
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      with:
+        targets: ${{ inputs.sdk == 'simulator' && 'x86_64-apple-ios' || 'aarch64-apple-ios' }}
+    # Intel Macs compile slowly. Tags can only restore caches saved on main.
+    - if: inputs.sdk == 'simulator'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      with:
+        shared-key: ios-simulator
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+        cache-on-failure: true
+    # Not cached: Qt for iOS would take a third of GitHub's 10 GB from the other platforms.
+    - shell: bash
+      env:
+        QT_VERSION: ${{ inputs.qt-version }}
+      run: |
+        # renovate: datasource=pypi depName=aqtinstall
+        pipx install aqtinstall==3.3.0
+        aqt install-qt mac desktop "$QT_VERSION" clang_64 -O "$RUNNER_TEMP/Qt"
+        aqt install-qt mac ios "$QT_VERSION" ios -O "$RUNNER_TEMP/Qt"
+    # Tests don't need the slow optimizations.
+    - if: inputs.sdk == 'simulator'
+      shell: bash
+      run: |
+        {
+          echo "TEST_HOOKS=1"
+          echo "CARGO_PROFILE_RELEASE_LTO=off"
+          echo "CARGO_PROFILE_RELEASE_OPT_LEVEL=1"
+        } >> "$GITHUB_ENV"
+    - shell: bash
+      env:
+        SDK: ${{ inputs.sdk }}
+        QT_VERSION: ${{ inputs.qt-version }}
+      run: |
+        QT_IOS=$RUNNER_TEMP/Qt/$QT_VERSION/ios QT_HOST=$RUNNER_TEMP/Qt/$QT_VERSION/macos \
+          build-aux/ios/build-app.sh "$SDK"
+    - if: inputs.sdk == 'simulator'
+      shell: bash
+      run: build-aux/ios/simulator-test.sh

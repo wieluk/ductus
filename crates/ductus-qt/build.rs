@@ -55,12 +55,14 @@ fn main() {
         println!("cargo:rustc-link-lib=shell32");
         println!("cargo:rustc-link-lib=ole32");
     }
-    // Android has no printing, and runs one copy of an app by itself.
-    if target_os != "android" {
+    // Android and iOS run one copy of an app by themselves; printing there isn't done yet.
+    let mobile = ["android", "ios"].contains(&target_os.as_str());
+    if !mobile {
         builder = builder
             .qt_module("PrintSupport")
             .cpp_files(["cpp/singleinstance.h", "cpp/singleinstance.cpp"]);
-    } else {
+    }
+    if target_os == "android" {
         link_android_qt_libraries();
     }
     let version = format!("\"{}\"", env!("CARGO_PKG_VERSION"));
@@ -72,7 +74,7 @@ fn main() {
                 cc.include(dir);
             }
             cc.define("DUCTUS_VERSION", version.as_str());
-            if target_os == "android" {
+            if mobile {
                 cc.define("DUCTUS_NO_PRINTING", None);
             }
             if target_os == "linux" {

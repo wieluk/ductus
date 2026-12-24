@@ -1,0 +1,22 @@
+# Downloads the reader for handwriting and reads a word with it.
+wait 1000
+pen p=0.6 300,300 300,360
+pen p=0.6 300,330 330,330
+pen p=0.6 330,300 330,360
+pen p=0.6 380,300 350,300 350,360 380,360
+pen p=0.6 350,330 375,330
+pen p=0.6 400,300 400,360 430,360
+pen p=0.6 450,300 450,360 480,360
+click-item pageToText
+wait 500
+click-item model_text
+wait 45000
+expect-text model_text Remove
+shot model
+click-item settingsClose
+click-item pageToText
+wait 20000
+shot text
+key Escape
+# Nobody pressed Save.
+expect-in-file My Notebook/First page.svg | ELL

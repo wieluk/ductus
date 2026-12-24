@@ -28,8 +28,9 @@ pub fn run() -> i32 {
     ffi::qobject::run_app("", files)
 }
 
-/// Qt's Android loader calls this with the path of this library as argv[0].
-#[cfg(target_os = "android")]
+/// Qt's start-up code calls this on phones and tablets; Android's passes the path of this library
+/// as argv[0].
+#[cfg(any(target_os = "android", target_os = "ios"))]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn main(argc: i32, argv: *const *const std::ffi::c_char) -> i32 {
@@ -41,6 +42,6 @@ pub extern "C" fn main(argc: i32, argv: *const *const std::ffi::c_char) -> i32 {
     } else {
         String::new()
     };
-    // Files to open come in Android intents, which app.cpp reads.
+    // Files to open come from the system, not as arguments.
     ffi::qobject::run_app(&program, Vec::new())
 }

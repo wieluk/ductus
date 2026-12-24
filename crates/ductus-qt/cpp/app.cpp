@@ -21,7 +21,7 @@
 #include <QJniObject>
 #include <QtCore/qcoreapplication_platform.h>
 #include <QtCore/private/qjnihelpers_p.h>
-#else
+#elif !defined(Q_OS_IOS)
 #include "ductus-qt/cpp/singleinstance.h"
 #endif
 #if defined(Q_OS_WIN)
@@ -34,8 +34,8 @@ using namespace Qt::StringLiterals;
 
 bool softwareRendering()
 {
-#if defined(Q_OS_ANDROID)
-    // Android still shows frames through OpenGL ES, which fails with Qt's software renderer.
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+    // Both still show frames through the graphics chip, which fails with Qt's software renderer.
     return false;
 #else
     return QSettings().value(u"display/software"_s, false).toBool();
@@ -137,7 +137,7 @@ std::int32_t run_app(rust::Str program, rust::Vec<rust::String> files)
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, configDir);
     }
     QStringList opened = openable(files);
-#if !defined(Q_OS_ANDROID)
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     // Two copies would each save the same open pages over the other's.
     SingleInstance instance;
     if (!instance.claim(opened))
@@ -181,7 +181,7 @@ std::int32_t run_app(rust::Str program, rust::Vec<rust::String> files)
         for (const QString &file : opened)
             Q_EMIT controller->openRequested(file);
     });
-#if !defined(Q_OS_ANDROID)
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     auto *mainWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     QObject::connect(&instance, &SingleInstance::activationRequested, mainWindow,
                      [mainWindow, controller](const QString &token, const QStringList &forwarded) {

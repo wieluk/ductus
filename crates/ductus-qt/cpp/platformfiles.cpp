@@ -1,5 +1,6 @@
 #include "ductus-qt/cpp/platformfiles.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -7,7 +8,6 @@
 #include <QUrl>
 
 #if defined(Q_OS_ANDROID)
-#include <QCoreApplication>
 #include <QtCore/qcoreapplication_platform.h>
 #include <QJniEnvironment>
 #include <QJniObject>
@@ -201,10 +201,20 @@ void moveToBack() {}
 
 QString sharedLibraryPath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + u"/Ductus"_s;
+    const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    return canChooseLibrary() ? documents + u"/Ductus"_s : documents;
 }
 
 #endif
+
+bool canChooseLibrary()
+{
+#if defined(Q_OS_IOS)
+    return false;
+#else
+    return true;
+#endif
+}
 
 bool insideApp(const QString &path)
 {
@@ -226,6 +236,9 @@ QString displayPath(const QString &path)
     if (path.startsWith(storage))
         return path.mid(storage.size());
     return path;
+#elif defined(Q_OS_IOS)
+    Q_UNUSED(path);
+    return QCoreApplication::translate("PlatformFiles", "Ductus in the Files app");
 #else
     return QDir::toNativeSeparators(path);
 #endif

@@ -34,6 +34,7 @@ Dialog {
     padding: 0
     /// Phones: sections in a strip on top, labels above their controls.
     readonly property bool narrow: window.width < 600
+    readonly property bool mobile: ["android", "ios"].includes(Qt.platform.os)
     width: narrow ? window.width - 16 : Math.min(780, window.width - 40)
     height: narrow ? window.height - 24 : Math.min(580, window.height - 60)
 
@@ -627,13 +628,13 @@ Dialog {
                     values: [false, true]
                 }
                 Heading {
-                    visible: Qt.platform.os !== "android"
+                    visible: !dialog.mobile
                     text: qsTr("Drawing")
                     help: "graphics"
                 }
                 Toggle {
                     objectName: "softwareRendering"
-                    visible: Qt.platform.os !== "android"
+                    visible: !dialog.mobile
                     label: qsTr("Draw without the graphics card")
                     hint: qsTr("Slower, but right where a graphics driver shows Ductus garbled. Takes effect when Ductus starts again.")
                     on: AppController; key: "softwareRendering"
@@ -651,13 +652,14 @@ Dialog {
                     spacing: 6
                     RibbonButton {
                         objectName: "settingsChangeLibrary"
+                        visible: AppController.canChooseLibrary
                         iconName: "folder-open"
                         text: qsTr("Choose another folder…")
                         onClicked: dialog.openFolderRequested()
                     }
                     RibbonButton {
                         objectName: "settingsShowLibrary"
-                        visible: Qt.platform.os !== "android"
+                        visible: !dialog.mobile
                         iconName: "export"
                         text: qsTr("Show in file manager")
                         onClicked: AppController.showInFolder("")
@@ -702,7 +704,7 @@ Dialog {
                     }
                     RibbonButton {
                         objectName: "settingsShowData"
-                        visible: Qt.platform.os !== "android"
+                        visible: !dialog.mobile
                         iconName: "folder-open"
                         text: qsTr("Show data folder")
                         onClicked: AppController.showLibraryData()

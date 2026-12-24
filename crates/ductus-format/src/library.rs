@@ -226,6 +226,10 @@ pub(crate) fn write_data(file: &Path, data: &impl Serialize) -> Result<(), Error
 
 /// Stable per library path; the search index uses it too.
 pub fn library_key(root: &Path) -> String {
+    // Every update moves an iOS app's folder, and Documents in it is the only library.
+    if cfg!(target_os = "ios") {
+        return "library".into();
+    }
     stable_key(&root.to_string_lossy())
 }
 

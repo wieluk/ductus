@@ -1,0 +1,7 @@
+# The update moved the app's folder: the page is open again, with its earlier version.
+wait 2000
+expect-text pageTitle Kept
+right-click-item row_Inbox/Kept
+click-item menuHistory
+expect-prop historyRestore0 visible true
+shot after

@@ -1692,6 +1692,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <source>Inside the app</source>
         <translation>In der App</translation>
     </message>
+    <message>
+        <source>Ductus in the Files app</source>
+        <translation>Ductus in der App „Dateien“</translation>
+    </message>
 </context>
 <context>
     <name>PresentBar</name>

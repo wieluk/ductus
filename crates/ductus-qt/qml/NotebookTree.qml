@@ -911,6 +911,7 @@ Rectangle {
             }
             RibbonButton {
                 objectName: "openLibrary"
+                visible: AppController.canChooseLibrary
                 iconName: "folder-open"
                 tip: qsTr("Open library folder…")
                 implicitHeight: 30

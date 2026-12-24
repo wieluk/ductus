@@ -1692,6 +1692,10 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <source>Inside the app</source>
         <translation>Dentro de la app</translation>
     </message>
+    <message>
+        <source>Ductus in the Files app</source>
+        <translation>Ductus en la app Archivos</translation>
+    </message>
 </context>
 <context>
     <name>PresentBar</name>

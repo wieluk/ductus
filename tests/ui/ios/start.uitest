@@ -1,0 +1,11 @@
+# The app starts, takes ink and shows a PDF.
+wait 2000
+shot start
+pen p=0.6 400,400 700,400
+wait 500
+expect-prop canvas canUndo true
+shot ink
+import-pdf annotate @ROOT@/tests/fixtures/lecture.pdf
+wait 2000
+expect-text pageTitle lecture
+shot pdf

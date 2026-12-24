@@ -1692,6 +1692,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <source>Inside the app</source>
         <translation>Dans l’application</translation>
     </message>
+    <message>
+        <source>Ductus in the Files app</source>
+        <translation>Ductus dans l’app Fichiers</translation>
+    </message>
 </context>
 <context>
     <name>PresentBar</name>

@@ -1685,6 +1685,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Inside the app</source>
         <translation>アプリ内</translation>
     </message>
+    <message>
+        <source>Ductus in the Files app</source>
+        <translation>「ファイル」アプリの Ductus</translation>
+    </message>
 </context>
 <context>
     <name>PresentBar</name>

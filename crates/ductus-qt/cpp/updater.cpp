@@ -6,7 +6,9 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#if QT_CONFIG(process)
 #include <QProcess>
+#endif
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSysInfo>
@@ -26,6 +28,18 @@
 using namespace Qt::StringLiterals;
 
 namespace {
+/// Starts a program that outlives this one; iOS has no such thing.
+bool startProgram(const QString &file, const QStringList &args)
+{
+#if QT_CONFIG(process)
+    return QProcess::startDetached(file, args);
+#else
+    Q_UNUSED(file);
+    Q_UNUSED(args);
+    return false;
+#endif
+}
+
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 // The sandbox updates itself through this portal; it never reaches the host's flatpak.
 const QString kPortal = u"org.freedesktop.portal.Flatpak"_s;
@@ -311,7 +325,7 @@ void Updater::runInstaller(const QString &file)
     const QStringList args{u"/SILENT"_s, u"/SUPPRESSMSGBOXES"_s,
                            u"/NORESTART"_s, u"/CLOSEAPPLICATIONS"_s,
                            allUsers ? u"/ALLUSERS"_s : u"/CURRENTUSER"_s};
-    if (!QProcess::startDetached(file, args)) {
+    if (!startProgram(file, args)) {
         setStatus(tr("The installer didn't start. Run it yourself: %1").arg(QDir::toNativeSeparators(file)));
         return;
     }
@@ -400,8 +414,8 @@ void Updater::restart()
 {
     // The portal starts the new version in a sandbox of its own, which outlives this one.
     if (m_channel == u"flatpak")
-        QProcess::startDetached(u"flatpak-spawn"_s, {u"--latest-version"_s, u"ductus"_s});
+        startProgram(u"flatpak-spawn"_s, {u"--latest-version"_s, u"ductus"_s});
     else
-        QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
+        startProgram(QCoreApplication::applicationFilePath(), {});
     QCoreApplication::quit();
 }

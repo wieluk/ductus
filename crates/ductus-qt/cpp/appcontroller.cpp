@@ -47,12 +47,20 @@ QString defaultLibraryPath()
     const QString env = qEnvironmentVariable("DUCTUS_LIBRARY");
     if (!env.isEmpty())
         return env;
+    if (!PlatformFiles::canChooseLibrary())
+        return PlatformFiles::sharedLibraryPath();
     const QString saved = QSettings().value(u"library/path"_s).toString();
     if (!saved.isEmpty())
         return saved;
     // On Android, notes stay inside the app until it may use shared storage.
     return PlatformFiles::hasSharedAccess() ? PlatformFiles::sharedLibraryPath()
                                             : PlatformFiles::privateLibraryPath();
+}
+
+/// What a library's settings are saved under.
+QString settingsKey(const QString &libraryPath)
+{
+    return PlatformFiles::canChooseLibrary() ? libraryPath : u"library"_s;
 }
 
 AppController::View viewOf(const CanvasEngine &engine)
@@ -151,9 +159,9 @@ AppController::AppController(QObject *parent)
     });
     // Only open folders are watched; catch up on the rest when we come back.
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-        // Android ends apps in the background without notice: what's typed must be on disk by then.
+        // Android and iOS end apps in the background without notice: what's typed must be on disk by then.
         if (state != Qt::ApplicationActive) {
-#if defined(Q_OS_ANDROID)
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
             if (m_active.canvas)
                 m_active.canvas->finishTextEditing();
 #endif
@@ -177,7 +185,7 @@ AppController::~AppController() = default;
 
 bool AppController::eventFilter(QObject *watched, QEvent *event)
 {
-#if !defined(Q_OS_ANDROID)
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     // Some systems (KWin before Plasma 6.3) don't focus the window a pen touches, so keys and
     // the pointer stay with the window the mouse last clicked. Asked right after the press, the
     // compositor grants it. A moment later, so systems that focus it themselves come first.
@@ -415,7 +423,7 @@ void AppController::openLibrary(const QString &pathOrUrl)
     const bool ok = attempt([&] { m_library.emplace(open_library(toStd(path), toStd(dataDir()))); });
     if (!ok)
         return;
-    if (!qEnvironmentVariableIsSet("DUCTUS_LIBRARY"))
+    if (PlatformFiles::canChooseLibrary() && !qEnvironmentVariableIsSet("DUCTUS_LIBRARY"))
         QSettings().setValue(u"library/path"_s, path);
     const QString starter = ensureStarterContent();
     refreshTree();
@@ -451,7 +459,7 @@ void AppController::openLibrary(const QString &pathOrUrl)
         return tabs;
     };
     const QVariantMap record =
-        QSettings().value(u"library/panes"_s).toMap().value(libraryPath()).toMap();
+        QSettings().value(u"library/panes"_s).toMap().value(settingsKey(libraryPath())).toMap();
     QString last;
     QStringList tabs = stored(record.value(u"first"_s).toMap(), &last);
     if (!starter.isEmpty()) {
@@ -497,6 +505,11 @@ void AppController::setSoftwareRendering(bool on)
         return;
     QSettings().setValue(u"display/software"_s, on);
     Q_EMIT softwareRenderingChanged();
+}
+
+bool AppController::canChooseLibrary() const
+{
+    return PlatformFiles::canChooseLibrary();
 }
 
 bool AppController::notesInsideApp() const
@@ -571,11 +584,11 @@ void AppController::storePanes()
     QSettings settings;
     QVariantMap panes = settings.value(u"library/panes"_s).toMap();
     if (m_active.tabs.isEmpty() && m_other.tabs.isEmpty())
-        panes.remove(libraryPath());
+        panes.remove(settingsKey(libraryPath()));
     else
-        panes.insert(libraryPath(), QVariantMap{{u"first"_s, firstActive ? active : other},
-                                                {u"second"_s, firstActive ? other : active},
-                                                {u"active"_s, firstActive ? 0 : 1}});
+        panes.insert(settingsKey(libraryPath()), QVariantMap{{u"first"_s, firstActive ? active : other},
+                                                             {u"second"_s, firstActive ? other : active},
+                                                             {u"active"_s, firstActive ? 0 : 1}});
     settings.setValue(u"library/panes"_s, panes);
 }
 

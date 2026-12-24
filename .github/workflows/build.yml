@@ -17,6 +17,9 @@ on:
       android:
         type: boolean
         default: true
+      ios:
+        type: boolean
+        default: true
       arm:
         description: Build Linux and Windows for ARM too
         type: boolean
@@ -162,3 +165,34 @@ jobs:
           name: ductus-android
           path: dist/*.apk
           if-no-files-found: error
+
+  ios:
+    if: inputs.ios
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [device, simulator]
+    # Qt for iOS only has simulator libraries for Intel.
+    runs-on: ${{ matrix.sdk == 'simulator' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: inputs.release
+        uses: ./.github/actions/stamp
+      - uses: ./.github/actions/build-ios
+        with:
+          sdk: ${{ matrix.sdk }}
+      - if: inputs.release && matrix.sdk == 'device'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ductus-ios
+          path: dist/*.ipa
+          if-no-files-found: error
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-shots-ios-${{ matrix.sdk }}
+          path: target/ui-shots
+          if-no-files-found: ignore

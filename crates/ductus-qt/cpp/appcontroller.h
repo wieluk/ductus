@@ -34,6 +34,7 @@ class AppController : public QObject
 
     Q_PROPERTY(QString libraryPath READ libraryPath NOTIFY libraryChanged)
     Q_PROPERTY(QString libraryDisplayPath READ libraryDisplayPath NOTIFY libraryChanged)
+    Q_PROPERTY(bool canChooseLibrary READ canChooseLibrary CONSTANT)
     /// Android: the notes are in the app's own folder, which uninstalling removes.
     Q_PROPERTY(bool notesInsideApp READ notesInsideApp NOTIFY libraryChanged)
     /// Draw without the graphics card; takes effect the next time Ductus starts.
@@ -115,6 +116,7 @@ public:
     void setCanvas(InkCanvas *canvas);
 
     Q_INVOKABLE void openLibrary(const QString &pathOrUrl);
+    bool canChooseLibrary() const;
     bool notesInsideApp() const;
     bool softwareRendering() const;
     void setSoftwareRendering(bool on);

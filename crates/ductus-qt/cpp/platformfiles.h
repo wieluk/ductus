@@ -17,11 +17,14 @@ QString displayName(const QString &fileOrUrl);
 /// A folder picked in the system's folder picker as a path, or "" if it has none.
 QString folderPath(const QString &pathOrUrl);
 
+/// Whether the library may be any folder. On iOS it is the app's Documents folder, shown in the
+/// Files app: its path changes with every update, and access to other folders ends with the app.
+bool canChooseLibrary();
 /// Whether notes may go to shared storage (Documents). Always true outside Android.
 bool hasSharedAccess();
 /// Asks for it: on Android 11 and later, the system's "All files access" page opens.
 void requestSharedAccess();
-/// Documents/Ductus in shared storage.
+/// Documents/Ductus in shared storage; on iOS the app's Documents folder.
 QString sharedLibraryPath();
 /// The library folder inside the app, removed with it: where notes go without shared access.
 QString privateLibraryPath();

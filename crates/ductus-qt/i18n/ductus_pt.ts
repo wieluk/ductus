@@ -1692,6 +1692,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <source>Inside the app</source>
         <translation>Dentro do app</translation>
     </message>
+    <message>
+        <source>Ductus in the Files app</source>
+        <translation>Ductus na app Ficheiros</translation>
+    </message>
 </context>
 <context>
     <name>PresentBar</name>

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the pinned ONNX Runtime library for PLATFORM into DEST/lib, checked against its digest.
-#   fetch-onnxruntime.sh linux-x64|linux-arm64|win-x64|win-arm64|android-arm64|android-x64 DEST
+#   fetch-onnxruntime.sh linux-x64|linux-arm64|win-x64|win-arm64|android-arm64|android-x64|ios DEST
+# For iOS it is a static library for devices and the simulator, which ios/build-app.sh links.
 # The handwriting recognizer loads it at runtime (crates/ductus-hwr/src/runtime.rs).
 set -euo pipefail
 
@@ -16,6 +17,9 @@ case $platform in
   win-arm64) file=onnxruntime-win-arm64-$version.zip; sha=5eacf4eb3bee0cc99e280ddef563c90c561de61b1e08809fe648922326e3ce50 ;;
   android-arm64 | android-x64) file=onnxruntime-android-$version.aar; sha=8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628
     base=https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$version ;;
+  # Not from Microsoft's download server for iOS, which is broken: microsoft/onnxruntime#34408.
+  ios) file=microsoft.ml.onnxruntime.$version.nupkg; sha=a9150bc2992cbbb6722070da9910e1ffa989a8bfc67bdd5bb8e745ca755641db
+    base=https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$version ;;
   *) echo "unknown platform $platform" >&2; exit 1 ;;
 esac
 [ -f "$dest/.$platform-$version" ] && exit 0
@@ -40,5 +44,9 @@ case $platform in
     # The Android archive comes without its license (MIT, the same text in every release).
     curl -sSfL -o "$dest/LICENSE" "https://raw.githubusercontent.com/microsoft/onnxruntime/v$version/LICENSE"
     echo "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c  $dest/LICENSE" | sha256sum -c - > /dev/null ;;
+  ios)
+    unzip -q -j "$tmp/$file" runtimes/ios/native/onnxruntime.xcframework.zip LICENSE -d "$tmp"
+    unzip -q -o "$tmp/onnxruntime.xcframework.zip" -x '*maccatalyst*' -d "$dest/lib"
+    cp "$tmp/LICENSE" "$dest/LICENSE" ;;
 esac
 touch "$dest/.$platform-$version"

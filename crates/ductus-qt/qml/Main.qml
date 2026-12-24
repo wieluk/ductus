@@ -53,7 +53,7 @@ ApplicationWindow {
     }
 
     // Smaller than the screen, so restoring from maximized visibly does something; Android always fills it.
-    readonly property bool mobile: Qt.platform.os === "android"
+    readonly property bool mobile: ["android", "ios"].includes(Qt.platform.os)
     width: mobile ? Screen.desktopAvailableWidth : Math.min(1280, Math.round(Screen.desktopAvailableWidth * 0.9))
     height: mobile ? Screen.desktopAvailableHeight : Math.min(820, Math.round(Screen.desktopAvailableHeight * 0.9))
     /// Saved: a window maximized when Ductus closed opens maximized again.

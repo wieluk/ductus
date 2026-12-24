@@ -1,0 +1,11 @@
+# A page to look for in after-update.uitest, in the library people have.
+wait 2000
+key Ctrl+W
+click-item noPageNewPage
+type Kept
+key Return
+wait 500
+pen p=0.6 400,400 700,400
+key Ctrl+S
+wait 1500
+shot before

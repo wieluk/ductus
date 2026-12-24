@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the pinned pdfium build for PLATFORM into DEST, checked against its digest.
-#   fetch-pdfium.sh linux-x64|linux-arm64|win-x64|win-arm64|android-arm64|android-x64 DEST
+#   fetch-pdfium.sh linux-x64|linux-arm64|win-x64|win-arm64|android-arm64|android-x64|
+#                   ios-device-arm64|ios-simulator-x64 DEST
 set -euo pipefail
 
 platform=$1
@@ -14,6 +15,8 @@ case $platform in
   win-arm64) sha=72514821b33ee659bbd7715ccfdd8764130045255a3220bf3081b2181d9a16de ;;
   android-arm64) sha=a6c7d074a41e049d61b6ca748fa87baed9da92db2e70f66e84cfd371db425aa3 ;;
   android-x64) sha=938d8a941e280c494900a64c81e9b3bb184a71774c02db9973d0040ac38c03b2 ;;
+  ios-device-arm64) sha=400b63b6dfca7c37a39b5dcc96d33c3d67827839ebfa755f4118fe15056fae31 ;;
+  ios-simulator-x64) sha=0dbd17e7f8d0adcd088cadfad094b629b90cf6532c02e474a78796f057918ad2 ;;
   *) echo "unknown platform $platform" >&2; exit 1 ;;
 esac
 [ -f "$dest/.$platform-$build" ] && exit 0

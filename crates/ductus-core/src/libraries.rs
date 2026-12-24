@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 /// Where a library the app ships may be: the file or folder that the environment variable `env`
-/// names (development, tests), next to the program (Windows), in ../lib (Flatpak), and last just
-/// its name, for the system's search path (Android's app libraries, system installs).
+/// names (development, tests), next to the program (Windows), in ../lib (Flatpak), a framework
+/// (iOS), and last just its name, for the system's search path (Android's app libraries, system installs).
 pub fn library_paths(name: &str, env: &str) -> Vec<PathBuf> {
     use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
     let file = format!("{DLL_PREFIX}{name}{DLL_SUFFIX}");
@@ -19,6 +19,7 @@ pub fn library_paths(name: &str, env: &str) -> Vec<PathBuf> {
     {
         out.push(dir.join(&file));
         out.push(dir.join("../lib").join(&file));
+        out.push(dir.join(format!("Frameworks/{name}.framework/{name}")));
     }
     out.retain(|path| path.exists());
     out.push(file.into());

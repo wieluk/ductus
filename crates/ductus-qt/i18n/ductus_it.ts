@@ -1692,6 +1692,10 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <source>Inside the app</source>
         <translation>Dentro l’app</translation>
     </message>
+    <message>
+        <source>Ductus in the Files app</source>
+        <translation>Ductus nell’app File</translation>
+    </message>
 </context>
 <context>
     <name>PresentBar</name>
