@@ -8,7 +8,7 @@ unmaintained = "workspace"
 yanked = "deny"
 ignore = [
   # quick-xml 0.38 only reads typst's bibliographies and syntax themes, never page data
-  # (pages go through quick-xml 0.42).
+  # (pages go through a newer one).
   { id = "RUSTSEC-2026-0194", reason = "typst's own data only" },
   { id = "RUSTSEC-2026-0195", reason = "typst's own data only" },
   # rkyv 0.7 only reads mitex's built-in command list.

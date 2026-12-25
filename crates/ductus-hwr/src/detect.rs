@@ -128,7 +128,7 @@ impl Patch {
             xy += (x - mx) * (y - my);
             xx += (x - mx) * (x - mx);
         }
-        let slope = (width > 4.0 * height && xx > 0.0).then(|| xy / xx);
+        let slope = (width > 4.0 * height && xx > 0.0).then_some(xy / xx);
         Self {
             pixels,
             width,
