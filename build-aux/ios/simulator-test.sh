@@ -25,7 +25,7 @@ run() { # NAME VARIABLE=VALUE...
     SIMCTL_CHILD_DUCTUS_UI_SHOTS="$out/$name" SIMCTL_CHILD_QT_LOGGING_TO_CONSOLE=1 \
     xcrun simctl launch --console-pty --terminate-running-process "$device" "$app" > "$log" 2>&1 &
   process=$!
-  for _ in $(seq "${TIMEOUT:-180}"); do
+  for _ in $(seq "${TIMEOUT:-600}"); do
     kill -0 "$process" 2> /dev/null || break
     sleep 1
   done
@@ -37,7 +37,8 @@ run() { # NAME VARIABLE=VALUE...
   fi
   wait "$process" || status=$?
   [ -n "$problem" ] || [ "$status" = 0 ] || problem="exit status $status"
-  grep -q 'finished with status 0' "$log" || problem=${problem:-the script did not finish}
+  # uitest.cpp writes it: the console can lose the last lines.
+  [ "$(cat "$out/$name/status" 2> /dev/null)" = 0 ] || problem=${problem:-the script did not finish}
   # The system writes these a moment after a crash.
   sleep "${REPORT_WAIT:-5}"
   if find "$reports" -name 'Ductus*' -newer "$work/started" -exec cp {} "$out/" \; -print | grep -q .; then

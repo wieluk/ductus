@@ -637,6 +637,13 @@ void startUiTest(QQuickWindow *window, const QString &scriptPath, const QString 
             }
         }
         std::fprintf(stderr, "[uitest] finished with status %d\n", status);
+#if defined(Q_OS_IOS)
+        // The simulator's console can lose the last lines.
+        QDir().mkpath(shotDir);
+        QFile result(shotDir + u"/status"_s);
+        if (result.open(QIODevice::WriteOnly))
+            result.write(QByteArray::number(status));
+#endif
         QCoreApplication::exit(status);
     });
 }
