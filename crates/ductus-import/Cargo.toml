@@ -17,7 +17,7 @@ flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 kurbo.workspace = true
 onenote_parser = { version = "2.1", features = ["onepkg"] }
-quick-xml = "0.42"
+quick-xml = "0.43"
 resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
 serde_json = "1"
 typed-path = "0.12"
