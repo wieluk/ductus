@@ -7,7 +7,7 @@ set -euo pipefail
 platform=$1
 dest=$2
 # renovate: datasource=github-releases depName=bblanchon/pdfium-binaries
-build=8218
+build=8230
 case $platform in
   linux-x64) sha=56a043d7a70a28d990a6dad6a72c84f7587d41c5ed763c830da58e06e3fcbc3b ;;
   linux-arm64) sha=5acb4dcb2110d5e9fbaea2c8ce2b604418e3ad3a2ca56802a880ae47856d3f4a ;;
