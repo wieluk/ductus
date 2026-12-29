@@ -167,6 +167,8 @@ pub mod qobject {
         h: f64,
         /// The match is between \u{1} and \u{2}.
         snippet: String,
+        /// Not what was looked for, but handwriting that was maybe misread; after all others.
+        similar: bool,
     }
 
     /// A `#tag`, without its sign, and how many pages have it.

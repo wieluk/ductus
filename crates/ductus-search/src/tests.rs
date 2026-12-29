@@ -311,3 +311,138 @@ fn open_todos_are_listed_until_ticked() {
     index.index_file(&lib, "Other/Plan", true).unwrap();
     assert!(todos(&index, "plan").is_empty());
 }
+
+/// Pages with a line of handwriting each, indexed.
+fn with_lines(lines: &[&str]) -> (tempfile::TempDir, Library, Index) {
+    let (dir, mut lib) = library();
+    for (i, line) in lines.iter().enumerate() {
+        write_page(&mut lib, &format!("Notes/{i}"), "nothing", line);
+    }
+    let mut index = Index::open(&dir.path().join("index.sqlite")).unwrap();
+    index.update(&lib, &AtomicBool::new(false), |_| ()).unwrap();
+    (dir, lib, index)
+}
+
+fn paths(hits: &[Hit]) -> Vec<&str> {
+    let mut paths: Vec<&str> = hits.iter().map(|h| h.path.as_str()).collect();
+    paths.sort_unstable();
+    paths
+}
+
+#[test]
+fn misread_words_are_suggested_apart_from_exact_ones() {
+    let (_dir, _lib, index) = with_lines(&[
+        "the Impertant part",
+        "an important part",
+        "an mportant and important part",
+        "an importaut, note",
+        "imported goods",
+    ]);
+    let similar = |query: &str, scope: Scope| index.similar(query, scope, 10).unwrap();
+    let exact = index.search("important", Scope::All, 10).unwrap();
+    assert_eq!(paths(&exact), ["Notes/1", "Notes/2"]);
+    let hits = similar(" Important ", Scope::All);
+    assert_eq!(paths(&hits), ["Notes/0", "Notes/3"]);
+    let hit = hits.iter().find(|h| h.path == "Notes/0").unwrap();
+    assert_eq!(hit.snippet, "the \u{1}Impertant\u{2} part");
+    assert_eq!(hit.kind, Kind::Ink);
+    assert_eq!(hit.rect, Some((10.0, 300.0, 250.0, 30.0)));
+
+    assert_eq!(
+        paths(&similar("important", Scope::Page("Notes/3"))),
+        ["Notes/3"]
+    );
+    assert!(similar("important", Scope::Page("Notes/1")).is_empty());
+    assert_eq!(index.similar("important", Scope::All, 1).unwrap().len(), 1);
+    assert!(
+        index
+            .similar("important", Scope::All, 0)
+            .unwrap()
+            .is_empty()
+    );
+    for scope in [Scope::Names, Scope::Todos] {
+        assert!(similar("important", scope).is_empty());
+    }
+    // Asked for more exactly, too short, no word, or a tag.
+    for query in [
+        "\"important\"",
+        "important part",
+        "import",
+        "impertant",
+        "#important",
+        "",
+    ] {
+        assert!(similar(query, Scope::All).is_empty(), "{query}");
+    }
+}
+
+#[test]
+fn only_unknown_words_of_handwriting_are_suggested() {
+    let (dir, mut lib, mut index) = with_lines(&[
+        // Words and a name one letter away from what is looked for.
+        "seven thousands of them",
+        "it was contented",
+        "Mr Harrisan came",
+        "#thousend things",
+    ]);
+    let similar = |index: &Index, query: &str| -> Vec<String> {
+        let hits = index.similar(query, Scope::All, 10).unwrap();
+        hits.into_iter().map(|h| h.path).collect()
+    };
+    assert!(similar(&index, "thousand").is_empty());
+    assert!(similar(&index, "contented").is_empty());
+    // A name isn't corrected, as names are spelled in many ways.
+    assert!(similar(&index, "Harrison").is_empty());
+    assert!(similar(&index, "elephants").is_empty());
+
+    // What was typed is as it was meant.
+    write_page(
+        &mut lib,
+        "Notes/thousend",
+        "a thousend and $thousend$\n\n- [ ] thousend",
+        "x",
+    );
+    index.update(&lib, &AtomicBool::new(false), |_| ()).unwrap();
+    assert!(similar(&index, "thousand").is_empty());
+    write_page(&mut lib, "Notes/ink", "", "a thousend");
+    index.update(&lib, &AtomicBool::new(false), |_| ()).unwrap();
+    assert_eq!(similar(&index, "thousand"), ["Notes/ink"]);
+
+    // Without a dictionary there is only what matches.
+    index.words = similar::Words::none();
+    assert!(similar(&index, "thousand").is_empty());
+    assert_eq!(index.search("thousands", Scope::All, 10).unwrap().len(), 1);
+    drop(dir);
+}
+
+#[test]
+fn suggestions_stay_quick_in_big_notebooks() {
+    let (_dir, lib, mut index) = with_lines(&[]);
+    // Half of the word is on every line, also of long texts that aren't handwriting.
+    let entry = |kind, text: String| Entry {
+        kind,
+        text,
+        page: None,
+        rect: None,
+    };
+    let long = "national nations rational ".repeat(100);
+    for page in 0..200 {
+        let mut contents = Contents::default();
+        contents.entries.push(entry(Kind::Pdf, long.clone()));
+        let line = |i| entry(Kind::Ink, format!("line {i} of the national nations"));
+        contents.entries.extend((0..200).map(line));
+        index
+            .set_contents(&format!("Big/{page}"), 1, &contents)
+            .unwrap();
+    }
+    let mut last = Contents::default();
+    let text = "the internationel law".to_owned();
+    last.entries.push(entry(Kind::Ink, text));
+    index.set_contents("Last", 1, &last).unwrap();
+    let start = std::time::Instant::now();
+    let hits = index.similar("international", Scope::All, 10).unwrap();
+    // The most recent are looked at first, and it ends in time.
+    assert_eq!(paths(&hits), ["Last"]);
+    assert!(start.elapsed() < std::time::Duration::from_secs(1));
+    drop(lib);
+}

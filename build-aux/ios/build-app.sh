@@ -63,6 +63,7 @@ mkdir -p "$build/Ductus.app/licenses"
 cp LICENSE "$build/Ductus.app/licenses/ductus.txt"
 cp "$build/pdfium/LICENSE" "$build/Ductus.app/licenses/pdfium.txt"
 cp "$root/target/ios/onnxruntime/LICENSE" "$build/Ductus.app/licenses/onnxruntime.txt"
+cp "$root/crates/ductus-search/words/LICENSE" "$build/Ductus.app/licenses/words.txt"
 
 # Whoever installs it signs it with their own Apple ID.
 if [ "$1" = device ]; then

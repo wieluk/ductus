@@ -2306,6 +2306,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <source>No open to-dos.</source>
         <translation>Keine offenen Aufgaben.</translation>
     </message>
+    <message>
+        <source>Similar handwriting, maybe misread</source>
+        <translation>Ähnliche Handschrift, vielleicht falsch gelesen</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

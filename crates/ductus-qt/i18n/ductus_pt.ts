@@ -2306,6 +2306,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <source>No open to-dos.</source>
         <translation>Nenhuma tarefa pendente.</translation>
     </message>
+    <message>
+        <source>Similar handwriting, maybe misread</source>
+        <translation>Letra parecida, talvez mal lida</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

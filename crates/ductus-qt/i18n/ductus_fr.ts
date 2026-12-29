@@ -2306,6 +2306,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <source>No open to-dos.</source>
         <translation>Aucune tâche en cours.</translation>
     </message>
+    <message>
+        <source>Similar handwriting, maybe misread</source>
+        <translation>Écriture ressemblante, peut-être mal lue</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

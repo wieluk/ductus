@@ -2296,6 +2296,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>No open to-dos.</source>
         <translation>未完了のToDoはありません。</translation>
     </message>
+    <message>
+        <source>Similar handwriting, maybe misread</source>
+        <translation>似た手書き（読み違いの可能性）</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

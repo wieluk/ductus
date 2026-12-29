@@ -67,6 +67,7 @@ mkdir -p "$apk_dir/assets/licenses"
 cp LICENSE "$apk_dir/assets/licenses/ductus.txt"
 cp "$pdfium/LICENSE" "$apk_dir/assets/licenses/pdfium.txt"
 cp "$onnxruntime/LICENSE" "$apk_dir/assets/licenses/onnxruntime.txt"
+cp crates/ductus-search/words/LICENSE "$apk_dir/assets/licenses/words.txt"
 
 # Android counts versions with one number: 1.2.3 becomes 10203.
 IFS=. read -r major minor patch <<<"${version%%[-+]*}"

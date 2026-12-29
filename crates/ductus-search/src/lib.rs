@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::UNIX_EPOCH;
 
+mod similar;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug)]
@@ -133,6 +135,7 @@ pub struct Index {
     pdf_memo: Option<PdfMemo>,
     /// A placeholder was left unread while indexing the current file.
     skipped: bool,
+    words: similar::Words,
 }
 
 struct PdfMemo {
@@ -371,6 +374,7 @@ impl Index {
             conn,
             pdf_memo: None,
             skipped: false,
+            words: similar::Words::english(),
         };
         index.ensure_schema()?;
         Ok(index)
@@ -823,10 +827,7 @@ impl Index {
                     continue;
                 }
             }
-            let rect = match (r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?) {
-                (Some(x), Some(y), Some(w), Some(h)) => Some((x, y, w, h)),
-                _ => None,
-            };
+            let rect = rect_at(r, 3)?;
             let snippet: String = r.get(7)?;
             hits.push(Hit {
                 path: r.get(0)?,
@@ -857,15 +858,11 @@ impl Index {
             if !words.iter().all(|w| find_chars(&text, w).is_some()) {
                 continue;
             }
-            let rect = match (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?) {
-                (Some(x), Some(y), Some(w), Some(h)) => Some((x, y, w, h)),
-                _ => None,
-            };
             hits.push(Hit {
                 path: r.get(0)?,
                 kind: Kind::Todo,
                 page: None,
-                rect,
+                rect: rect_at(r, 2)?,
                 snippet: mark(&text, words),
             });
         }
@@ -901,6 +898,15 @@ impl Index {
             })
             .collect())
     }
+}
+
+/// The box in the four columns from `first` on, if there is one.
+fn rect_at(row: &rusqlite::Row, first: usize) -> Result<Option<Rect>> {
+    let side = |i| row.get::<_, Option<f64>>(first + i);
+    Ok(match (side(0)?, side(1)?, side(2)?, side(3)?) {
+        (Some(x), Some(y), Some(w), Some(h)) => Some((x, y, w, h)),
+        _ => None,
+    })
 }
 
 fn clear(tx: &rusqlite::Transaction, path: &str) -> Result<()> {

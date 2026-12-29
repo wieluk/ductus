@@ -2306,6 +2306,10 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <source>No open to-dos.</source>
         <translation>Nessuna attività in sospeso.</translation>
     </message>
+    <message>
+        <source>Similar handwriting, maybe misread</source>
+        <translation>Scrittura simile, forse letta male</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

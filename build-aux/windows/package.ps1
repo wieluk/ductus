@@ -43,6 +43,7 @@ Copy-Item LICENSE $app\LICENSE.txt
 New-Item -ItemType Directory -Force $app\licenses | Out-Null
 Copy-Item target\pdfium\LICENSE $app\licenses\pdfium.txt
 Copy-Item target\onnxruntime\LICENSE $app\licenses\onnxruntime.txt
+Copy-Item crates\ductus-search\words\LICENSE $app\licenses\words.txt
 # The MSVC runtime goes next to ductus.exe, so neither the zip nor the installer needs the
 # VC++ redistributable on the machine (windeployqt would only add its installer).
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

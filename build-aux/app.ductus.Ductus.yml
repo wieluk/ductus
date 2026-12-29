@@ -26,6 +26,7 @@ modules:
       - install -Dm644 LICENSE /app/share/licenses/pdfium/LICENSE
       - install -Dm755 libonnxruntime.so /app/lib/libonnxruntime.so
       - install -Dm644 onnxruntime-LICENSE /app/share/licenses/onnxruntime/LICENSE
+      - install -Dm644 words-LICENSE /app/share/licenses/words/LICENSE
       - install -Dm644 app.ductus.Ductus.desktop -t /app/share/applications
       - install -Dm644 app.ductus.Ductus.metainfo.xml -t /app/share/metainfo
       - install -Dm644 app.ductus.Ductus.svg -t /app/share/icons/hicolor/scalable/apps
@@ -41,6 +42,9 @@ modules:
       - type: file
         path: ../target/onnxruntime/LICENSE
         dest-filename: onnxruntime-LICENSE
+      - type: file
+        path: ../crates/ductus-search/words/LICENSE
+        dest-filename: words-LICENSE
       - type: file
         path: ../data/app.ductus.Ductus.desktop
       - type: file

@@ -1,0 +1,38 @@
+# Handwriting that was maybe misread is suggested below what matches, and opens at its place.
+size 1280 800
+setenv DUCTUS_TEST_RECOGNIZER an impertant part
+click-item tab_draw
+click-item toolPen
+pen p=0.6 420,300 440,280 460,310 480,285 500,305 520,282 540,300
+wait 5000
+expect-in-file My Notebook/First page.svg | an impertant part
+key Ctrl+K
+type important
+wait 400
+expect-text searchSimilar0 Similar handwriting
+expect-prop searchSimilar0 visible true
+expect-text searchResult0 First page
+# With something that matches, that comes first.
+key Escape
+click-item tab_insert
+click-item insertText
+click 600,600
+type an important note
+key Escape
+wait 1500
+key Ctrl+K
+key Ctrl+A
+type important
+wait 400
+expect-prop searchSimilar1 visible true
+shot similar
+key Down
+key Return
+wait 300
+expect-text pageTitle First page
+# Asked for exactly.
+key Ctrl+K
+key Ctrl+A
+type "important"
+wait 400
+expect-text searchStatus Nothing found.

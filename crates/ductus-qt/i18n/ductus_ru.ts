@@ -2316,6 +2316,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>No open to-dos.</source>
         <translation>Нет открытых задач.</translation>
     </message>
+    <message>
+        <source>Similar handwriting, maybe misread</source>
+        <translation>Похожие записи, возможно, прочитаны неверно</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

@@ -279,15 +279,34 @@ Item {
                     required property int index
                     objectName: "searchResult" + index
                     text: modelData.title
+                    /// The first of the suggestions, which come after everything that matches.
+                    readonly property bool startsSimilar: modelData.similar === true
+                                                          && (index === 0 || !box.results[index - 1].similar)
+                    Accessible.description: modelData.similar === true ? similarTitle.text : ""
                     width: ListView.view.width
-                    height: content.implicitHeight + 12
-                    topPadding: 6
+                    height: content.implicitHeight + topPadding + bottomPadding
+                    topPadding: 6 + (startsSimilar ? similarTitle.implicitHeight + 10 : 0)
                     bottomPadding: 6
                     focusPolicy: Qt.NoFocus
                     onClicked: box.openResult(index, false)
-                    background: Rectangle {
-                        radius: 6
-                        color: result.ListView.isCurrentItem || result.hovered ? Theme.hover : "transparent"
+                    background: Item {
+                        Label {
+                            id: similarTitle
+                            objectName: "searchSimilar" + result.index
+                            visible: result.startsSimilar
+                            x: 6
+                            y: 6
+                            text: qsTr("Similar handwriting, maybe misread")
+                            color: Theme.textMuted
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.topMargin: result.topPadding - 6
+                            radius: 6
+                            color: result.ListView.isCurrentItem || result.hovered ? Theme.hover : "transparent"
+                        }
                     }
                     contentItem: RowLayout {
                         id: content

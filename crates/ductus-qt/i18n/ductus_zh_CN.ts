@@ -2296,6 +2296,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>No open to-dos.</source>
         <translation>没有未完成的待办。</translation>
     </message>
+    <message>
+        <source>Similar handwriting, maybe misread</source>
+        <translation>相似的手写内容，可能识别有误</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

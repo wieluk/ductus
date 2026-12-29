@@ -72,3 +72,7 @@ go there.
 
 Handwriting and scanned PDFs are only found once you turn on
 [reading for search](handwriting.md#search).
+
+Handwriting is sometimes misread by a letter. When English is among your
+[languages](handwriting.md#recognizers) and you search for one English word of eight letters or more, lines
+with a word that comes close are listed below the results, under **Similar handwriting, maybe misread**.

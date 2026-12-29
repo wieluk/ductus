@@ -2306,6 +2306,10 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <source>No open to-dos.</source>
         <translation>No hay tareas pendientes.</translation>
     </message>
+    <message>
+        <source>Similar handwriting, maybe misread</source>
+        <translation>Escritura parecida, quizá mal leída</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

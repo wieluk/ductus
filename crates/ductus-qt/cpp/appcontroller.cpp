@@ -2323,6 +2323,7 @@ QVariantList AppController::hitRows(const rust::Vec<SearchHit> &hits) const
             {u"w"_s, h.w},
             {u"h"_s, h.h},
             {u"snippet"_s, snippet},
+            {u"similar"_s, h.similar},
         });
     }
     return out;

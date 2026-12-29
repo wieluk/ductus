@@ -6,7 +6,7 @@ use crate::scans::{ScanConfig, ScanReader};
 use crate::worker::{LastInput, lock, lower_priority, thread};
 use ductus_format::Library;
 use ductus_format::library::{pdf_stem, split};
-use ductus_search::{Index, Progress, Scope};
+use ductus_search::{Hit, Index, Progress, Scope};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -226,7 +226,22 @@ impl SearchHandle {
             "page" => Scope::Page(page),
             _ => Scope::All,
         };
-        self.hits(query, scope, limit)
+        let mut hits = self.hits(query, scope, limit);
+        // The words suggestions are made for are English.
+        let languages = &self.scan_config.borrow().langs;
+        if languages.split(',').any(|l| l == "en") {
+            let similar = self.reader.similar(query, scope, limit - hits.len());
+            hits.extend(
+                similar
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|hit| SearchHit {
+                        similar: true,
+                        ..row(hit)
+                    }),
+            );
+        }
+        hits
     }
 
     pub fn pages_named(&self, query: &str, limit: usize) -> Vec<SearchHit> {
@@ -249,24 +264,25 @@ impl SearchHandle {
 
     fn hits(&self, query: &str, scope: Scope, limit: usize) -> Vec<SearchHit> {
         let hits = self.reader.search(query, scope, limit).unwrap_or_default();
-        hits.into_iter()
-            .map(|h| {
-                let (folder, name) = split(&h.path);
-                let title = pdf_stem(name).unwrap_or(name);
-                let (x, y, w, height) = h.rect.unwrap_or((0.0, 0.0, -1.0, -1.0));
-                SearchHit {
-                    title: title.to_owned(),
-                    location: folder.replace('/', " › "),
-                    path: h.path,
-                    kind: h.kind.name().to_owned(),
-                    page: h.page.map_or(-1, |p| p as i64),
-                    x,
-                    y,
-                    w,
-                    h: height,
-                    snippet: h.snippet,
-                }
-            })
-            .collect()
+        hits.into_iter().map(row).collect()
+    }
+}
+
+fn row(h: Hit) -> SearchHit {
+    let (folder, name) = split(&h.path);
+    let title = pdf_stem(name).unwrap_or(name);
+    let (x, y, w, height) = h.rect.unwrap_or((0.0, 0.0, -1.0, -1.0));
+    SearchHit {
+        title: title.to_owned(),
+        location: folder.replace('/', " › "),
+        path: h.path,
+        kind: h.kind.name().to_owned(),
+        page: h.page.map_or(-1, |p| p as i64),
+        x,
+        y,
+        w,
+        h: height,
+        snippet: h.snippet,
+        similar: false,
     }
 }
