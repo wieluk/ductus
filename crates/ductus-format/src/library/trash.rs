@@ -106,6 +106,16 @@ impl Library {
         Ok(id)
     }
 
+    /// Whether the page went into the trash, itself or with a folder.
+    pub(super) fn was_deleted(&self, page: &str) -> bool {
+        let trash = self.trash_dir();
+        let inside = |d: &Deleted| crate::browse::moved(page, &d.original, "").is_some();
+        let index = self.trash_index();
+        index
+            .iter()
+            .any(|(id, d)| inside(d) && trash.join(id).exists())
+    }
+
     /// Everything in the trash, most recently deleted first.
     pub fn trash(&self) -> Result<Vec<TrashEntry>, Error> {
         let dir = self.trash_dir();

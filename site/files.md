@@ -10,7 +10,8 @@ Your library is an ordinary folder, **Documents/Ductus** unless you choose anoth
 - PDFs stay PDFs.
 - Recordings are Ogg files in a folder beside their page, such as `Week 1.assets`. Most players can play them.
 
-You can copy, back up and rename them with any file manager.
+You can copy, back up and rename them with any file manager. When you copy or rename a page over a PDF or one
+with recordings, take its `.assets` folder along.
 
 ## Sync
 

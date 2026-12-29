@@ -1,0 +1,34 @@
+# Pages copied in a file manager: a history of their own, and the PDF they are written over.
+size 1300 900
+pen p=0.6 500,300 700,340
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | dx:ink
+copy-file My Notebook/First page.svg | My Notebook/Second.svg
+wait 1600
+click-item row_My Notebook/Second
+expect-text pageTitle Second
+click-item tab_file
+click-item fileHistory
+wait 200
+expect-hidden historyRestore0
+key Escape
+wait 200
+click-item row_My Notebook/First page
+wait 400
+click-item fileHistory
+wait 200
+click-item historyRestore0
+wait 500
+expect-in-file My Notebook/Second.svg | dx:ink
+import-pdf pages tests/fixtures/lecture.pdf
+wait 500
+expect-file My Notebook/lecture.assets/source.pdf
+copy-file My Notebook/lecture.svg | My Notebook/Third.svg
+wait 1600
+click-item row_My Notebook/Third
+wait 500
+expect-text pageTitle Third
+click-item tab_view
+click-item pagesPanelToggle
+expect-text pageCount / 3
+expect-file My Notebook/Third.assets/source.pdf

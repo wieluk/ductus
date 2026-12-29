@@ -273,6 +273,7 @@ impl Library {
 
     pub(crate) fn path_lists_moved(&self, from: &str, to: &str) -> Result<(), Error> {
         self.folders_moved(from, Some(to))?;
+        self.owners_moved(from, to)?;
         self.edit_path_lists(|p| Some(moved(p, from, to).unwrap_or_else(|| p.to_owned())))
     }
 

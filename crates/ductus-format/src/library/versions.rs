@@ -18,7 +18,7 @@ impl Library {
     fn history_key(&self, rel: &str) -> Result<(String, NodeKind), Error> {
         let (_, kind) = self.entry_path(rel)?;
         match kind {
-            NodeKind::Page => Ok((self.load_page(rel)?.id, kind)),
+            NodeKind::Page => Ok((self.page_history(rel, &self.load_page(rel)?.id)?, kind)),
             NodeKind::Pdf => Ok((pdf_key(rel), kind)),
             _ => Err(Error::Invalid(
                 "Only pages and PDFs keep earlier versions.".into(),
@@ -96,7 +96,7 @@ impl Library {
                     fs::copy(self.assets_dir(copy).join(pdf), to.join(pdf))?;
                 }
             }
-            // The versions belong to the id.
+            // It stays the page it is.
             let id = self.load_page(rel)?.id;
             if page.id != id {
                 page.id = id;

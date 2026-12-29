@@ -976,7 +976,7 @@ impl Library {
         let page = self.load_page(rel)?;
         let mut used: HashSet<String> = keep.iter().cloned().collect();
         used.extend(page.pdf);
-        for file in self.history(&page.id)? {
+        for file in self.history(&self.page_history(rel, &page.id)?)? {
             // A version that can't be read may need any of them.
             let version = read_page(&String::from_utf8_lossy(&fs::read(file)?))?;
             used.extend(version.pdf);
@@ -995,10 +995,6 @@ impl Library {
             }
         }
         Ok(())
-    }
-
-    pub fn read_page_pdf(&self, rel: &str, file: &str) -> Result<Vec<u8>, Error> {
-        Ok(fs::read(self.assets_dir(rel).join(plain_file(file)?))?)
     }
 
     pub fn read_pdf(&self, rel: &str) -> Result<Vec<u8>, Error> {
@@ -1055,7 +1051,9 @@ impl Library {
     /// A save of a page, to be written later (maybe on another thread).
     pub fn prepare_page_save(&mut self, rel: &str, page_id: &str) -> PendingSave {
         let path = self.page_file(rel);
-        self.prepare_save(page_id, path, PAGE_EXTENSION)
+        // Not knowing whose it is, is no reason not to save.
+        let key = self.page_history(rel, page_id);
+        self.prepare_save(&key.unwrap_or(page_id.to_owned()), path, PAGE_EXTENSION)
     }
 
     /// A save that keeps no history: for what can be made again, like read handwriting.
@@ -1170,6 +1168,7 @@ fn history_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(files.into_iter().map(|(_, p)| p).collect())
 }
 
+mod owners;
 mod recordings;
 mod trash;
 mod versions;

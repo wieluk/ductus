@@ -650,3 +650,57 @@ fn a_pages_pdfs_stay_while_its_versions_need_them() {
         Some("source.pdf")
     );
 }
+
+#[test]
+fn a_copied_page_has_a_history_of_its_own() {
+    let (_dir, mut lib) = lib();
+    lib.policy.interval = Duration::ZERO;
+    lib.create_folder("", "A").unwrap();
+    let page = lib
+        .create_page("A", "Page", PageSettings::default())
+        .unwrap();
+    let id = lib.load_page(&page).unwrap().id;
+    lib.save_page(&page, &page_with_stroke(&id)).unwrap();
+    assert_eq!(lib.versions(&page).unwrap().len(), 1);
+
+    // A file manager copies the id too.
+    std::fs::copy(lib.page_file(&page), lib.page_file("A/Copy")).unwrap();
+    assert_eq!(lib.versions("A/Copy").unwrap(), []);
+    lib.save_page("A/Copy", &page_with_stroke(&id)).unwrap();
+    lib.save_page("A/Copy", &page_with_stroke(&id)).unwrap();
+    assert_eq!(lib.versions("A/Copy").unwrap().len(), 2);
+    assert_eq!(lib.versions(&page).unwrap().len(), 1);
+
+    // Both follow what happens to the pages, in Ductus and outside.
+    let folder = lib.rename("A", "B").unwrap();
+    assert_eq!(folder, "B");
+    assert_eq!(lib.versions("B/Page").unwrap().len(), 1);
+    assert_eq!(lib.versions("B/Copy").unwrap().len(), 2);
+    std::fs::rename(lib.page_file("B/Page"), lib.page_file("B/Outside")).unwrap();
+    assert_eq!(lib.versions("B/Outside").unwrap().len(), 1);
+
+    // One in the trash keeps its history from another copy.
+    let trashed = lib.delete("B/Outside").unwrap();
+    std::fs::copy(lib.page_file("B/Copy"), lib.page_file("B/Third")).unwrap();
+    assert_eq!(lib.versions("B/Third").unwrap(), []);
+    let back = lib.restore(&trashed).unwrap();
+    assert_eq!(lib.versions(&back).unwrap().len(), 1);
+}
+
+#[test]
+fn a_page_copied_without_its_pdf_gets_it_from_the_original() {
+    let (_dir, mut lib) = lib();
+    let page = lib
+        .create_pdf_page("", "Lecture", b"%PDF", vec![(100.0, 100.0)])
+        .unwrap();
+    let pdf = lib.load_page(&page).unwrap().pdf.unwrap();
+    std::fs::copy(lib.page_file(&page), lib.page_file("Copy")).unwrap();
+    assert_eq!(lib.read_page_pdf("Copy", &pdf).unwrap(), b"%PDF");
+    // Its own from now on.
+    lib.delete(&page).unwrap();
+    assert_eq!(lib.read_page_pdf("Copy", &pdf).unwrap(), b"%PDF");
+
+    std::fs::remove_dir_all(lib.assets_dir("Copy")).unwrap();
+    let error = lib.read_page_pdf("Copy", &pdf).unwrap_err().to_string();
+    assert!(error.contains("Copy.assets"), "{error}");
+}
