@@ -48,8 +48,8 @@ have bookmarks as well.
 ## Select text
 
 The **Select the PDF's text** tool in the **Draw** tab appears when a PDF is open. Drag over
-text, or double-click a word, to copy it, highlight it or search for it in all pages. Scanned
-pages have no text to select.
+text, or double-click a word, to copy it, highlight it or search for it in all pages. Other PDF
+readers list such highlights too. Scanned pages have no text to select.
 
 ## Export and print
 

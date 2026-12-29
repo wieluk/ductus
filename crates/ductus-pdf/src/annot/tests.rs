@@ -586,3 +586,34 @@ fn text_read_from_ink_stays_with_its_page() {
     let cleared = write_all(&saved, &ink, &[], &[], &[]).unwrap();
     assert_eq!(read(&cleared).lines, []);
 }
+
+#[test]
+fn a_highlight_over_text_is_a_standard_one() {
+    let pdf = make_pdf(&[(600.0, 750.0, 0)]);
+    let ink = |points: &[(f64, f64)]| PageInk {
+        page: 0,
+        order: 0,
+        stroke: stroke(points, Tool::Highlighter, false),
+        at: None,
+    };
+    let line = ink(&[(106.3, 100.0), (293.7, 100.0)]);
+    let by_hand = ink(&[(100.0, 200.0), (200.0, 204.0), (300.0, 200.0)]);
+    let saved = write_ink(&pdf, &[line.clone(), by_hand.clone()]);
+    let doc = Document::load_mem(&saved).unwrap();
+    let annots = page_annotations(&doc, page_ids(&doc)[0]);
+    let kinds: Vec<_> = annots
+        .iter()
+        .map(|a| text_at(a.1.unwrap(), b"Subtype").unwrap())
+        .collect();
+    assert_eq!(kinds, ["Highlight", "Ink"]);
+    let quad = annots[0].1.unwrap().get(b"QuadPoints").unwrap();
+    let quad: Vec<f64> = quad.as_array().unwrap().iter().filter_map(number).collect();
+    // From (100, 91) to (300, 109) in units of 3/4 point, y up.
+    let expected = [75.0, 681.75, 225.0, 681.75, 75.0, 668.25, 225.0, 668.25];
+    let near = quad.iter().zip(expected).all(|(a, b)| (a - b).abs() < 0.01);
+    assert!(near && quad.len() == 8, "{quad:?}");
+    // It stays ink for Ductus.
+    let back = read(&saved).ink;
+    assert_eq!(back[0].stroke, line.stroke);
+    assert_eq!(back[1].stroke, by_hand.stroke);
+}

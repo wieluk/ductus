@@ -1,4 +1,5 @@
-//! Standard /Ink annotations with an appearance stream, so every reader shows the ink.
+//! Standard /Ink and /Highlight annotations with an appearance stream, so every reader shows
+//! the ink.
 //! Saves append one incremental update and keep the original bytes.
 
 use crate::content::{fill, numbers};
@@ -13,6 +14,8 @@ use ductus_core::{
 use kurbo::{Point, Shape};
 use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId, Stream, dictionary};
 
+/// How far a highlight over text reaches past its points, by its width.
+const TEXT_HIGHLIGHT_REACH: f64 = 0.35;
 const KEY_INK: &[u8] = b"DuctusInk";
 const KEY_TILT: &[u8] = b"DuctusTilt";
 const KEY_TOOL: &[u8] = b"DuctusTool";
@@ -292,6 +295,22 @@ fn load_base(bytes: &[u8]) -> Result<(&[u8], Document), Error> {
     }
 }
 
+/// The corners of a highlight laid over a line of text, as /QuadPoints lists them; None for any
+/// other stroke. Its ends are round and reach past its points by that much.
+fn text_highlight(stroke: &Stroke) -> Option<[Point; 4]> {
+    let [a, b] = stroke.points[..] else {
+        return None;
+    };
+    let style = &stroke.style;
+    let level = (a.y - b.y).abs() < 0.01 && a.x <= b.x;
+    if style.tool != Tool::Highlighter || style.pattern != LinePattern::Solid || !level {
+        return None;
+    }
+    let (reach, half) = (style.width * TEXT_HIGHLIGHT_REACH, style.width / 2.0);
+    let (x0, x1, y0, y1) = (a.x - reach, b.x + reach, a.y - half, a.y + half);
+    Some([(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(Point::from))
+}
+
 fn add_ink(
     doc: &mut Document,
     page: ObjectId,
@@ -335,9 +354,7 @@ fn add_ink(
         .collect();
     let mut annot = dictionary! {
         "Type" => "Annot",
-        "Subtype" => "Ink",
         "Rect" => rect,
-        "InkList" => vec![ink_list.into()],
         "C" => color_object(color),
         "CA" => color.a,
         "BS" => dictionary! { "W" => stroke.style.width / UNITS_PER_POINT },
@@ -349,6 +366,23 @@ fn add_ink(
         KEY_TOOL => if highlighter { "highlighter" } else { "pen" },
         KEY_WIDTH => stroke.style.width,
     };
+    match text_highlight(stroke) {
+        // Other readers then know which words are marked.
+        Some(corners) => {
+            let corners = corners.map(|p| to_user * p);
+            let quad: Vec<Object> = corners
+                .iter()
+                .flat_map(|p| [p.x, p.y])
+                .map(Object::from)
+                .collect();
+            annot.set("Subtype", "Highlight");
+            annot.set("QuadPoints", quad);
+        }
+        None => {
+            annot.set("Subtype", "Ink");
+            annot.set("InkList", vec![ink_list.into()]);
+        }
+    }
     if let Some(tilt) = tilt_string(&stroke.points) {
         annot.set(KEY_TILT, Object::string_literal(tilt));
     }
