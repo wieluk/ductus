@@ -51,6 +51,17 @@ Root: HKA; Subkey: "Software\Classes\Ductus.Page\shell\open\command"; ValueType:
 Root: HKA; Subkey: "Software\Classes\.svg\OpenWithProgids"; ValueType: string; ValueName: "Ductus.Page"; ValueData: ""; Flags: uninsdeletevalue; Tasks: svgassoc
 Root: HKA; Subkey: "Software\Classes\Applications\ductus.exe"; Flags: uninsdeletekey; Tasks: svgassoc
 Root: HKA; Subkey: "Software\Classes\Applications\ductus.exe\SupportedTypes"; ValueType: string; ValueName: ".svg"; ValueData: ""; Tasks: svgassoc
+; PDFs: only offered, under "Open with" and in Settings › Default apps. Nothing changes until the user picks Ductus.
+Root: HKA; Subkey: "Software\Classes\Ductus.Pdf"; ValueType: string; ValueName: ""; ValueData: "PDF"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Ductus.Pdf\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ductus.exe,0"
+Root: HKA; Subkey: "Software\Classes\Ductus.Pdf\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ductus.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "Ductus.Pdf"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Ductus"; Flags: uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Ductus\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Ductus"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Ductus\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Handwritten notebooks for pen and touch"
+Root: HKA; Subkey: "Software\Ductus\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "Ductus.Pdf"
+Root: HKA; Subkey: "Software\Ductus\Capabilities\FileAssociations"; ValueType: string; ValueName: ".svg"; ValueData: "Ductus.Page"; Tasks: svgassoc
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Ductus"; ValueData: "Software\Ductus\Capabilities"; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{autoprograms}\Ductus"; Filename: "{app}\ductus.exe"

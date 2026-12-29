@@ -2884,6 +2884,22 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <source>Windows also reports the second side button of many pens as this.</source>
         <translation>Windows segnala così anche il secondo pulsante laterale di molte penne.</translation>
     </message>
+    <message>
+        <source>PDFs</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Open PDFs with Ductus</source>
+        <translation>Apri i PDF con Ductus</translation>
+    </message>
+    <message>
+        <source>Windows lets you choose Ductus for PDF files. Until then it is in their “Open with” menu.</source>
+        <translation>In Windows puoi scegliere Ductus per i file PDF. Fino ad allora è nel loro menu «Apri con».</translation>
+    </message>
+    <message>
+        <source>Choose in Windows settings…</source>
+        <translation>Scegli nelle impostazioni di Windows…</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>

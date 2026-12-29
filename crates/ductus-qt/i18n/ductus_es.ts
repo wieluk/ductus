@@ -2884,6 +2884,22 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <source>Windows also reports the second side button of many pens as this.</source>
         <translation>Windows también comunica como este el segundo botón lateral de muchos lápices.</translation>
     </message>
+    <message>
+        <source>PDFs</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Open PDFs with Ductus</source>
+        <translation>Abrir los PDF con Ductus</translation>
+    </message>
+    <message>
+        <source>Windows lets you choose Ductus for PDF files. Until then it is in their “Open with” menu.</source>
+        <translation>En Windows puedes elegir Ductus para los archivos PDF. Hasta entonces está en su menú «Abrir con».</translation>
+    </message>
+    <message>
+        <source>Choose in Windows settings…</source>
+        <translation>Elegir en la configuración de Windows…</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>

@@ -2884,6 +2884,22 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <source>Windows also reports the second side button of many pens as this.</source>
         <translation>O Windows também informa assim o segundo botão lateral de muitas canetas.</translation>
     </message>
+    <message>
+        <source>PDFs</source>
+        <translation>PDFs</translation>
+    </message>
+    <message>
+        <source>Open PDFs with Ductus</source>
+        <translation>Abrir PDFs com o Ductus</translation>
+    </message>
+    <message>
+        <source>Windows lets you choose Ductus for PDF files. Until then it is in their “Open with” menu.</source>
+        <translation>No Windows você pode escolher o Ductus para arquivos PDF. Até lá, ele está no menu “Abrir com” deles.</translation>
+    </message>
+    <message>
+        <source>Choose in Windows settings…</source>
+        <translation>Escolher nas configurações do Windows…</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>

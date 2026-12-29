@@ -15,6 +15,7 @@ QtObject {
         penButtons: "writing#pen-buttons",
         touch: "writing#touch",
         pdf: "pdf#ways-to-write-on-a-pdf",
+        openPdfs: "pdf#open-pdfs-with-ductus",
         handwriting: "handwriting#recognizers",
         handwritingSearch: "handwriting#search",
         library: "files#library-folder",

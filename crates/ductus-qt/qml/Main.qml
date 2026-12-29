@@ -128,9 +128,17 @@ ApplicationWindow {
 
     /// A PDF asks how to write on it first.
     function openFile(fileOrUrl) {
-        if (AppController.openFile(fileOrUrl) === "pdf") {
-            pdfModeDialog.file = fileOrUrl
-            pdfModeDialog.open()
+        if (AppController.openFile(fileOrUrl) === "pdf")
+            askPdfMode(fileOrUrl)
+    }
+
+    /// PDFs still to be asked about: a file manager can open several at once.
+    property var waitingPdfs: []
+
+    function askPdfMode(fileOrUrl) {
+        if (pdfModeDialog.visible) {
+            waitingPdfs.push(fileOrUrl)
+            return
         }
     }
 
@@ -798,16 +806,14 @@ ApplicationWindow {
         id: pdfFileDialog
         title: qsTr("Choose a PDF")
         nameFilters: [qsTr("PDF documents (*.pdf)")]
-        onAccepted: {
-            pdfModeDialog.file = selectedFile.toString()
-            pdfModeDialog.open()
-        }
+        onAccepted: window.askPdfMode(selectedFile.toString())
     }
 
     // Asked on every import: write on the PDF itself, or on a page over it.
     AppDialog {
         id: pdfModeDialog
         objectName: "pdfModeDialog"
+        acceptButton.objectName: "pdfModeConfirm"
         help: "pdf"
 
         property string file
@@ -817,6 +823,7 @@ ApplicationWindow {
 
         title: qsTr("How do you want to write on this PDF?")
         acceptText: printout ? qsTr("Insert") : qsTr("Import")
+        onClosed: if (window.waitingPdfs.length > 0) window.askPdfMode(window.waitingPdfs.shift())
         onAboutToShow: {
             pdfPlace.location = AppController.defaultPageFolder()
             pdfPlace.browsing = false

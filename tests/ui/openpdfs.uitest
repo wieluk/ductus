@@ -1,0 +1,12 @@
+# PDFs from outside the library are asked about one after the other.
+size 1280 860
+open-file tests/fixtures/lecture.pdf
+open-file tests/fixtures/scan.pdf
+expect-text pdfModeFile lecture.pdf
+shot asks
+click-item pdfModeConfirm
+expect-file My Notebook/lecture.pdf
+wait 500
+expect-text pdfModeFile scan.pdf
+click-item pdfModeConfirm
+expect-file My Notebook/scan.pdf

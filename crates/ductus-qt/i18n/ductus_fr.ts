@@ -2884,6 +2884,22 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <source>Windows also reports the second side button of many pens as this.</source>
         <translation>Windows signale aussi ainsi le second bouton latéral de nombreux stylets.</translation>
     </message>
+    <message>
+        <source>PDFs</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Open PDFs with Ductus</source>
+        <translation>Ouvrir les PDF avec Ductus</translation>
+    </message>
+    <message>
+        <source>Windows lets you choose Ductus for PDF files. Until then it is in their “Open with” menu.</source>
+        <translation>Windows permet de choisir Ductus pour les fichiers PDF. D&apos;ici là, il est dans leur menu « Ouvrir avec ».</translation>
+    </message>
+    <message>
+        <source>Choose in Windows settings…</source>
+        <translation>Choisir dans les paramètres Windows…</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>

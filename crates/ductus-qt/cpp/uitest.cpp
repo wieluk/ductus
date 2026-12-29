@@ -300,6 +300,11 @@ public:
             if (!QFile::copy(src, dst))
                 return fail(u"could not copy "_s + src + u" to "_s + dst);
             QTest::qWait(100);
+        } else if (cmd == u"open-file") {
+            // As the command line or a file manager hands it over.
+            QMetaObject::invokeMethod(controller(), "openRequested",
+                                      Q_ARG(QString, QFileInfo(rest).absoluteFilePath()));
+            QTest::qWait(100);
         } else if (cmd == u"import-pdf" || cmd == u"export-pdf") {
             // File dialogs can't be scripted, so these call the controller directly.
             QString result;

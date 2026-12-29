@@ -14,6 +14,16 @@
 
 The original file is only read, never changed.
 
+### Open PDFs with Ductus
+
+Ductus is in the **Open with** menu of PDF files. To use it for all of them:
+
+- **Windows**: **Settings, Library, Choose in Windows settings…**, then pick Ductus for `.pdf`. This needs the
+  installer version, not the zip.
+- **Linux**: right-click a PDF in the file manager, choose **Open with**, pick Ductus and make it the default.
+
+A PDF from outside your library opens with the question above. One that is in your library opens right away.
+
 ## Page panel
 
 **View, Pages** shows small pictures of the pages, the PDF's table of contents and your

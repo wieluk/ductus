@@ -1979,6 +1979,39 @@ void AppController::showInFolder(const QString &path)
     QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }
 
+QString AppController::fileName(const QString &fileOrUrl) const
+{
+    return PlatformFiles::displayName(fileOrUrl);
+}
+
+#if defined(Q_OS_WIN)
+namespace {
+/// Whether the installer listed Ductus among the programs for a file type, for this user or for all.
+bool registeredIn(const QString &root)
+{
+    return QSettings(root + u"\\Software\\RegisteredApplications"_s, QSettings::NativeFormat).contains(u"Ductus"_s);
+}
+}
+
+bool AppController::canChooseDefaultApp() const
+{
+    return registeredIn(u"HKEY_CURRENT_USER"_s) || registeredIn(u"HKEY_LOCAL_MACHINE"_s);
+}
+
+void AppController::openDefaultApps()
+{
+    const QString list = registeredIn(u"HKEY_CURRENT_USER"_s) ? u"registeredAppUser"_s : u"registeredAppMachine"_s;
+    QDesktopServices::openUrl(QUrl(u"ms-settings:defaultapps?%1=Ductus"_s.arg(list)));
+}
+#else
+bool AppController::canChooseDefaultApp() const
+{
+    return false;
+}
+
+void AppController::openDefaultApps() {}
+#endif
+
 QString AppController::openFile(const QString &fileOrUrl)
 {
     if (!m_library)

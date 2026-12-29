@@ -2877,6 +2877,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Windows also reports the second side button of many pens as this.</source>
         <translation>Windows 也会把许多笔的第二个侧键报告为此项。</translation>
     </message>
+    <message>
+        <source>PDFs</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Open PDFs with Ductus</source>
+        <translation>用 Ductus 打开 PDF</translation>
+    </message>
+    <message>
+        <source>Windows lets you choose Ductus for PDF files. Until then it is in their “Open with” menu.</source>
+        <translation>可在 Windows 中为 PDF 文件选择 Ductus。在此之前，它位于“打开方式”菜单中。</translation>
+    </message>
+    <message>
+        <source>Choose in Windows settings…</source>
+        <translation>在 Windows 设置中选择…</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>

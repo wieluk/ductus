@@ -681,6 +681,20 @@ Dialog {
                     text: qsTr("Move them to Documents")
                     onClicked: AppController.useSharedStorage()
                 }
+                Heading { visible: defaultApps.visible; text: qsTr("PDFs"); help: "openPdfs" }
+                Described {
+                    visible: defaultApps.visible
+                    label: qsTr("Open PDFs with Ductus")
+                    hint: qsTr("Windows lets you choose Ductus for PDF files. Until then it is in their \u201cOpen with\u201d menu.")
+                }
+                RibbonButton {
+                    id: defaultApps
+                    objectName: "settingsDefaultApps"
+                    visible: AppController.canChooseDefaultApp
+                    iconName: "settings"
+                    text: qsTr("Choose in Windows settings…")
+                    onClicked: AppController.openDefaultApps()
+                }
                 Heading { text: qsTr("Saving"); help: "versions" }
                 Choice {
                     objectName: "settingsAutosave"

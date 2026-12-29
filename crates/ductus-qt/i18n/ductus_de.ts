@@ -2884,6 +2884,22 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <source>Windows also reports the second side button of many pens as this.</source>
         <translation>Windows meldet auch die zweite Seitentaste vieler Stifte als dieses.</translation>
     </message>
+    <message>
+        <source>PDFs</source>
+        <translation>PDFs</translation>
+    </message>
+    <message>
+        <source>Open PDFs with Ductus</source>
+        <translation>PDFs mit Ductus öffnen</translation>
+    </message>
+    <message>
+        <source>Windows lets you choose Ductus for PDF files. Until then it is in their “Open with” menu.</source>
+        <translation>In Windows kannst du Ductus für PDF-Dateien auswählen. Bis dahin steht es in ihrem Menü „Öffnen mit“.</translation>
+    </message>
+    <message>
+        <source>Choose in Windows settings…</source>
+        <translation>In den Windows-Einstellungen auswählen…</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>
