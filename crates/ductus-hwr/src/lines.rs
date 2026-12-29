@@ -12,108 +12,209 @@ pub struct InkLine {
     pub key: String,
 }
 
-fn vertical_overlap(a: Rect, b: Rect) -> f64 {
-    a.y1.min(b.y1) - a.y0.max(b.y0)
+/// How far apart, in letter heights, ink still belongs to one line.
+mod reach {
+    /// Between two words. Wider gaps separate columns.
+    pub const GAP: f64 = 4.0;
+    /// A line's height beside a stroke comes from the ink this near to it, so lines may slope.
+    pub const BESIDE: f64 = 3.0;
+    /// Between the heights of a stroke and its line.
+    pub const STROKE: f64 = 0.7;
+    /// Between the heights of two pieces of a line, where they meet.
+    pub const PIECE: f64 = 1.2;
+    /// Pieces that lie above each other for longer than this are lines of their own.
+    pub const ROW: f64 = 2.0;
+    /// From a line up to its accents and quotes, and down to its commas.
+    pub const ABOVE: f64 = 1.6;
+    pub const BELOW: f64 = 0.8;
+    /// Marks smaller than this are dots, accents and punctuation.
+    pub const SMALL: f64 = 0.4;
+}
+
+struct Mark {
+    index: usize,
+    rect: Rect,
+    /// The mean height of its ink. Unlike the middle of its box, a long tail moves it little.
+    level: f64,
+    length: f64,
+}
+
+impl Mark {
+    fn new(index: usize, stroke: &Stroke) -> Self {
+        let first = &stroke.points[0];
+        // A dot counts as a unit of ink.
+        let (sum, length) = stroke
+            .points
+            .windows(2)
+            .map(|p| {
+                (
+                    (p[0].y + p[1].y) / 2.0,
+                    (p[1].x - p[0].x).hypot(p[1].y - p[0].y),
+                )
+            })
+            .fold((first.y, 1.0), |(sum, length), (y, piece)| {
+                (sum + y * piece, length + piece)
+            });
+        Self {
+            index,
+            rect: ductus_ink::bounds(stroke),
+            level: sum / length,
+            length,
+        }
+    }
 }
 
 fn horizontal_gap(a: Rect, b: Rect) -> f64 {
     (b.x0 - a.x1).max(a.x0 - b.x1).max(0.0)
 }
 
-/// Small marks (i-dots, accents, punctuation) join the line they sit on.
+fn vertical_gap(a: Rect, b: Rect) -> f64 {
+    (b.y0 - a.y1).max(a.y0 - b.y1).max(0.0)
+}
+
+struct Group {
+    marks: Vec<usize>,
+    rect: Rect,
+}
+
+impl Group {
+    fn new(mark: usize, rect: Rect) -> Self {
+        Self {
+            marks: vec![mark],
+            rect,
+        }
+    }
+
+    fn add(&mut self, marks: &[usize], rect: Rect) {
+        self.marks.extend(marks);
+        self.rect = self.rect.union(rect);
+    }
+
+    /// The height of the line's writing beside `rect`; none when that is too far to the side.
+    fn level_beside(&self, marks: &[Mark], rect: Rect, letter: f64) -> Option<f64> {
+        let gap = |m: usize| horizontal_gap(marks[m].rect, rect);
+        let nearest = self.marks.iter().map(|&m| gap(m)).min_by(f64::total_cmp)?;
+        if nearest >= reach::GAP * letter {
+            return None;
+        }
+        let beside = self.marks.iter().map(|&m| (gap(m), &marks[m]));
+        let (sum, length) = beside
+            .filter(|(gap, _)| *gap <= nearest + reach::BESIDE * letter)
+            .fold((0.0, 0.0), |(sum, length), (_, m)| {
+                (sum + m.level * m.length, length + m.length)
+            });
+        Some(sum / length)
+    }
+
+    /// How far off `other` goes on where this piece of a line ends; none when it doesn't.
+    fn step_to(&self, other: &Self, marks: &[Mark], letter: f64) -> Option<f64> {
+        let most = reach::PIECE * letter;
+        if vertical_gap(self.rect, other.rect) >= most
+            || horizontal_gap(self.rect, other.rect) >= reach::GAP * letter
+        {
+            return None;
+        }
+        let shared = self.rect.x1.min(other.rect.x1) - self.rect.x0.max(other.rect.x0);
+        let most = if shared > reach::ROW * letter {
+            // Two rows of writing, not a word and the crosses of its t's above it.
+            reach::STROKE * letter
+        } else {
+            most
+        };
+        let here = self.level_beside(marks, other.rect, letter)?;
+        let there = other.level_beside(marks, self.rect, letter)?;
+        Some((here - there).abs()).filter(|step| *step < most)
+    }
+}
+
+/// Joins the pieces of a line, those that fit best first.
+fn join_pieces(lines: &mut Vec<Group>, marks: &[Mark], letter: f64) {
+    let step = |lines: &[Group], i: usize, j: usize| {
+        let step = lines[i].step_to(&lines[j], marks, letter)?;
+        Some((step, i.min(j), i.max(j)))
+    };
+    let mut steps: Vec<(f64, usize, usize)> = (0..lines.len())
+        .flat_map(|i| (i + 1..lines.len()).map(move |j| (i, j)))
+        .filter_map(|(i, j)| step(lines, i, j))
+        .collect();
+    while let Some(&(_, i, j)) = steps.iter().min_by(|a, b| a.0.total_cmp(&b.0)) {
+        let piece = std::mem::replace(&mut lines[j], Group::new(0, Rect::ZERO));
+        lines[j].marks.clear();
+        lines[i].add(&piece.marks, piece.rect);
+        steps.retain(|s| ![s.1, s.2].iter().any(|k| *k == i || *k == j));
+        let others = (0..lines.len()).filter(|&k| k != i && !lines[k].marks.is_empty());
+        steps.extend(others.filter_map(|k| step(lines, i, k)));
+    }
+    lines.retain(|l| !l.marks.is_empty());
+}
+
+/// Strokes join the line whose writing beside them is level with them, so that lines may slope
+/// and touch. Small marks (i-dots, accents, punctuation) join the line they sit on.
 pub fn find_lines(strokes: &[Stroke]) -> Vec<InkLine> {
-    let pens: Vec<(usize, Rect)> = strokes
+    let mut marks: Vec<Mark> = strokes
         .iter()
         .enumerate()
         .filter(|(_, s)| s.style.tool == Tool::Pen && !s.points.is_empty())
-        .map(|(i, s)| (i, ductus_ink::bounds(s)))
+        .map(|(i, s)| Mark::new(i, s))
         .collect();
-    if pens.is_empty() {
+    if marks.is_empty() {
         return Vec::new();
     }
-    let mut heights: Vec<f64> = pens.iter().map(|(_, b)| b.height()).collect();
+    marks.sort_by(|a, b| a.rect.x0.total_cmp(&b.rect.x0));
+    let mut heights: Vec<f64> = marks.iter().map(|m| m.rect.height()).collect();
     heights.sort_by(f64::total_cmp);
-    let letter = heights[heights.len() / 2].max(8.0);
+    // Tall letters: the middle would depend on how many dots and dashes there are.
+    let letter = heights[heights.len() * 3 / 4].max(8.0);
 
-    let is_small = |b: &Rect| b.height() < letter * 0.5 && b.width() < letter;
-    // Letters first, top to bottom; then small marks join their lines.
-    let mut order = pens.clone();
-    order.sort_by(|a, b| {
-        is_small(&a.1)
-            .cmp(&is_small(&b.1))
-            .then(a.1.center().y.total_cmp(&b.1.center().y))
+    let (small, letters): (Vec<usize>, Vec<usize>) = (0..marks.len()).partition(|&m| {
+        let r = marks[m].rect;
+        r.height() < letter * reach::SMALL && r.width() < letter
     });
-    let mut lines: Vec<(Vec<usize>, Rect)> = Vec::new();
-    for (index, b) in order {
-        let small = is_small(&b);
+    let mut lines: Vec<Group> = Vec::new();
+    let place = |m: usize, above: f64, below: f64, lines: &mut Vec<Group>| {
+        let Mark { rect, level, .. } = marks[m];
+        // How far off the line's height, as a share of what is allowed on that side.
         let best = lines
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, r))| horizontal_gap(*r, b) < letter * 4.0)
-            .filter_map(|(i, (_, r))| {
-                let overlap = vertical_overlap(*r, b);
-                let enough = if small {
-                    b.center().y > r.y0 - letter * 0.8 && b.center().y < r.y1 + letter * 0.3
-                } else {
-                    overlap >= 0.5 * b.height().min(r.height().max(letter * 0.6))
-                };
-                enough.then_some((i, overlap))
+            .iter_mut()
+            .filter(|l| {
+                horizontal_gap(l.rect, rect) < reach::GAP * letter
+                    && level > l.rect.y0 - above * letter
+                    && level < l.rect.y1 + below * letter
             })
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i);
+            .filter_map(|l| {
+                let off = (level - l.level_beside(&marks, rect, letter)?) / letter;
+                let off = if off < 0.0 { -off / above } else { off / below };
+                (off < 1.0).then_some((off, l))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
         match best {
-            Some(i) => {
-                lines[i].0.push(index);
-                lines[i].1 = lines[i].1.union(b);
-            }
-            None => lines.push((vec![index], b)),
+            Some((_, line)) => line.add(&[m], rect),
+            None => lines.push(Group::new(m, rect)),
         }
-    }
-    // Lines that ended up on top of each other are one line. Always the first such pair, as
-    // a scan from the top would find it: pairs before line `i` stay apart until `i` grows.
-    let together = |a: Rect, b: Rect| {
-        vertical_overlap(a, b) > 0.6 * a.height().min(b.height())
-            && horizontal_gap(a, b) < letter * 4.0
     };
-    let mut i = 0;
-    while i < lines.len() {
-        let mut j = i + 1;
-        while j < lines.len() {
-            if !together(lines[i].1, lines[j].1) {
-                j += 1;
-                continue;
-            }
-            let (strokes, rect) = lines.remove(j);
-            lines[i].0.extend(strokes);
-            lines[i].1 = lines[i].1.union(rect);
-            while let Some(k) = (0..i).find(|&k| together(lines[k].1, lines[i].1)) {
-                let (strokes, rect) = lines.remove(i);
-                lines[k].0.extend(strokes);
-                lines[k].1 = lines[k].1.union(rect);
-                i = k;
-            }
-            j = i + 1;
-        }
-        i += 1;
+    for m in letters {
+        place(m, reach::STROKE, reach::STROKE, &mut lines);
     }
-    let mut left = vec![0.0; strokes.len()];
-    for (i, b) in &pens {
-        left[*i] = b.x0;
+    join_pieces(&mut lines, &marks, letter);
+    for m in small {
+        place(m, reach::ABOVE, reach::BELOW, &mut lines);
     }
     lines.sort_by(|a, b| {
-        (a.1.y0 / letter)
+        (a.rect.y0 / letter)
             .floor()
-            .total_cmp(&(b.1.y0 / letter).floor())
-            .then(a.1.x0.total_cmp(&b.1.x0))
+            .total_cmp(&(b.rect.y0 / letter).floor())
+            .then(a.rect.x0.total_cmp(&b.rect.x0))
     });
     lines
         .into_iter()
-        .map(|(mut indices, rect)| {
-            indices.sort_by(|a, b| left[*a].total_cmp(&left[*b]));
+        .map(|mut line| {
+            // From left to right, as `marks` are.
+            line.marks.sort_unstable();
+            let indices: Vec<usize> = line.marks.iter().map(|&m| marks[m].index).collect();
             InkLine {
                 key: line_key(strokes, &indices),
                 strokes: indices,
-                rect,
+                rect: line.rect,
             }
         })
         .collect()
@@ -235,5 +336,56 @@ mod tests {
     fn far_apart_words_are_separate_lines() {
         let strokes = vec![letter(50.0, 100.0, 20.0), letter(600.0, 100.0, 20.0)];
         assert_eq!(find_lines(&strokes).len(), 2);
+    }
+    /// `count` letters in a row that rises by `slope`, with a long tail on every fourth.
+    fn row(x: f64, y: f64, count: u32, slope: f64) -> Vec<Stroke> {
+        let letters = (0..count).map(|i| {
+            let along = f64::from(i) * 22.0;
+            let mut stroke = letter(x + along, y - along * slope, 20.0);
+            if i % 4 == 1 {
+                let end = *stroke.points.last().unwrap();
+                stroke.points.push(InkPoint::at(end.x, end.y + 22.0));
+            }
+            stroke
+        });
+        letters.collect()
+    }
+
+    fn sizes(strokes: &[Stroke]) -> Vec<usize> {
+        let lines = find_lines(strokes);
+        lines.iter().map(|l| l.strokes.len()).collect()
+    }
+
+    #[test]
+    fn sloping_lines_stay_whole_and_apart() {
+        // Over their length they rise by more than the space between them.
+        let strokes = [row(0.0, 200.0, 24, 0.12), row(0.0, 240.0, 24, 0.12)].concat();
+        assert_eq!(sizes(&strokes), [24, 24]);
+    }
+
+    #[test]
+    fn tails_that_touch_the_next_line_do_not_join_it() {
+        let strokes = [row(0.0, 100.0, 12, 0.0), row(0.0, 134.0, 12, 0.0)].concat();
+        assert_eq!(sizes(&strokes), [12, 12]);
+    }
+
+    #[test]
+    fn the_order_of_writing_does_not_matter() {
+        let mut strokes = [row(0.0, 100.0, 9, 0.05), row(0.0, 150.0, 7, 0.05)].concat();
+        let keys = |s: &[Stroke]| -> Vec<String> {
+            find_lines(s).into_iter().map(|line| line.key).collect()
+        };
+        let before = keys(&strokes);
+        strokes.reverse();
+        assert_eq!(keys(&strokes), before);
+    }
+
+    #[test]
+    fn dots_alone_and_flat_strokes_are_lines_too() {
+        assert_eq!(sizes(&[dot(10.0, 10.0)]), [1]);
+        let mut dash = letter(0.0, 50.0, 20.0);
+        dash.points.iter_mut().for_each(|p| p.y = 50.0);
+        assert_eq!(sizes(&[dash]), [1]);
+        assert!(find_lines(&[]).is_empty());
     }
 }
