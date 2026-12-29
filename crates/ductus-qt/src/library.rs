@@ -128,68 +128,12 @@ enum OpenKind {
     },
 }
 
-/// The text read from ink that is still there, as the PDF keeps it.
-fn lines_for_pdf(doc: &Document, recognized: &[RecognizedLine]) -> Vec<ductus_pdf::ReadLine> {
-    if recognized.is_empty() {
-        return Vec::new();
-    }
-    let sheets = stack_sheets(doc.pdf_sheets());
-    let lines = ductus_hwr::find_lines(doc.strokes()).into_iter();
-    let line = |line: ductus_hwr::InkLine| {
-        let read = recognized.iter().find(|r| r.key == line.key)?;
-        let page = ductus_core::sheet_at(&sheets, line.rect.y0)?;
-        let (x, y, w, h) = place(line.rect);
-        Some(ductus_pdf::ReadLine {
-            page,
-            rect: (x - sheets[page].0, y - sheets[page].1, w, h),
-            points: point_count(doc.strokes(), &line),
-            text: read.text.clone(),
-            lang: read.lang.clone(),
-        })
-    };
-    lines.filter_map(line).collect()
-}
-
 fn place(r: Rect) -> (f64, f64, f64, f64) {
     (r.x0, r.y0, r.width(), r.height())
 }
 
-fn point_count(strokes: &[Stroke], line: &ductus_hwr::InkLine) -> usize {
-    line.strokes.iter().map(|&i| strokes[i].points.len()).sum()
-}
-
-/// By place, not by key: the ink's coordinates are rounded in the file.
-fn lines_from_pdf(doc: &Document, lines: &[ductus_pdf::ReadLine]) -> Vec<RecognizedLine> {
-    if lines.is_empty() {
-        return Vec::new();
-    }
-    let sheets = stack_sheets(doc.pdf_sheets());
-    let found = ductus_hwr::find_lines(doc.strokes()).into_iter();
-    let line = |line: ductus_hwr::InkLine| {
-        let r = line.rect;
-        let points = point_count(doc.strokes(), &line);
-        let read = lines.iter().find(|l| {
-            let Some(&(x0, y0, _, _)) = sheets.get(l.page) else {
-                return false;
-            };
-            let (x, y, w, h) = l.rect;
-            let off = [x + x0 - r.x0, y + y0 - r.y0, w - r.width(), h - r.height()];
-            l.points == points && off.iter().all(|d| d.abs() < 0.1)
-        })?;
-        Some(RecognizedLine {
-            key: line.key,
-            text: read.text.clone(),
-            rect: place(r),
-            lang: read.lang.clone(),
-        })
-    };
-    found.filter_map(line).collect()
-}
-
-/// Puts a line in place of what was read from the same ink before.
-fn keep_line(recognized: &mut Vec<RecognizedLine>, line: RecognizedLine) {
-    recognized.retain(|l| l.key != line.key);
-    recognized.push(line);
+fn point_count(strokes: &[Stroke], indices: &[usize]) -> usize {
+    indices.iter().map(|&i| strokes[i].points.len()).sum()
 }
 
 /// The pictures the page shows; missing ones stay blank.
@@ -209,7 +153,7 @@ fn rects(areas: &[ductus_core::SheetRect]) -> Vec<Rect> {
 fn write_pdf(
     pdf: &[u8],
     doc: &Document,
-    recognized: &[RecognizedLine],
+    readings: &Readings,
     picture: &dyn Fn(&str) -> Option<Png>,
     text_layer: &[u8],
 ) -> Result<Vec<u8>> {
@@ -217,21 +161,23 @@ fn write_pdf(
     let additions = Additions {
         ink: &ductus_pdf::ink_by_page(doc),
         objects: &ductus_pdf::objects_by_page(doc, picture),
-        lines: &lines_for_pdf(doc, recognized),
+        lines: &readings.for_pdf(doc),
         bookmarks: &ductus_pdf::bookmarks_by_page(doc, &sheets),
         text_layer,
     };
     ductus_pdf::write_annotations(pdf, &additions).map_err(pdf_error)
 }
 
+mod readings;
 mod sheets;
+use readings::Readings;
 use sheets::{NextSheets, SheetHistory};
 
 struct OpenPage {
     disk: DiskVersion,
     path: String,
     kind: OpenKind,
-    recognized: Vec<RecognizedLine>,
+    readings: Readings,
     sheets: SheetHistory,
 }
 
@@ -1062,7 +1008,7 @@ impl LibraryHandle {
             kind: OpenKind::Pdf {
                 plain: Arc::clone(file.bytes()),
             },
-            recognized: lines_from_pdf(&doc, &saved.lines),
+            readings: Readings::from_pdf(&doc, saved.lines),
             sheets: SheetHistory::default(),
         };
         Ok((open, doc, Some(file)))
@@ -1089,7 +1035,7 @@ impl LibraryHandle {
                 id: page.id,
                 pdf: page.pdf,
             },
-            recognized: page.recognized,
+            readings: Readings::from_page(page.document.strokes(), page.recognized),
             sheets: SheetHistory::default(),
         };
         Ok((open, page.document, pdf))
@@ -1107,7 +1053,7 @@ impl LibraryHandle {
         };
         let document = canvas.canvas().committed_document();
         let pictures = pictures_of(canvas.canvas(), &document);
-        let recognized = open.recognized.clone();
+        let readings = open.readings.clone();
         let (disk, conflict) = (open.disk.clone(), Arc::clone(&self.conflict));
         match &open.kind {
             OpenKind::Svg { id, pdf } => {
@@ -1116,16 +1062,11 @@ impl LibraryHandle {
                     id: id.clone(),
                     document,
                     pdf: pdf.clone(),
-                    recognized,
+                    recognized: Vec::new(),
                     pictures,
                 };
                 self.saver.queue(&open.path, edited, move || {
-                    // Text read from ink that has changed since is dropped.
-                    if !page.recognized.is_empty() {
-                        let lines = ductus_hwr::find_lines(page.document.strokes());
-                        page.recognized
-                            .retain(|l| lines.iter().any(|line| line.key == l.key));
-                    }
+                    page.recognized = readings.for_page(page.document.strokes());
                     let svg = ductus_format::write_page(&page);
                     disk.write(&save, svg.as_bytes(), edited, &conflict)
                 });
@@ -1141,7 +1082,7 @@ impl LibraryHandle {
                     // Deleted, or another device's: its pages needn't be those we wrote on.
                     let base = current.as_deref().unwrap_or(&plain);
                     let picture = |name: &str| pictures.get(name).cloned();
-                    let updated = write_pdf(base, &document, &recognized, &picture, &text_layer)?;
+                    let updated = write_pdf(base, &document, &readings, &picture, &text_layer)?;
                     disk.write(&save, &updated, edited, &conflict)?;
                     // Rewriting the PDF parsed all of it.
                     drop((current, updated));
@@ -1155,21 +1096,23 @@ impl LibraryHandle {
 
     /// Queues the open page's lines that haven't been read yet; returns how many were added.
     pub fn queue_recognition(
-        &self,
+        &mut self,
         canvas: &CanvasEngine,
         recognizer: &RecognitionHandle,
         lang: &str,
     ) -> usize {
-        let Some(open) = &self.open else {
+        let Some(open) = &mut self.open else {
             return 0;
         };
-        let known: HashSet<&str> = open.recognized.iter().map(|l| l.key.as_str()).collect();
         let strokes = canvas.canvas().document().strokes();
-        ductus_hwr::find_lines(strokes)
-            .iter()
-            .filter(|line| !known.contains(line.key.as_str()))
-            .filter(|line| recognizer.submit(&open.path, line, strokes, lang))
-            .count()
+        let mut added = 0;
+        for line in ductus_hwr::find_lines(strokes) {
+            if !open.readings.has(&line.key) {
+                open.readings.ask(strokes, &line);
+                added += usize::from(recognizer.submit(&open.path, &line, strokes, lang));
+            }
+        }
+        added
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1191,13 +1134,13 @@ impl LibraryHandle {
             lang: (!lang.is_empty() && lang != "auto").then(|| lang.to_owned()),
         };
         if let Some(open) = self.open.as_mut().filter(|o| o.path == page) {
-            keep_line(&mut open.recognized, line);
+            open.readings.add(line);
             return Ok(true);
         }
         // The other half was saved when it was left, so its file below is current too.
         let mut disk = None;
         if let Some(parked) = self.parked.as_mut().filter(|p| p.path == page) {
-            keep_line(&mut parked.recognized, line.clone());
+            parked.readings.add(line.clone());
             disk = Some(parked.disk.clone());
         }
         // Read again when the PDF is opened: its text boxes need the canvas to be written.
@@ -1212,11 +1155,15 @@ impl LibraryHandle {
                 return Ok(());
             }
             let mut file = ductus_format::read_page(&svg)?;
-            let current = ductus_hwr::find_lines(file.document.strokes());
-            if !current.iter().any(|l| l.key == line.key) {
+            let strokes = file.document.strokes();
+            let current = ductus_hwr::find_lines(strokes);
+            let Some(ink) = current.iter().find(|l| l.key == line.key) else {
                 return Ok(());
-            }
-            keep_line(&mut file.recognized, line);
+            };
+            let mut readings = Readings::from_page(strokes, file.recognized);
+            readings.ask(strokes, ink);
+            readings.add(line);
+            file.recognized = readings.for_page(strokes);
             let updated = ductus_format::write_page(&file);
             if std::fs::read_to_string(save.path())? == svg {
                 save.write(updated.as_bytes())?;
@@ -1491,6 +1438,132 @@ mod tests {
         let version = handle.versions(&page).unwrap()[0];
         handle.restore_version(&page, version).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), theirs);
+    }
+
+    /// Writes a word of three letters.
+    fn write_word(canvas: &mut CanvasEngine, x: f64, y: f64) {
+        let letter = |left: f64| Stroke {
+            id: ductus_core::StrokeId(0),
+            style: ductus_core::StrokeStyle::default(),
+            points: (0..6)
+                .map(|j| {
+                    let down = if j % 2 == 0 { 0.0 } else { 20.0 };
+                    // As pens give them: with more digits than files keep.
+                    let (x, y) = (left + f64::from(j) * 2.0 + 0.2487, y + down + 0.7461);
+                    ductus_core::InkPoint::at(x, y)
+                })
+                .collect(),
+        };
+        let word = [x, x + 14.0, x + 28.0].map(letter);
+        let word = Document::with_contents(PageSettings::default(), word);
+        assert_eq!(canvas.canvas_mut().combine(&word), 3);
+    }
+
+    fn erase_a_letter(canvas: &mut CanvasEngine) {
+        let first = canvas.canvas().document().strokes()[0].id;
+        canvas.canvas_mut().select_all();
+        assert!(
+            canvas
+                .canvas_mut()
+                .replace_ink("x", false, &[first])
+                .is_some()
+        );
+    }
+
+    /// As when reading ends: every line now on the canvas reads as `text`.
+    fn read_all(handle: &mut LibraryHandle, canvas: &CanvasEngine, page: &str, text: &str) {
+        for line in ductus_hwr::find_lines(canvas.canvas().document().strokes()) {
+            let (x, y, w, h) = place(line.rect);
+            handle
+                .apply_recognition(page, &line.key, text, x, y, w, h, "en")
+                .unwrap();
+        }
+    }
+
+    fn stored(handle: &LibraryHandle, page: &str) -> Vec<String> {
+        let file = std::fs::read(handle.page_file(page)).unwrap();
+        if is_pdf_path(page) {
+            let lines = ductus_pdf::read_saved(file).unwrap().0.lines;
+            return lines.into_iter().map(|l| l.text).collect();
+        }
+        let page = ductus_format::read_page(&String::from_utf8(file).unwrap()).unwrap();
+        page.recognized.into_iter().map(|l| l.text).collect()
+    }
+
+    fn save(handle: &mut LibraryHandle, canvas: &CanvasEngine) {
+        handle.save_from(canvas, &[], true).unwrap();
+        assert_eq!(saved(handle), [""]);
+    }
+
+    /// Without a model or with reading turned off, nothing can be read again.
+    fn stored_text_outlives_other_edits(handle: &mut LibraryHandle, page: &str) {
+        let mut canvas = *crate::engine::new_canvas_engine();
+        handle.load_into(page, &mut canvas).unwrap();
+        write_word(&mut canvas, 50.0, 50.0);
+        read_all(handle, &canvas, page, "one");
+        save(handle, &canvas);
+        assert_eq!(stored(handle, page), ["one"]);
+
+        // Opened again, with something new elsewhere and at the end of the same line.
+        handle.load_into(page, &mut canvas).unwrap();
+        write_word(&mut canvas, 50.0, 400.0);
+        save(handle, &canvas);
+        assert_eq!(stored(handle, page), ["one"]);
+        write_word(&mut canvas, 100.0, 50.0);
+        save(handle, &canvas);
+        assert_eq!(stored(handle, page), ["one"]);
+        handle.load_into(page, &mut canvas).unwrap();
+        save(handle, &canvas);
+        assert_eq!(stored(handle, page), ["one"]);
+
+        // Its own ink changes, and back.
+        erase_a_letter(&mut canvas);
+        save(handle, &canvas);
+        assert!(stored(handle, page).is_empty());
+        canvas.canvas_mut().undo();
+        save(handle, &canvas);
+        assert_eq!(stored(handle, page), ["one"]);
+        erase_a_letter(&mut canvas);
+        save(handle, &canvas);
+        handle.load_into(page, &mut canvas).unwrap();
+        save(handle, &canvas);
+        assert!(stored(handle, page).is_empty());
+    }
+
+    #[test]
+    fn stored_text_stays_while_its_ink_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut handle, _, page) = with_page(dir.path());
+        stored_text_outlives_other_edits(&mut handle, &page);
+    }
+
+    #[test]
+    fn stored_text_stays_in_a_pdf_while_its_ink_does() {
+        if !pdf_support_problem().is_empty() {
+            eprintln!("skipped: pdfium isn't here");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut handle = library(dir.path());
+        let lecture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/lecture.pdf"
+        );
+        let page = handle.import_pdf("", lecture, true).unwrap();
+        assert!(is_pdf_path(&page));
+        stored_text_outlives_other_edits(&mut handle, &page);
+    }
+
+    #[test]
+    fn a_line_read_after_its_page_was_closed_is_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut handle, mut canvas, page) = with_page(dir.path());
+        write_word(&mut canvas, 50.0, 50.0);
+        save(&mut handle, &canvas);
+        handle.close_page();
+        read_all(&mut handle, &canvas, &page, "late");
+        assert_eq!(saved(&handle), [""]);
+        assert_eq!(stored(&handle, &page), ["late"]);
     }
 
     #[test]

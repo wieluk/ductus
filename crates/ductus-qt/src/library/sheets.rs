@@ -1,11 +1,13 @@
 //! Moving, turning, deleting and adding the pages of an open PDF, ink and all.
 
-use super::{LibraryHandle, OpenKind, OpenPage, Result, is_pdf_path, pdf_error, place, write_pdf};
+use super::{
+    LibraryHandle, OpenKind, OpenPage, Readings, Result, is_pdf_path, pdf_error, write_pdf,
+};
 use crate::engine::CanvasEngine;
 use crate::ffi::qobject::SheetMove;
 use ductus_canvas::{Canvas, KeptPage};
 use ductus_core::{Document, InkPoint, Item, MAX_SHEETS, Png, SheetEdit};
-use ductus_format::{Error, RecognizedLine};
+use ductus_format::Error;
 use std::collections::{HashMap, HashSet};
 
 /// Undo keeps at most this much of earlier files; the page's versions reach further back.
@@ -134,47 +136,6 @@ impl Added {
     }
 }
 
-/// Lines that only moved keep the text read from them.
-fn moved_lines(
-    before: &Document,
-    after: &Document,
-    recognized: &[RecognizedLine],
-) -> Vec<RecognizedLine> {
-    if recognized.is_empty() {
-        return Vec::new();
-    }
-    let ids = |doc: &Document, line: &ductus_hwr::InkLine| {
-        let mut ids: Vec<u64> = line
-            .strokes
-            .iter()
-            .map(|&i| doc.strokes()[i].id.0)
-            .collect();
-        ids.sort_unstable();
-        ids
-    };
-    let read: HashMap<&str, &RecognizedLine> =
-        recognized.iter().map(|l| (l.key.as_str(), l)).collect();
-    let old: HashMap<Vec<u64>, &RecognizedLine> = ductus_hwr::find_lines(before.strokes())
-        .iter()
-        .filter_map(|line| Some((ids(before, line), *read.get(line.key.as_str())?)))
-        .collect();
-    ductus_hwr::find_lines(after.strokes())
-        .iter()
-        .filter_map(|line| {
-            let was = *old.get(&ids(after, line))?;
-            let r = line.rect;
-            // A turned line reads differently.
-            let same =
-                (was.rect.2 - r.width()).abs() < 1.0 && (was.rect.3 - r.height()).abs() < 1.0;
-            same.then(|| RecognizedLine {
-                key: line.key.clone(),
-                rect: place(r),
-                ..was.clone()
-            })
-        })
-        .collect()
-}
-
 impl LibraryHandle {
     /// The controller saved the page before, so its file is current.
     pub fn arrange_sheets(&mut self, canvas: &CanvasEngine, sheets: Vec<SheetMove>) -> Result<()> {
@@ -278,13 +239,13 @@ impl LibraryHandle {
                     let there = canvas.canvas().picture_bytes(name);
                     there.or_else(|| pictures.get(name).cloned())
                 };
-                let recognized = moved_lines(doc, &after, &open.recognized);
+                let readings = open.readings.moved(doc, &after);
                 let file = self.library.read_pdf(path)?;
                 let arranged = ductus_pdf::read_saved(file.clone())
                     .and_then(|(_, plain)| added.append_to(plain))
                     .and_then(|all| ductus_pdf::arrange_pages(&all, edits))
                     .map_err(pdf_error)?;
-                let updated = write_pdf(&arranged, &after, &recognized, &picture, &[])?;
+                let updated = write_pdf(&arranged, &after, &readings, &picture, &[])?;
                 let step = Step {
                     file,
                     pdf: None,
@@ -302,7 +263,9 @@ impl LibraryHandle {
                 let (with_items, pictures) = added.place(page.document, edits);
                 page.document = with_items;
                 page.pictures.extend(pictures);
-                page.recognized = moved_lines(&before, &page.document, &page.recognized);
+                let readings = Readings::from_page(before.strokes(), page.recognized);
+                let moved = readings.moved(&before, &page.document);
+                page.recognized = moved.for_page(page.document.strokes());
                 let source = self.library.read_page_pdf(path, name)?;
                 let arranged = added
                     .append_to(source)
@@ -422,6 +385,7 @@ impl LibraryHandle {
 mod tests {
     use super::*;
     use ductus_core::{PageSettings, Stroke, StrokeId, StrokeStyle, with_blank_after};
+    use ductus_format::RecognizedLine;
 
     #[test]
     fn undo_steps_outlive_a_write_that_fails() {
@@ -463,20 +427,25 @@ mod tests {
             .map(|(line, text)| RecognizedLine {
                 key: line.key,
                 text: text.into(),
-                rect: place(line.rect),
+                rect: crate::library::place(line.rect),
                 lang: None,
             })
             .collect();
         assert_eq!(recognized.len(), 2);
+        let readings = Readings::from_page(before.strokes(), recognized.clone());
+        let moved_lines = |after: &Document| {
+            let moved = readings.moved(&before, after);
+            moved.for_page(after.strokes())
+        };
         let mut after = before.clone();
         let mut edits = with_blank_after(2, 0);
         edits[2].turns = 1;
         after.rearrange(&edits[1..]);
         // The first sheet is gone and the second turned.
-        assert!(moved_lines(&before, &after, &recognized).is_empty());
+        assert!(moved_lines(&after).is_empty());
         let mut after = before.clone();
         after.rearrange(&with_blank_after(2, 0));
-        let moved = moved_lines(&before, &after, &recognized);
+        let moved = moved_lines(&after);
         let at: Vec<_> = moved.iter().map(|l| (l.text.as_str(), l.rect.1)).collect();
         assert_eq!(
             at,

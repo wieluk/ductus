@@ -543,7 +543,7 @@ pub mod qobject {
         fn relink_sheets(self: &mut LibraryHandle, before: &str, page: &str, from: &str, to: &str);
         /// Queues the open page's unread lines; their images are drawn on the recognizer's thread.
         fn queue_recognition(
-            self: &LibraryHandle,
+            self: &mut LibraryHandle,
             canvas: &CanvasEngine,
             recognizer: &RecognitionHandle,
             lang: &str,
