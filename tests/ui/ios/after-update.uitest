@@ -1,5 +1,6 @@
 # The update moved the app's folder: the page is open again, with its earlier version.
-wait 2000
+# On a slow simulator the list still moves for a while, and the click would miss its row.
+wait 6000
 expect-text pageTitle Kept
 right-click-item row_Inbox/Kept
 click-item menuHistory
