@@ -13,6 +13,11 @@ const INK: u32 = 160;
 /// White kept around the ink, times its height. Ductus pads lines by a quarter of their height,
 /// which leaves letters too small for these models.
 const MARGIN: f32 = 0.05;
+/// Ink read as nothing over this width, times the line's height, means that letters were lost:
+/// the models give one character per few pixels, too few for narrow or small writing.
+const UNREAD: f32 = 0.6;
+/// How much wider such a line is read again.
+const WIDER: f32 = 2.0;
 
 /// A line recognizer whose output is one class per column step, decoded greedily.
 pub struct Ctc {
@@ -29,6 +34,8 @@ pub struct Ctc {
     chars: Vec<String>,
     /// Right-to-left scripts come out in visual order.
     reverse: bool,
+    /// Whether it loses letters of narrow writing, see [`UNREAD`].
+    rereads: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -75,6 +82,8 @@ impl Ctc {
                 .chain(c.alphabet.chars().map(String::from))
                 .collect(),
             reverse: false,
+            // It has nearly three times the steps for the same line.
+            rereads: false,
         })
     }
 
@@ -124,18 +133,37 @@ impl Ctc {
                 .chain([" ".to_owned()])
                 .collect(),
             reverse,
+            rereads: true,
         })
     }
 
     /// The text and its confidence: the geometric mean of the probabilities of its characters.
+    /// A line that lost letters is read once more, drawn wider.
     pub fn read(&mut self, image: &Pixmap) -> Result<(String, f64), String> {
+        let first = self.read_once(image, 1.0)?;
+        if !self.rereads || first.unread < UNREAD {
+            return Ok((first.text, first.confidence));
+        }
+        let second = self.read_once(image, WIDER).ok();
+        let best = fuller(first, second);
+        Ok((best.text, best.confidence))
+    }
+
+    /// Like `read`, for a line of print: its letters are wide enough for one pass.
+    pub fn read_print(&mut self, image: &Pixmap) -> Result<(String, f64), String> {
+        let reading = self.read_once(image, 1.0)?;
+        Ok((reading.text, reading.confidence))
+    }
+
+    /// Reads the ink scaled to the model's height, its width `stretch` times what that gives.
+    fn read_once(&mut self, image: &Pixmap, stretch: f32) -> Result<Reading, String> {
         let (x0, y0, w, h) = ink_bounds(image, INK).ok_or(NO_INK)?;
         let margin = (h as f32 * MARGIN).round() as u32;
         let (x0, y0) = (x0.saturating_sub(margin), y0.saturating_sub(margin));
         let w = (w + 2 * margin).min(image.width() - x0);
         let h = (h + 2 * margin).min(image.height() - y0);
-        let width =
-            ((w as f32 * self.height as f32 / h as f32).ceil() as u32).clamp(1, self.max_width);
+        let width = ((w as f32 * self.height as f32 / h as f32 * stretch).ceil() as u32)
+            .clamp(1, self.max_width);
         let gray = gray_scaled(image, (x0, y0, w, h), width, self.height)?;
         let full = width.max(self.min_width).div_ceil(self.multiple) * self.multiple;
         let (rows, cols) = (self.height as usize, full as usize);
@@ -153,23 +181,78 @@ impl Ctc {
             [1, t, c] | [t, 1, c] => (t, c),
             _ => return Err(format!("unexpected output shape {shape:?}")),
         };
-        let (mut text, confidence) = decode(&scores, steps, classes, &self.chars);
+        let (mut text, confidence, read) = decode(&scores, steps, classes, &self.chars);
         if self.reverse {
             text = reading_order(&text);
         }
-        Ok((text, confidence))
+        let columns = ink_columns(&gray, width as usize);
+        let unread = unread(&columns, &read, cols as f32 / steps.max(1) as f32);
+        Ok(Reading {
+            text,
+            confidence,
+            unread: unread / (self.height as f32 * stretch),
+        })
     }
 }
 
-/// Greedy CTC: the best class per step, repeats merged, blanks dropped. The scores may be
-/// probabilities (PaddleOCR) or logits (DE·HTR).
-fn decode(scores: &[f32], steps: usize, classes: usize, chars: &[String]) -> (String, f64) {
+struct Reading {
+    text: String,
+    confidence: f64,
+    /// The widest ink without a character, times the line's height.
+    unread: f32,
+}
+
+/// The second reading when it found more, else the first.
+fn fuller(first: Reading, second: Option<Reading>) -> Reading {
+    match second {
+        Some(second) if second.text.chars().count() > first.text.chars().count() => second,
+        _ => first,
+    }
+}
+
+/// Which columns of a line have ink.
+fn ink_columns(gray: &[f32], width: usize) -> Vec<bool> {
+    let mut columns = vec![false; width];
+    for row in gray.chunks(width) {
+        for (column, gray) in columns.iter_mut().zip(row) {
+            *column |= *gray < INK as f32 / 255.0;
+        }
+    }
+    columns
+}
+
+/// The most ink, in pixels, between two characters; `step` pixels belong to each step in `read`.
+fn unread(columns: &[bool], read: &[bool], step: f32) -> f32 {
+    let (mut most, mut run) = (0.0f32, 0.0);
+    for (i, read) in read.iter().enumerate() {
+        let from = ((i as f32 * step) as usize).min(columns.len());
+        let to = (((i + 1) as f32 * step) as usize).min(columns.len());
+        let ink = columns[from..to].iter().filter(|ink| **ink).count();
+        if *read {
+            run = 0.0;
+        } else if ink as f32 >= step / 4.0 {
+            run += step;
+        }
+        most = most.max(run);
+    }
+    most
+}
+
+/// Greedy CTC: the best class per step, repeats merged, blanks dropped; with the confidence and
+/// which steps gave a character. The scores may be probabilities (PaddleOCR) or logits (DE·HTR).
+fn decode(
+    scores: &[f32],
+    steps: usize,
+    classes: usize,
+    chars: &[String],
+) -> (String, f64, Vec<bool>) {
     let first = &scores[..classes.min(scores.len())];
     let probabilities =
         first.iter().all(|v| *v >= 0.0) && (first.iter().sum::<f32>() - 1.0).abs() < 0.01;
     let mut text = String::new();
     let (mut log_sum, mut count) = (0.0f64, 0usize);
     let mut previous = usize::MAX;
+    let mut read = Vec::with_capacity(steps);
     for row in scores.chunks(classes).take(steps) {
         let (best, top) = row
             .iter()
@@ -177,6 +260,7 @@ fn decode(scores: &[f32], steps: usize, classes: usize, chars: &[String]) -> (St
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap_or((0, 0.0));
+        read.push(best != 0);
         if best != 0 {
             let p = if probabilities {
                 top
@@ -196,7 +280,7 @@ fn decode(scores: &[f32], steps: usize, classes: usize, chars: &[String]) -> (St
         n => (log_sum / n as f64).exp(),
     };
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    (text, confidence)
+    (text, confidence, read)
 }
 
 /// Visual order to reading order for right-to-left text, as PaddleOCR does: the characters turn
@@ -225,7 +309,7 @@ impl TextModel {
 
     /// Printed text, which only the second model was trained on.
     pub fn read_print(&mut self, image: &Pixmap) -> Result<(String, f64), String> {
-        self.latin.read(image)
+        self.latin.read_print(image)
     }
 
     pub fn recognize(&mut self, image: &Pixmap, langs: &str) -> Result<(String, f64), String> {
@@ -266,8 +350,9 @@ mod tests {
             [0.9, 0.05, 0.03, 0.02],
         ];
         let flat: Vec<f32> = rows.iter().flatten().copied().collect();
-        let (text, confidence) = decode(&flat, 6, 4, &chars());
+        let (text, confidence, read) = decode(&flat, 6, 4, &chars());
         assert_eq!(text, "aab");
+        assert_eq!(read, [true, true, false, true, true, false]);
         let expected = (0.8f64.ln() * 3.0 + 0.7f64.ln()) / 4.0;
         assert!((confidence - expected.exp()).abs() < 1e-6);
     }
@@ -276,7 +361,7 @@ mod tests {
     fn logits_become_probabilities() {
         // Equal logits for a and b: just under half each, whichever wins.
         let flat = [0.0, 5.0, 5.0, -10.0];
-        let (_, confidence) = decode(&flat, 1, 4, &chars());
+        let (_, confidence, _) = decode(&flat, 1, 4, &chars());
         let expected = 1.0 / (2.0 + (-5.0f64).exp() + (-15.0f64).exp());
         assert!((confidence - expected).abs() < 1e-6);
     }
@@ -298,5 +383,36 @@ mod tests {
         ];
         let flat: Vec<f32> = rows.iter().flatten().copied().collect();
         assert_eq!(decode(&flat, 4, 4, &chars()).0, "a");
+    }
+    #[test]
+    fn ink_without_characters_is_measured_across_spaces() {
+        // Six steps of 8 pixels: ink everywhere but in the third.
+        let columns: Vec<bool> = (0..48).map(|x| !(16..24).contains(&x)).collect();
+        let read = |steps: [u8; 6]| unread(&columns, &steps.map(|s| s == 1), 8.0);
+        assert_eq!(read([1, 1, 0, 1, 1, 1]), 0.0);
+        assert_eq!(read([1, 0, 0, 0, 0, 1]), 24.0);
+        assert_eq!(read([0, 0, 0, 0, 0, 0]), 40.0);
+        // A line shorter than the model's input: the padding has no ink.
+        assert_eq!(unread(&columns[..8], &[true, false, false], 8.0), 0.0);
+    }
+
+    #[test]
+    fn columns_with_ink_are_dark_somewhere() {
+        let gray = [1.0, 0.2, 1.0, 1.0, 1.0, 0.9, 1.0, 0.0];
+        assert_eq!(ink_columns(&gray, 4), [false, true, false, true]);
+    }
+
+    #[test]
+    fn a_second_reading_only_replaces_a_shorter_one() {
+        let reading = |text: &str| Reading {
+            text: text.into(),
+            confidence: 0.9,
+            unread: 0.0,
+        };
+        let best = |first, second: Option<&str>| fuller(reading(first), second.map(reading)).text;
+        assert_eq!(best("the", Some("the lost words")), "the lost words");
+        assert_eq!(best("für", Some("fur")), "für");
+        assert_eq!(best("kept", Some("")), "kept");
+        assert_eq!(best("kept", None), "kept");
     }
 }

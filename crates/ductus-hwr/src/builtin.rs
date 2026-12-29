@@ -485,6 +485,7 @@ impl Model {
     pub fn read_print(&mut self, image: &Pixmap) -> Result<(String, f64), String> {
         match self {
             Self::Text(m) => m.read_print(image),
+            Self::Script(m) => m.read_print(image),
             other => other.recognize(image, ""),
         }
     }

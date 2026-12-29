@@ -155,3 +155,128 @@ impl RecognitionHandle {
         lock(&self.shared).error.clone()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::convert::open_converter;
+    use crate::ffi::qobject::LineJob;
+    use ductus_core::{InkPoint, StrokeId, StrokeStyle};
+    use std::time::Duration;
+
+    /// `text` in plain strokes, `wide` times as wide as usual; only a few letters are known.
+    fn written(text: &str, wide: f64) -> Vec<Stroke> {
+        let arch = |x: f64| {
+            vec![
+                (x, 1.0),
+                (x, 0.5),
+                (x + 0.2, 0.42),
+                (x + 0.4, 0.55),
+                (x + 0.4, 1.0),
+            ]
+        };
+        let mut strokes: Vec<Vec<(f64, f64)>> = Vec::new();
+        let mut x = 0.0;
+        for c in text.chars() {
+            let (parts, width): (Vec<Vec<(f64, f64)>>, f64) = match c {
+                'l' => (vec![vec![(0.0, 0.0), (0.0, 1.0)]], 0.0),
+                'i' => (
+                    vec![
+                        vec![(0.0, 0.45), (0.0, 1.0)],
+                        vec![(0.0, 0.2), (0.01, 0.22)],
+                    ],
+                    0.0,
+                ),
+                't' => (
+                    vec![
+                        vec![(0.15, 0.1), (0.15, 1.0)],
+                        vec![(0.0, 0.42), (0.32, 0.42)],
+                    ],
+                    0.32,
+                ),
+                'h' => (vec![vec![(0.0, 0.0), (0.0, 1.0)], arch(0.0)], 0.4),
+                'n' => (vec![arch(0.0)], 0.4),
+                'm' => (vec![arch(0.0), arch(0.4)], 0.8),
+                'e' => (
+                    vec![vec![
+                        (0.0, 0.7),
+                        (0.42, 0.7),
+                        (0.36, 0.5),
+                        (0.2, 0.44),
+                        (0.05, 0.53),
+                        (0.0, 0.72),
+                        (0.06, 0.92),
+                        (0.22, 1.0),
+                        (0.4, 0.93),
+                    ]],
+                    0.42,
+                ),
+                'o' => {
+                    let round = (0..=16).map(|i| {
+                        let turn = f64::from(i) * std::f64::consts::TAU / 16.0;
+                        (0.22 - 0.22 * turn.sin(), 0.72 - 0.28 * turn.cos())
+                    });
+                    (vec![round.collect()], 0.44)
+                }
+                _ => (Vec::new(), 0.15),
+            };
+            strokes.extend(
+                parts
+                    .into_iter()
+                    .map(|p| p.iter().map(|q| (q.0 + x, q.1)).collect()),
+            );
+            x += width + 0.2;
+        }
+        strokes
+            .into_iter()
+            .enumerate()
+            .map(|(i, points)| Stroke {
+                id: StrokeId(i as u64),
+                style: StrokeStyle::default(),
+                points: points
+                    .into_iter()
+                    .map(|(x, y)| InkPoint::at(x * 48.0 * wide, y * 48.0))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// With the downloaded models: `DUCTUS_MODELS_DIR=… cargo test -- --ignored real_models`.
+    #[test]
+    #[ignore = "needs the downloaded models"]
+    fn real_models_read_narrow_writing_in_full() {
+        let dir = std::env::var("DUCTUS_MODELS_DIR").unwrap();
+        let text = "the moment on the hotel hill in the moonlit mile";
+        for wide in [1.0, 0.5] {
+            let ink = written(text, wide);
+            let lines = ductus_hwr::find_lines(&ink);
+            assert_eq!(lines.len(), 1);
+
+            let recognizer = open_recognizer();
+            recognizer.configure("builtin", &dir, "text");
+            assert!(recognizer.submit("page", &lines[0], &ink, "en"));
+            while recognizer.pending() > 0 {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert_eq!(recognizer.last_error(), "");
+            let searched = recognizer.take_results().remove(0).text;
+
+            let converter = open_converter();
+            let job = LineJob {
+                png: ductus_hwr::line_png(&ink, &lines[0], 96).unwrap(),
+                key: "1".into(),
+                x: 0.0,
+                y: 0.0,
+                w: 0.0,
+                h: 0.0,
+            };
+            converter.start("builtin", &dir, "text", "en", vec![job]);
+            while converter.state().busy {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            println!("{wide}: {searched}");
+            assert_eq!(converter.state().result, searched);
+            assert!(searched.len() * 10 >= text.len() * 9, "{searched}");
+        }
+    }
+}
