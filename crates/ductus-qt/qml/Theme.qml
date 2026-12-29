@@ -35,6 +35,19 @@ QtObject {
     function mark(c) {
         return dark && c.hslLightness < 0.7 ? Qt.hsla(Math.max(0, c.hslHue), c.hslSaturation, 0.7, 1) : c
     }
+    /// What people call a colour, for tips and screen readers.
+    function colorName(c) {
+        const l = c.hslLightness
+        if (l < 0.15)
+            return qsTr("Black")
+        if (c.hslSaturation < 0.12)
+            return l > 0.9 ? qsTr("White") : qsTr("Gray")
+        const h = c.hslHue * 360
+        const names = [[15, qsTr("Red")], [45, l < 0.4 ? qsTr("Brown") : qsTr("Orange")], [70, qsTr("Yellow")],
+                       [165, qsTr("Green")], [195, qsTr("Turquoise")], [255, qsTr("Blue")],
+                       [300, qsTr("Purple")], [345, qsTr("Pink")], [361, qsTr("Red")]]
+        return names.find(n => h < n[0])[1]
+    }
     readonly property color titleBar: dark ? tone(0.16, 0.122) : accentLight
     readonly property color titleText: "#ffffff"
     readonly property color titleTextMuted: dark ? tone(0.15, 0.694) : tone(0.84, 0.904)

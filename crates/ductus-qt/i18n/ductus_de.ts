@@ -1317,6 +1317,22 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <source>Keep the original</source>
         <translation>Das Original behalten</translation>
     </message>
+    <message>
+        <source>Closed</source>
+        <translation>Zugeklappt</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Aufgeklappt</translation>
+    </message>
+    <message>
+        <source>PDF</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Conflict copy</source>
+        <translation>Konfliktkopie</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1524,12 +1540,12 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Kopieren (Strg+C)</translation>
     </message>
     <message>
-        <source>Highlight</source>
-        <translation>Markieren</translation>
-    </message>
-    <message>
         <source>Search for it in all pages</source>
         <translation>In allen Seiten danach suchen</translation>
+    </message>
+    <message>
+        <source>Highlight: %1</source>
+        <translation>Markieren: %1</translation>
     </message>
 </context>
 <context>
@@ -3527,6 +3543,57 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Stay here</source>
         <translation>Hier bleiben</translation>
+    </message>
+</context>
+<context>
+    <name>Theme</name>
+    <message>
+        <source>Black</source>
+        <translation>Schwarz</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Weiß</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>Grau</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rot</translation>
+    </message>
+    <message>
+        <source>Brown</source>
+        <translation>Braun</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>Orange</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Gelb</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Grün</translation>
+    </message>
+    <message>
+        <source>Turquoise</source>
+        <translation>Türkis</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blau</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>Violett</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>Rosa</translation>
     </message>
 </context>
 </TS>

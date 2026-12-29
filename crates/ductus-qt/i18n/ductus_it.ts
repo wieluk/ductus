@@ -1317,6 +1317,22 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <source>Keep the original</source>
         <translation>Mantieni l&apos;originale</translation>
     </message>
+    <message>
+        <source>Closed</source>
+        <translation>Chiuso</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Aperto</translation>
+    </message>
+    <message>
+        <source>PDF</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Conflict copy</source>
+        <translation>Copia in conflitto</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1524,12 +1540,12 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <translation>Copia (Ctrl+C)</translation>
     </message>
     <message>
-        <source>Highlight</source>
-        <translation>Evidenzia</translation>
-    </message>
-    <message>
         <source>Search for it in all pages</source>
         <translation>Cercalo in tutte le pagine</translation>
+    </message>
+    <message>
+        <source>Highlight: %1</source>
+        <translation>Evidenzia: %1</translation>
     </message>
 </context>
 <context>
@@ -3527,6 +3543,57 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Stay here</source>
         <translation>Resta qui</translation>
+    </message>
+</context>
+<context>
+    <name>Theme</name>
+    <message>
+        <source>Black</source>
+        <translation>Nero</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Bianco</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>Grigio</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rosso</translation>
+    </message>
+    <message>
+        <source>Brown</source>
+        <translation>Marrone</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>Arancione</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Giallo</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Verde</translation>
+    </message>
+    <message>
+        <source>Turquoise</source>
+        <translation>Turchese</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blu</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>Viola</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>Rosa</translation>
     </message>
 </context>
 </TS>

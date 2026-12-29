@@ -1309,6 +1309,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Keep the original</source>
         <translation>元のページを残す</translation>
     </message>
+    <message>
+        <source>Closed</source>
+        <translation>閉じています</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開いています</translation>
+    </message>
+    <message>
+        <source>PDF</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Conflict copy</source>
+        <translation>競合コピー</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1515,12 +1531,12 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>コピー（Ctrl+C）</translation>
     </message>
     <message>
-        <source>Highlight</source>
-        <translation>ハイライト</translation>
-    </message>
-    <message>
         <source>Search for it in all pages</source>
         <translation>すべてのページで検索</translation>
+    </message>
+    <message>
+        <source>Highlight: %1</source>
+        <translation>ハイライト：%1</translation>
     </message>
 </context>
 <context>
@@ -3517,6 +3533,57 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Stay here</source>
         <translation>ここにとどまる</translation>
+    </message>
+</context>
+<context>
+    <name>Theme</name>
+    <message>
+        <source>Black</source>
+        <translation>黒</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>白</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>グレー</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>赤</translation>
+    </message>
+    <message>
+        <source>Brown</source>
+        <translation>茶色</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>オレンジ</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>黄色</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>緑</translation>
+    </message>
+    <message>
+        <source>Turquoise</source>
+        <translation>ターコイズ</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>青</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>紫</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>ピンク</translation>
     </message>
 </context>
 </TS>

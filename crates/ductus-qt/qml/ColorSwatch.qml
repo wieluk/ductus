@@ -10,9 +10,10 @@ TipButton {
 
     implicitWidth: 28
     implicitHeight: 28
-    tip: swatch.toString()
+    tip: Theme.colorName(swatch)
+    Accessible.checkable: true
+    Accessible.checked: selected
     opacity: enabled ? 1 : 0.35
-
 
     contentItem: Item {}
     background: Item {

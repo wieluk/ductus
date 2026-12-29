@@ -101,7 +101,7 @@ Item {
                     required property int index
                     objectName: "pdfTextHighlight" + index
                     swatch: modelData
-                    tip: qsTr("Highlight")
+                    tip: qsTr("Highlight: %1").arg(Theme.colorName(swatch))
                     onClicked: overlay.canvas.highlightSelectedText(modelData)
                 }
             }

@@ -55,3 +55,12 @@ In a text box:
 | F11 | Full screen |
 | F5 | Present the page |
 | F1 | Open this documentation |
+
+**F6** moves between the page and the list of notebooks. In the list:
+
+| Keys | Action |
+| --- | --- |
+| Up, Down | Previous or next entry |
+| Right, Left | Unfold or fold a section |
+| Enter | Open |
+| Menu | Show the menu of the entry |

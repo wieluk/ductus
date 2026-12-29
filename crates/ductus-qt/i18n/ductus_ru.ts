@@ -1325,6 +1325,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Keep the original</source>
         <translation>Оставить оригинал</translation>
     </message>
+    <message>
+        <source>Closed</source>
+        <translation>Свёрнуто</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Развёрнуто</translation>
+    </message>
+    <message>
+        <source>PDF</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Conflict copy</source>
+        <translation>Конфликтная копия</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1533,12 +1549,12 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Копировать (Ctrl+C)</translation>
     </message>
     <message>
-        <source>Highlight</source>
-        <translation>Выделить цветом</translation>
-    </message>
-    <message>
         <source>Search for it in all pages</source>
         <translation>Искать на всех страницах</translation>
+    </message>
+    <message>
+        <source>Highlight: %1</source>
+        <translation>Выделить цветом: %1</translation>
     </message>
 </context>
 <context>
@@ -3537,6 +3553,57 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Stay here</source>
         <translation>Остаться здесь</translation>
+    </message>
+</context>
+<context>
+    <name>Theme</name>
+    <message>
+        <source>Black</source>
+        <translation>Чёрный</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>Белый</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>Серый</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Красный</translation>
+    </message>
+    <message>
+        <source>Brown</source>
+        <translation>Коричневый</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>Оранжевый</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Жёлтый</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Зелёный</translation>
+    </message>
+    <message>
+        <source>Turquoise</source>
+        <translation>Бирюзовый</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Синий</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>Фиолетовый</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>Розовый</translation>
     </message>
 </context>
 </TS>

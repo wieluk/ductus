@@ -1309,6 +1309,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Keep the original</source>
         <translation>保留原件</translation>
     </message>
+    <message>
+        <source>Closed</source>
+        <translation>已折叠</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>已展开</translation>
+    </message>
+    <message>
+        <source>PDF</source>
+        <translation>PDF</translation>
+    </message>
+    <message>
+        <source>Conflict copy</source>
+        <translation>冲突副本</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1515,12 +1531,12 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>复制（Ctrl+C）</translation>
     </message>
     <message>
-        <source>Highlight</source>
-        <translation>高亮</translation>
-    </message>
-    <message>
         <source>Search for it in all pages</source>
         <translation>在所有页面中搜索</translation>
+    </message>
+    <message>
+        <source>Highlight: %1</source>
+        <translation>高亮：%1</translation>
     </message>
 </context>
 <context>
@@ -3517,6 +3533,57 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Stay here</source>
         <translation>留在这里</translation>
+    </message>
+</context>
+<context>
+    <name>Theme</name>
+    <message>
+        <source>Black</source>
+        <translation>黑色</translation>
+    </message>
+    <message>
+        <source>White</source>
+        <translation>白色</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>灰色</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>红色</translation>
+    </message>
+    <message>
+        <source>Brown</source>
+        <translation>棕色</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>橙色</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>黄色</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>绿色</translation>
+    </message>
+    <message>
+        <source>Turquoise</source>
+        <translation>青绿色</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>蓝色</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>紫色</translation>
+    </message>
+    <message>
+        <source>Pink</source>
+        <translation>粉色</translation>
     </message>
 </context>
 </TS>

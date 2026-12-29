@@ -417,6 +417,15 @@ ApplicationWindow {
     Key { sequences: [StandardKey.ZoomIn, "Ctrl+="]; onActivated: canvas.zoomBy(1.25) }
     Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: canvas.zoomBy(0.8) }
     Shortcut { sequence: "F11"; onActivated: window.toggleFullScreen() }
+    Shortcut {
+        sequence: "F6"
+        onActivated: {
+            if (tree.rows.activeFocus)
+                canvas.forceActiveFocus()
+            else if (tree.visible)
+                tree.rows.forceActiveFocus()
+        }
+    }
     Shortcut { sequence: "F5"; onActivated: window.presenting ? window.stopPresenting() : window.present() }
     // Remote controls send Page Up and Page Down.
     Shortcut {

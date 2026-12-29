@@ -63,12 +63,14 @@ Item {
             border.color: "#807a90"
         }
 
-        // Millimetres of the page along both edges.
+        // Millimetres of the page along both edges, or fractions of an inch where those are usual.
         Canvas {
             id: marks
             anchors.fill: parent
-            readonly property real mm: ruler.canvas.zoom * 96 / 25.4
-            onMmChanged: requestPaint()
+            readonly property bool inches: Qt.locale().measurementSystem === Locale.ImperialUSSystem
+            /// The smallest mark: a millimetre or a sixteenth of an inch.
+            readonly property real unit: ruler.canvas.zoom * 96 / (inches ? 16 : 25.4)
+            onUnitChanged: requestPaint()
             onWidthChanged: requestPaint()
             onPaint: {
                 const c = getContext("2d")
@@ -78,18 +80,20 @@ Item {
                 c.font = "10px sans-serif"
                 c.textAlign = "center"
                 // Zoomed out, only the marks that keep some room between them.
-                const step = [1, 5, 10, 50, 100].find(s => s * mm >= 4) || 500
-                const label = [10, 50, 100, 500].find(s => s * mm >= 24) || 1000
+                const step = (inches ? [1, 2, 4, 8, 16, 32, 64, 160] : [1, 5, 10, 50, 100]).find(s => s * unit >= 4) || 500
+                const label = (inches ? [16, 32, 80, 160] : [10, 50, 100, 500]).find(s => s * unit >= 24) || (inches ? 320 : 1000)
+                const whole = inches ? 16 : 10
+                const half = whole / 2
                 c.beginPath()
-                for (let i = 0; 8 + i * mm < width - 8; i += step) {
-                    const x = Math.round(8 + i * mm) + 0.5
-                    const tick = i % 10 === 0 ? 12 : i % 5 === 0 ? 9 : 6
+                for (let i = 0; 8 + i * unit < width - 8; i += step) {
+                    const x = Math.round(8 + i * unit) + 0.5
+                    const tick = i % whole === 0 ? 12 : i % half === 0 ? 9 : inches && i % 4 ? 4 : 6
                     c.moveTo(x, 1)
                     c.lineTo(x, 1 + tick)
                     c.moveTo(x, height - 1)
                     c.lineTo(x, height - 1 - tick)
                     if (i % label === 0)
-                        c.fillText(String(i / 10), x, 24)
+                        c.fillText(String(i / whole), x, 24)
                 }
                 c.stroke()
             }

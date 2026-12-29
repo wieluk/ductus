@@ -1,0 +1,38 @@
+# The list of notebooks by keyboard, and a name typed in it keeps its keys.
+size 1300 900
+import-pdf pages tests/fixtures/lecture.pdf
+wait 500
+right-click-item row_My Notebook/lecture
+click-item menuRename
+wait 200
+expect-prop renameField activeFocus true
+key Up
+key Left
+key Home
+key Left
+expect-prop renameField activeFocus true
+type Bio-
+key Return
+wait 800
+expect-file My Notebook/Bio-lecture.assets/source.pdf
+# F6 goes to the list, where the arrows and Enter work, and back.
+expect-text pageTitle Bio-lecture
+key F6
+expect-prop notebookList activeFocus true
+key Up
+shot focus
+key Return
+expect-text pageTitle First page
+key F6
+key F6
+expect-prop notebookList activeFocus true
+key Up
+key Left
+wait 300
+expect-hidden row_My Notebook/First page
+key Right
+wait 300
+key F6
+expect-prop notebookList activeFocus false
+click-item row_My Notebook/Bio-lecture
+expect-text pageTitle Bio-lecture

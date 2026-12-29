@@ -379,6 +379,20 @@ Rectangle {
             model: AppController.tree
             spacing: 1
 
+            // By keyboard: Tab goes to the list, the arrows through it. A name being typed has its own.
+            readonly property bool byKeyboard: activeFocus && sidebar.renaming.length === 0
+            activeFocusOnTab: true
+            keyNavigationEnabled: byKeyboard
+            highlightFollowsCurrentItem: false
+            onByKeyboardChanged: if (byKeyboard) currentIndex = Math.max(0, AppController.tree.treeIndexOf(AppController.currentPage))
+            onCurrentIndexChanged: if (byKeyboard) positionViewAtIndex(currentIndex, ListView.Contain)
+            Keys.onReturnPressed: if (byKeyboard && currentItem) currentItem.activate()
+            Keys.onEnterPressed: if (byKeyboard && currentItem) currentItem.activate()
+            Keys.onSpacePressed: if (byKeyboard && currentItem) currentItem.activate()
+            Keys.onRightPressed: if (byKeyboard && currentItem) currentItem.unfold(true)
+            Keys.onLeftPressed: if (byKeyboard && currentItem) currentItem.unfold(false)
+            Keys.onMenuPressed: if (byKeyboard && currentItem && !currentItem.placeholder) currentItem.showMenu(currentItem, 24, currentItem.height)
+
             EdgeScroller {
                 list: sidebar.rows
                 dragging: sidebar.dragging.length > 0
@@ -478,9 +492,21 @@ Rectangle {
                 objectName: (placeholder === "section" ? "addSection_" : placeholder ? "addPage_"
                              : section === "recent" ? "recent_" : quick ? "quick_" : "row_") + path
                 Accessible.role: Accessible.ListItem
-                Accessible.name: name
+                Accessible.name: placeholder === "section" ? qsTr("New section") : placeholder ? qsTr("New page…") : title
+                Accessible.description: [isFolder ? expanded ? qsTr("Open") : qsTr("Closed") : isPdf ? qsTr("PDF") : "",
+                                         conflict ? qsTr("Conflict copy") : "", caption].filter(s => s).join(", ")
+                Accessible.selectable: true
+                Accessible.selected: isCurrent
+                Accessible.focusable: true
+                Accessible.focused: ListView.isCurrentItem && list.byKeyboard
+                Accessible.onPressAction: activate()
                 width: ListView.view.width
                 height: caption.length > 0 ? 42 : 34
+
+                function unfold(open) {
+                    if (isFolder && !quick && !placeholder && expanded !== open)
+                        AppController.toggleExpanded(path)
+                }
 
                 function activate() {
                     if (row.placeholder === "section")
@@ -547,6 +573,8 @@ Rectangle {
                     color: row.isCurrent || sidebar.dropTarget === row
                            || row.path === sidebar.flashPath && !row.quick && !row.placeholder ? Theme.checked
                          : hover.hovered ? Theme.hover : "transparent"
+                    border.width: 2
+                    border.color: row.ListView.isCurrentItem && list.byKeyboard ? Theme.accent : "transparent"
                     Behavior on color { ColorAnimation { duration: 250 } }
                 }
                 Rectangle {
