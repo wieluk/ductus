@@ -243,25 +243,38 @@ pub fn line_png(strokes: &[Stroke], line: &InkLine, height: u32) -> Option<Vec<u
         line.rect,
         scale,
         f64::from(height) * 0.25,
+        1.0,
     )
 }
 
-/// The strokes as one image whose longer side is about `side` pixels (formulas).
+/// The thinnest pen formulas are drawn with, as a share of the longer side: 2.25 of the 448 pixels
+/// the reader scales it to. It misses parts of thinner lines.
+const FORMULA_PEN: f64 = 2.25 / 448.0;
+
+/// The strokes as one image whose longer side is about `side` pixels (formulas). Hairlines are
+/// drawn thicker, all pens by as much; other ink as it is.
 pub fn ink_png(strokes: &[Stroke], indices: &[usize], side: u32) -> Option<Vec<u8>> {
     let rect = indices
         .iter()
         .map(|&i| ductus_ink::bounds(&strokes[i]))
         .reduce(|a, b| a.union(b))?;
-    let scale = (f64::from(side) / rect.width().max(rect.height()).max(1.0)).min(4.0);
-    render(strokes, indices, rect, scale, f64::from(side) * 0.05)
+    let longer = rect.width().max(rect.height()).max(1.0);
+    let mut widths: Vec<f64> = indices.iter().map(|&i| strokes[i].style.width).collect();
+    widths.sort_by(f64::total_cmp);
+    let width = widths[widths.len() / 2].max(0.01);
+    let pen = (FORMULA_PEN * longer / width).max(1.0);
+    let scale = (f64::from(side) / longer).min(4.0);
+    render(strokes, indices, rect, scale, f64::from(side) * 0.05, pen)
 }
 
+/// The strokes in `rect` with pens `pen` times as thick.
 fn render(
     strokes: &[Stroke],
     indices: &[usize],
     rect: Rect,
     scale: f64,
     pad: f64,
+    pen: f64,
 ) -> Option<Vec<u8>> {
     let width = (rect.width() * scale + 2.0 * pad).ceil() as u32;
     let height = (rect.height() * scale + 2.0 * pad).ceil() as u32;
@@ -275,10 +288,9 @@ fn render(
     let paths: Vec<StrokePath> = indices
         .iter()
         .filter_map(|&i| {
-            StrokePath::fill(
-                &ductus_ink::outline(&strokes[i].points, &strokes[i].style),
-                black,
-            )
+            let mut style = strokes[i].style;
+            style.width *= pen;
+            StrokePath::fill(&ductus_ink::outline(&strokes[i].points, &style), black)
         })
         .collect();
     ductus_render::render_strokes(&mut pixmap, &vp, paths.iter(), None);
@@ -387,5 +399,65 @@ mod tests {
         dash.points.iter_mut().for_each(|p| p.y = 50.0);
         assert_eq!(sizes(&[dash]), [1]);
         assert!(find_lines(&[]).is_empty());
+    }
+
+    /// How many pixels of the image are dark, down its middle column.
+    fn thickness(png: &[u8]) -> usize {
+        let image = Pixmap::decode_png(png).unwrap();
+        let x = image.width() / 2;
+        let dark = |y: &u32| image.pixel(x, *y).unwrap().red() < 128;
+        (0..image.height()).filter(dark).count()
+    }
+
+    /// A flat stroke of a formula, `length` long.
+    fn dash(length: f64, width: f64) -> Stroke {
+        Stroke {
+            id: StrokeId(0),
+            style: StrokeStyle {
+                width,
+                ..StrokeStyle::default()
+            },
+            points: (0..20)
+                .map(|i| InkPoint::at(f64::from(i) * length / 19.0, 0.0))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn hairlines_in_formulas_are_drawn_thicker() {
+        let drawn = |length, width| thickness(&ink_png(&[dash(length, width)], &[0], 896).unwrap());
+        let least = drawn(3000.0, 1.0);
+        assert!((2..=5).contains(&least), "{least}");
+        assert!(drawn(3000.0, 3.0).abs_diff(least) <= 1);
+        assert!(drawn(900.0, 0.5).abs_diff(least) <= 1);
+        assert!(drawn(300.0, 6.0) > 2 * least);
+    }
+
+    #[test]
+    fn other_formulas_are_drawn_as_they_are() {
+        let strokes = [dash(300.0, 3.0), letter(20.0, 10.0, 40.0)];
+        let rect = ductus_ink::bounds(&strokes[0]).union(ductus_ink::bounds(&strokes[1]));
+        let plain = render(
+            &strokes,
+            &[0, 1],
+            rect,
+            896.0 / rect.width(),
+            896.0 * 0.05,
+            1.0,
+        );
+        assert_eq!(ink_png(&strokes, &[0, 1], 896), plain);
+    }
+
+    #[test]
+    fn a_thicker_pen_in_a_formula_stays_thicker() {
+        let mut strokes = vec![letter(0.0, 0.0, 400.0), letter(600.0, 0.0, 400.0)];
+        strokes.push(letter(1200.0, 0.0, 400.0));
+        let ink = |strokes: &[Stroke]| {
+            let image = Pixmap::decode_png(&ink_png(strokes, &[0, 1, 2], 896).unwrap()).unwrap();
+            image.pixels().iter().filter(|p| p.red() < 128).count()
+        };
+        let even = ink(&strokes);
+        strokes[2].style.width *= 3.0;
+        assert!(ink(&strokes) > even * 3 / 2);
     }
 }
