@@ -161,8 +161,8 @@ mod tests {
     use super::*;
     use crate::convert::open_converter;
     use crate::ffi::qobject::LineJob;
-    use ductus_core::{InkPoint, StrokeId, StrokeStyle};
-    use std::time::Duration;
+    use ductus_core::{InkPoint, LinePattern, StrokeId, StrokeStyle};
+    use std::time::{Duration, Instant};
 
     /// `text` in plain strokes, `wide` times as wide as usual; only a few letters are known.
     fn written(text: &str, wide: f64) -> Vec<Stroke> {
@@ -241,6 +241,73 @@ mod tests {
             .collect()
     }
 
+    /// Ink from `tests/fixtures/ink`.
+    fn fixture(json: &str) -> Vec<Stroke> {
+        let strokes: Vec<serde_json::Value> = serde_json::from_str(json).unwrap();
+        let strokes = strokes.iter().enumerate();
+        strokes
+            .map(|(i, s)| Stroke {
+                id: StrokeId(i as u64),
+                style: StrokeStyle {
+                    width: s["width"].as_f64().unwrap(),
+                    ..StrokeStyle::default()
+                },
+                points: s["points"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| InkPoint::at(p[0].as_f64().unwrap(), p[1].as_f64().unwrap()))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// Fails instead of waiting for ever.
+    fn wait_while(busy: impl Fn() -> bool) {
+        let give_up = Instant::now() + Duration::from_secs(120);
+        while busy() {
+            assert!(Instant::now() < give_up, "reading hangs");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// What the page's lines are read as for search.
+    fn searched(ink: &[Stroke], dir: &str) -> Vec<String> {
+        let recognizer = open_recognizer();
+        recognizer.configure("builtin", dir, "text");
+        for line in ductus_hwr::find_lines(ink) {
+            assert!(recognizer.submit("page", &line, ink, "en"));
+        }
+        wait_while(|| recognizer.pending() > 0);
+        assert_eq!(recognizer.last_error(), "");
+        let results = recognizer.take_results().into_iter();
+        results.map(|r| r.text).collect()
+    }
+
+    /// What "convert" makes of these images.
+    fn converted(pngs: Vec<Vec<u8>>, dir: &str, model: &str) -> String {
+        let job = |png| LineJob {
+            png,
+            key: String::new(),
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        };
+        let converter = open_converter();
+        let jobs = pngs.into_iter().map(job).collect();
+        converter.start("builtin", dir, model, "en", jobs);
+        wait_while(|| converter.state().busy);
+        assert_eq!(converter.state().error, "");
+        converter.state().result
+    }
+
+    fn line_images(ink: &[Stroke]) -> Vec<Vec<u8>> {
+        let lines = ductus_hwr::find_lines(ink);
+        let png = |line| ductus_hwr::line_png(ink, line, 96).unwrap();
+        lines.iter().map(png).collect()
+    }
+
     /// With the downloaded models: `DUCTUS_MODELS_DIR=… cargo test -- --ignored real_models`.
     #[test]
     #[ignore = "needs the downloaded models"]
@@ -249,34 +316,53 @@ mod tests {
         let text = "the moment on the hotel hill in the moonlit mile";
         for wide in [1.0, 0.5] {
             let ink = written(text, wide);
-            let lines = ductus_hwr::find_lines(&ink);
-            assert_eq!(lines.len(), 1);
+            let read = searched(&ink, &dir);
+            assert_eq!(read.len(), 1);
+            let read = &read[0];
+            println!("{wide}: {read}");
+            assert_eq!(converted(line_images(&ink), &dir, "text"), *read);
+            // One misread word is fine, a lost one is not.
+            let words: Vec<_> = read.split(' ').collect();
+            assert_eq!(words.len(), text.split(' ').count(), "{read}");
+            let right = text.split(' ').zip(&words).filter(|(a, b)| a == *b);
+            assert!(right.count() >= 9, "{read}");
+            assert_eq!(words.last(), text.split(' ').next_back().as_ref());
+        }
+    }
 
-            let recognizer = open_recognizer();
-            recognizer.configure("builtin", &dir, "text");
-            assert!(recognizer.submit("page", &lines[0], &ink, "en"));
-            while recognizer.pending() > 0 {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            assert_eq!(recognizer.last_error(), "");
-            let searched = recognizer.take_results().remove(0).text;
+    /// As above.
+    #[test]
+    #[ignore = "needs the downloaded models"]
+    fn real_models_read_words_above_each_other() {
+        let dir = std::env::var("DUCTUS_MODELS_DIR").unwrap();
+        let ink = fixture(include_str!(
+            "../../../tests/fixtures/ink/stacked-words.json"
+        ));
+        assert_eq!(searched(&ink, &dir), ["lot", "lot"]);
+        let read = converted(line_images(&ink), &dir, "text");
+        assert_eq!(read.split_whitespace().collect::<Vec<_>>(), ["lot", "lot"]);
+    }
 
-            let converter = open_converter();
-            let job = LineJob {
-                png: ductus_hwr::line_png(&ink, &lines[0], 96).unwrap(),
-                key: "1".into(),
-                x: 0.0,
-                y: 0.0,
-                w: 0.0,
-                h: 0.0,
-            };
-            converter.start("builtin", &dir, "text", "en", vec![job]);
-            while converter.state().busy {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            println!("{wide}: {searched}");
-            assert_eq!(converter.state().result, searched);
-            assert!(searched.len() * 10 >= text.len() * 9, "{searched}");
+    /// As above.
+    #[test]
+    #[ignore = "needs the downloaded models"]
+    fn real_models_read_formulas_of_several_pens() {
+        let dir = std::env::var("DUCTUS_MODELS_DIR").unwrap();
+        let ink = fixture(include_str!("../../../tests/fixtures/ink/mixed-pens.json"));
+        let all: Vec<usize> = (0..ink.len()).collect();
+        let read = |ink: &[Stroke]| {
+            let png = ductus_hwr::ink_png(ink, &all, 896).unwrap();
+            let read = converted(vec![png], &dir, "math");
+            println!("{read}");
+            // The strokes of the letters are as straight as those of capitals.
+            let read = read.replace(' ', "").to_lowercase();
+            read.trim_matches(['\\', '[', ']', '$']).to_owned()
+        };
+        assert_eq!(read(&ink), "x+x+x+x=x");
+        for pattern in [LinePattern::Dashed, LinePattern::Dotted] {
+            let mut ink = ink.clone();
+            ink.iter_mut().for_each(|s| s.style.pattern = pattern);
+            assert_eq!(read(&ink), "x+x+x+x=x");
         }
     }
 }

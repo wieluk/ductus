@@ -12,5 +12,5 @@ mod text;
 
 pub use backend::{Recognizer, from_settings};
 pub use detect::PrintLine;
-pub use lines::{InkLine, find_lines, ink_png, line_png};
+pub use lines::{InkLine, find_lines, ink_png, key_of, line_png, stroke_key};
 pub use runtime::{set_processor_share, threads};

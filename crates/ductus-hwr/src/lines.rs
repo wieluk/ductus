@@ -24,6 +24,8 @@ mod reach {
     pub const PIECE: f64 = 1.2;
     /// Pieces that lie above each other for longer than this are lines of their own.
     pub const ROW: f64 = 2.0;
+    /// So do pieces that lie above each other for this share of the longer one, unless one is flat.
+    pub const ROW_SHARE: f64 = 0.3;
     /// From a line up to its accents and quotes, and down to its commas.
     pub const ABOVE: f64 = 1.6;
     pub const BELOW: f64 = 0.8;
@@ -106,6 +108,17 @@ impl Group {
         Some(sum / length)
     }
 
+    /// The height of the writing where the line begins.
+    fn start(&self, marks: &[Mark], letter: f64) -> f64 {
+        let near = self.marks.iter().map(|&m| &marks[m]);
+        let (sum, length) = near
+            .filter(|m| m.rect.x0 <= self.rect.x0 + letter)
+            .fold((0.0, 0.0), |(sum, length), m| {
+                (sum + m.level * m.length, length + m.length)
+            });
+        sum / length
+    }
+
     /// How far off `other` goes on where this piece of a line ends; none when it doesn't.
     fn step_to(&self, other: &Self, marks: &[Mark], letter: f64) -> Option<f64> {
         let most = reach::PIECE * letter;
@@ -115,12 +128,12 @@ impl Group {
             return None;
         }
         let shared = self.rect.x1.min(other.rect.x1) - self.rect.x0.max(other.rect.x0);
-        let most = if shared > reach::ROW * letter {
-            // Two rows of writing, not a word and the crosses of its t's above it.
-            reach::STROKE * letter
-        } else {
-            most
-        };
+        let longer = self.rect.width().max(other.rect.width());
+        let flatter = self.rect.height().min(other.rect.height());
+        // Two rows of writing, not a word and the crosses of its t's above it.
+        let rows = shared > reach::ROW * letter
+            || (shared > reach::ROW_SHARE * longer && flatter >= reach::SMALL * letter);
+        let most = if rows { reach::STROKE * letter } else { most };
         let here = self.level_beside(marks, other.rect, letter)?;
         let there = other.level_beside(marks, self.rect, letter)?;
         Some((here - there).abs()).filter(|step| *step < most)
@@ -199,15 +212,15 @@ pub fn find_lines(strokes: &[Stroke]) -> Vec<InkLine> {
     for m in small {
         place(m, reach::ABOVE, reach::BELOW, &mut lines);
     }
-    lines.sort_by(|a, b| {
-        (a.rect.y0 / letter)
-            .floor()
-            .total_cmp(&(b.rect.y0 / letter).floor())
-            .then(a.rect.x0.total_cmp(&b.rect.x0))
-    });
+    // Not by the top of the box: a drawing beside a line would lift it above the others.
+    let mut lines: Vec<(f64, Group)> = lines
+        .into_iter()
+        .map(|line| ((line.start(&marks, letter) / letter).floor(), line))
+        .collect();
+    lines.sort_by(|(a, l), (b, m)| a.total_cmp(b).then(l.rect.x0.total_cmp(&m.rect.x0)));
     lines
         .into_iter()
-        .map(|mut line| {
+        .map(|(_, mut line)| {
             // From left to right, as `marks` are.
             line.marks.sort_unstable();
             let indices: Vec<usize> = line.marks.iter().map(|&m| marks[m].index).collect();
@@ -220,19 +233,35 @@ pub fn find_lines(strokes: &[Stroke]) -> Vec<InkLine> {
         .collect()
 }
 
-/// Over rounded points, so the key survives saving but changes with the ink.
+/// Over rounded points, so the key survives saving but changes with the ink. `indices` from left to
+/// right.
 fn line_key(strokes: &[Stroke], indices: &[usize]) -> String {
-    let values = indices.iter().flat_map(|&i| {
-        strokes[i]
-            .points
-            .iter()
-            .flat_map(|p| [(p.x * 2.0).round() as i64, (p.y * 2.0).round() as i64])
-            .chain([-1])
-    });
+    let values = indices.iter().flat_map(|&i| rounded(&strokes[i]));
     format!(
         "{:016x}",
         ductus_core::fnv1a(values.flat_map(i64::to_le_bytes))
     )
+}
+
+/// The key of a line with exactly these strokes, however they are grouped now.
+pub fn key_of(strokes: &[Stroke], indices: &[usize]) -> String {
+    let left = |&i: &usize| ductus_ink::bounds(&strokes[i]).x0;
+    let mut indices = indices.to_vec();
+    indices.sort_by(|a, b| left(a).total_cmp(&left(b)).then(a.cmp(b)));
+    line_key(strokes, &indices)
+}
+
+/// The same for a stroke as long as it isn't changed, also after saving.
+pub fn stroke_key(stroke: &Stroke) -> u64 {
+    ductus_core::fnv1a(rounded(stroke).flat_map(i64::to_le_bytes))
+}
+
+/// In halves of a unit. Files keep hundredths, so those come first: 1.249 is saved as 1.25, which
+/// is nearer to the next half.
+fn rounded(stroke: &Stroke) -> impl Iterator<Item = i64> + '_ {
+    let half = |v: f64| ((v * 100.0).round() / 100.0 * 2.0).round() as i64;
+    let points = stroke.points.iter();
+    points.flat_map(move |p| [half(p.x), half(p.y)]).chain([-1])
 }
 
 pub fn line_png(strokes: &[Stroke], line: &InkLine, height: u32) -> Option<Vec<u8>> {
@@ -243,7 +272,7 @@ pub fn line_png(strokes: &[Stroke], line: &InkLine, height: u32) -> Option<Vec<u
         line.rect,
         scale,
         f64::from(height) * 0.25,
-        1.0,
+        0.0,
     )
 }
 
@@ -252,29 +281,33 @@ pub fn line_png(strokes: &[Stroke], line: &InkLine, height: u32) -> Option<Vec<u
 const FORMULA_PEN: f64 = 2.25 / 448.0;
 
 /// The strokes as one image whose longer side is about `side` pixels (formulas). Hairlines are
-/// drawn thicker, all pens by as much; other ink as it is.
+/// drawn thicker; thicker pens stay as they are, so that strokes close together stay apart.
 pub fn ink_png(strokes: &[Stroke], indices: &[usize], side: u32) -> Option<Vec<u8>> {
     let rect = indices
         .iter()
         .map(|&i| ductus_ink::bounds(&strokes[i]))
         .reduce(|a, b| a.union(b))?;
     let longer = rect.width().max(rect.height()).max(1.0);
-    let mut widths: Vec<f64> = indices.iter().map(|&i| strokes[i].style.width).collect();
-    widths.sort_by(f64::total_cmp);
-    let width = widths[widths.len() / 2].max(0.01);
-    let pen = (FORMULA_PEN * longer / width).max(1.0);
+    let thinnest = FORMULA_PEN * longer;
     let scale = (f64::from(side) / longer).min(4.0);
-    render(strokes, indices, rect, scale, f64::from(side) * 0.05, pen)
+    render(
+        strokes,
+        indices,
+        rect,
+        scale,
+        f64::from(side) * 0.05,
+        thinnest,
+    )
 }
 
-/// The strokes in `rect` with pens `pen` times as thick.
+/// The strokes in `rect` with pens at least `thinnest` wide.
 fn render(
     strokes: &[Stroke],
     indices: &[usize],
     rect: Rect,
     scale: f64,
     pad: f64,
-    pen: f64,
+    thinnest: f64,
 ) -> Option<Vec<u8>> {
     let width = (rect.width() * scale + 2.0 * pad).ceil() as u32;
     let height = (rect.height() * scale + 2.0 * pad).ceil() as u32;
@@ -289,7 +322,12 @@ fn render(
         .iter()
         .filter_map(|&i| {
             let mut style = strokes[i].style;
-            style.width *= pen;
+            // The formula reader needs the path the pen followed. Leave
+            // separate dots separate and keep the original ink untouched.
+            if thinnest > 0.0 {
+                style.pattern = ductus_core::LinePattern::Solid;
+            }
+            style.width = style.width.max(thinnest);
             StrokePath::fill(&ductus_ink::outline(&strokes[i].points, &style), black)
         })
         .collect();
@@ -342,6 +380,23 @@ mod tests {
         assert_eq!(lines[0].key, again[0].key);
         strokes[0].points[0].x += 3.0;
         assert_ne!(find_lines(&strokes)[0].key, lines[0].key);
+    }
+
+    #[test]
+    fn keys_survive_the_rounding_of_a_file() {
+        let mut ink = vec![
+            letter(50.2487, 100.7461, 20.0),
+            letter(80.7499, 100.0, 21.3),
+        ];
+        let (key, first) = (find_lines(&ink)[0].key.clone(), stroke_key(&ink[0]));
+        assert_eq!(key_of(&ink, &[1, 0]), key);
+        for p in ink.iter_mut().flat_map(|s| &mut s.points) {
+            (p.x, p.y) = ((p.x * 100.0).round() / 100.0, (p.y * 100.0).round() / 100.0);
+        }
+        assert_eq!(find_lines(&ink)[0].key, key);
+        assert_eq!(stroke_key(&ink[0]), first);
+        ink[0].points[2].x += 1.0;
+        assert_ne!(stroke_key(&ink[0]), first);
     }
 
     #[test]
@@ -434,6 +489,19 @@ mod tests {
     }
 
     #[test]
+    fn formula_reader_follows_the_path_of_patterned_pens() {
+        use ductus_core::LinePattern;
+        let mut ink = [letter(0.0, 0.0, 48.0), letter(60.0, 0.0, 48.0)];
+        let solid = ink_png(&ink, &[0, 1], 448).unwrap();
+        ink[0].style.pattern = LinePattern::Dashed;
+        ink[1].style.pattern = LinePattern::Dotted;
+        let before = ink.clone();
+        let image = ink_png(&ink, &[0, 1], 448).unwrap();
+        assert_eq!(ink, before);
+        assert!(image == solid);
+    }
+
+    #[test]
     fn other_formulas_are_drawn_as_they_are() {
         let strokes = [dash(300.0, 3.0), letter(20.0, 10.0, 40.0)];
         let rect = ductus_ink::bounds(&strokes[0]).union(ductus_ink::bounds(&strokes[1]));
@@ -448,16 +516,70 @@ mod tests {
         assert_eq!(ink_png(&strokes, &[0, 1], 896), plain);
     }
 
-    #[test]
-    fn a_thicker_pen_in_a_formula_stays_thicker() {
-        let mut strokes = vec![letter(0.0, 0.0, 400.0), letter(600.0, 0.0, 400.0)];
-        strokes.push(letter(1200.0, 0.0, 400.0));
-        let ink = |strokes: &[Stroke]| {
-            let image = Pixmap::decode_png(&ink_png(strokes, &[0, 1, 2], 896).unwrap()).unwrap();
-            image.pixels().iter().filter(|p| p.red() < 128).count()
+    /// Ink from `tests/fixtures/ink`, where the application's tests with real models use it too.
+    fn fixture(json: &str) -> Vec<Stroke> {
+        let strokes: Vec<serde_json::Value> = serde_json::from_str(json).unwrap();
+        let point =
+            |p: &serde_json::Value| InkPoint::at(p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+        let stroke = |s: &serde_json::Value| Stroke {
+            id: StrokeId(0),
+            style: StrokeStyle {
+                width: s["width"].as_f64().unwrap(),
+                ..StrokeStyle::default()
+            },
+            points: s["points"].as_array().unwrap().iter().map(point).collect(),
         };
-        let even = ink(&strokes);
-        strokes[2].style.width *= 3.0;
-        assert!(ink(&strokes) > even * 3 / 2);
+        strokes.iter().map(stroke).collect()
+    }
+
+    #[test]
+    fn thick_pens_are_not_thickened_with_the_thin_ones() {
+        // The thick bars of an equals sign among thin strokes would become one: a minus.
+        let ink = fixture(include_str!("../../../tests/fixtures/ink/mixed-pens.json"));
+        let all: Vec<usize> = (0..ink.len()).collect();
+        let image = Pixmap::decode_png(&ink_png(&ink, &all, 896).unwrap()).unwrap();
+        let x = (f64::from(image.width()) * 0.786) as u32;
+        let dark = |y| image.pixel(x, y).unwrap().red() < 128;
+        let runs = (1..image.height()).filter(|&y| dark(y) && !dark(y - 1));
+        assert_eq!(runs.count(), 2);
+    }
+
+    #[test]
+    fn a_thin_pen_among_thick_ones_is_thickened() {
+        let pens = |thin: f64| {
+            let mut ink = [0.0, 400.0, 800.0].map(|x| letter(x, 0.0, 300.0));
+            ink[1].style.width = thin;
+            ink[0].style.width = 9.0;
+            ink[2].style.width = 9.0;
+            ink_png(&ink, &[0, 1, 2], 896).unwrap()
+        };
+        let least = FORMULA_PEN * 1100.0;
+        assert!(pens(1.0) == pens(least * 0.9));
+        assert!(pens(1.0) != pens(least * 1.5));
+    }
+
+    #[test]
+    fn short_words_above_each_other_stay_apart() {
+        let word = |y: f64| [0.0, 14.0, 28.0].map(|x| letter(x, y, 20.0));
+        assert_eq!(sizes(&[word(0.0), word(23.5)].concat()), [3, 3]);
+        let lot = fixture(include_str!(
+            "../../../tests/fixtures/ink/stacked-words.json"
+        ));
+        assert_eq!(sizes(&lot), [4, 4]);
+        // The cross of a t is not a row of its own.
+        let mut cross = letter(0.0, 6.0, 20.0);
+        cross
+            .points
+            .iter_mut()
+            .for_each(|p| (p.x, p.y) = (p.x * 3.0, 6.0));
+        assert_eq!(sizes(&[&word(0.0)[..], &[cross]].concat()), [4]);
+    }
+
+    #[test]
+    fn a_drawing_beside_a_line_does_not_change_the_order() {
+        let mut strokes = [row(0.0, 100.0, 9, 0.0), row(0.0, 150.0, 9, 0.0)].concat();
+        strokes.push(letter(240.0, 40.0, 220.0));
+        let lines = find_lines(&strokes);
+        assert!(lines[0].strokes.contains(&0), "{lines:?}");
     }
 }

@@ -16,6 +16,10 @@ const MARGIN: f32 = 0.05;
 /// Ink read as nothing over this width, times the line's height, means that letters were lost:
 /// the models give one character per few pixels, too few for narrow or small writing.
 const UNREAD: f32 = 0.6;
+/// The same for writing in square characters, which leave most steps of a line empty: this many of
+/// them, as wide as they are on that line, but no more than `UNREAD_SQUARE` times its height.
+const UNREAD_CHARACTERS: f32 = 2.2;
+const UNREAD_SQUARE: f32 = 1.25;
 /// How much wider such a line is read again.
 const WIDER: f32 = 2.0;
 
@@ -141,7 +145,7 @@ impl Ctc {
     /// A line that lost letters is read once more, drawn wider.
     pub fn read(&mut self, image: &Pixmap) -> Result<(String, f64), String> {
         let first = self.read_once(image, 1.0)?;
-        if !self.rereads || first.unread < UNREAD {
+        if !self.rereads || first.unread < most_unread(&first.text, first.inked) {
             return Ok((first.text, first.confidence));
         }
         let second = self.read_once(image, WIDER).ok();
@@ -187,10 +191,12 @@ impl Ctc {
         }
         let columns = ink_columns(&gray, width as usize);
         let unread = unread(&columns, &read, cols as f32 / steps.max(1) as f32);
+        let inked = columns.iter().filter(|ink| **ink).count() as f32;
         Ok(Reading {
             text,
             confidence,
             unread: unread / (self.height as f32 * stretch),
+            inked: inked / (self.height as f32 * stretch),
         })
     }
 }
@@ -200,6 +206,20 @@ struct Reading {
     confidence: f64,
     /// The widest ink without a character, times the line's height.
     unread: f32,
+    /// The width of all ink, measured the same way.
+    inked: f32,
+}
+
+/// How much ink may stay unread beside `text`, which was read from ink `inked` wide.
+fn most_unread(text: &str, inked: f32) -> f32 {
+    let square = |c: &char| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}');
+    let letters = || text.chars().filter(|c| !c.is_whitespace());
+    let count = letters().count();
+    if letters().filter(square).count() * 2 > count {
+        (UNREAD_CHARACTERS * inked / count as f32).clamp(UNREAD, UNREAD_SQUARE)
+    } else {
+        UNREAD
+    }
 }
 
 /// The second reading when it found more, else the first.
@@ -408,11 +428,25 @@ mod tests {
             text: text.into(),
             confidence: 0.9,
             unread: 0.0,
+            inked: 0.0,
         };
         let best = |first, second: Option<&str>| fuller(reading(first), second.map(reading)).text;
         assert_eq!(best("the", Some("the lost words")), "the lost words");
         assert_eq!(best("für", Some("fur")), "für");
         assert_eq!(best("kept", Some("")), "kept");
         assert_eq!(best("kept", None), "kept");
+    }
+
+    #[test]
+    fn square_characters_may_leave_more_steps_empty() {
+        assert_eq!(most_unread("the lost words", 6.0), UNREAD);
+        assert_eq!(most_unread("", 6.0), UNREAD);
+        assert_eq!(most_unread("今天的物理课 2", 6.0), UNREAD_SQUARE);
+        assert_eq!(most_unread("오늘 수업", 3.5), UNREAD_SQUARE);
+        // Mostly Latin letters.
+        assert_eq!(most_unread("今天 Chapter 3", 6.0), UNREAD);
+        // Written so narrowly that characters get lost as letters do.
+        assert_eq!(most_unread("今天的物理课 2", 1.8), UNREAD);
+        assert!((most_unread("今天的物理课 2", 2.8) - 0.88).abs() < 0.01);
     }
 }

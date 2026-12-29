@@ -1096,6 +1096,7 @@ dependencies = [
  "kurbo",
  "libc",
  "qt-build-utils",
+ "serde_json",
  "tempfile",
  "tiny-skia",
 ]
