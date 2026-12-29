@@ -42,7 +42,7 @@ impl From<std::io::Error> for Error {
 }
 
 /// Part of the index's file name: bumped when what is indexed changes, so a new index is built.
-const SCHEMA: u32 = 5;
+const SCHEMA: u32 = 6;
 /// A page with less text than this (a stamp, a page number) may be a scan.
 const LITTLE_TEXT: usize = 20;
 /// The stamp of a file indexed by name only, so the next scan looks at it again.
@@ -57,6 +57,8 @@ pub enum Kind {
     Math,
     Ink,
     Pdf,
+    /// An open item of a checklist.
+    Todo,
 }
 
 impl Kind {
@@ -67,6 +69,7 @@ impl Kind {
             Kind::Math => "math",
             Kind::Ink => "ink",
             Kind::Pdf => "pdf",
+            Kind::Todo => "todo",
         }
     }
 
@@ -114,6 +117,8 @@ pub enum Scope<'a> {
     Names,
     /// The contents of one page.
     Page(&'a str),
+    /// The open items of checklists. All of them for no words.
+    Todos,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -167,6 +172,8 @@ struct Contents {
     entries: Vec<Entry>,
     links: Vec<String>,
     scans: Vec<ScanPage>,
+    /// The open items of checklists, and the box each is in.
+    todos: Vec<(String, Option<Rect>)>,
 }
 
 impl PdfMemo {
@@ -184,6 +191,8 @@ impl Contents {
         let (kind, text) = match item {
             ItemRef::Text(t) => {
                 self.links.extend(links::targets(page, &t.markdown));
+                let todos = open_todos(&t.markdown).into_iter();
+                self.todos.extend(todos.map(|todo| (todo, item.area())));
                 (Kind::Text, markdown_text(&t.markdown))
             }
             ItemRef::Math(m) => (Kind::Math, m.source.clone()),
@@ -229,6 +238,26 @@ fn markdown_text(markdown: &str) -> String {
         }
     }
     words(&out)
+}
+
+/// The items of its checklists that aren't ticked, each without those below it.
+fn open_todos(markdown: &str) -> Vec<String> {
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+    let mut out = Vec::new();
+    let mut item: Option<String> = None;
+    for event in Parser::new_ext(markdown, Options::ENABLE_TASKLISTS) {
+        match event {
+            Event::TaskListMarker(done) => item = (!done).then(String::new),
+            Event::Start(Tag::List(_)) | Event::End(TagEnd::Item) => {
+                out.extend(item.take().map(|text| words(&text)));
+            }
+            Event::Text(t) | Event::Code(t) => item.iter_mut().for_each(|text| text.push_str(&t)),
+            Event::SoftBreak | Event::HardBreak => item.iter_mut().for_each(|text| text.push(' ')),
+            _ => {}
+        }
+    }
+    out.retain(|text| !text.is_empty());
+    out
 }
 
 /// With single spaces.
@@ -354,6 +383,9 @@ impl Index {
              CREATE INDEX IF NOT EXISTS links_path ON links(path);
              CREATE TABLE IF NOT EXISTS tags(path TEXT NOT NULL, tag TEXT NOT NULL,
                  PRIMARY KEY(path, tag));
+             CREATE TABLE IF NOT EXISTS todos(path TEXT NOT NULL, text TEXT NOT NULL,
+                 x REAL, y REAL, w REAL, h REAL);
+             CREATE INDEX IF NOT EXISTS todos_path ON todos(path);
              CREATE TABLE IF NOT EXISTS scan_pages(path TEXT NOT NULL, file TEXT NOT NULL,
                  page INTEGER NOT NULL, key INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL);
              CREATE INDEX IF NOT EXISTS scan_pages_path ON scan_pages(path);
@@ -410,6 +442,20 @@ impl Index {
                     }
                 }
             }
+        }
+        for (text, rect) in &contents.todos {
+            let side = |of: fn(Rect) -> f64| rect.map(of);
+            tx.execute(
+                "INSERT INTO todos(path, text, x, y, w, h) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    path,
+                    text,
+                    side(|r| r.0),
+                    side(|r| r.1),
+                    side(|r| r.2),
+                    side(|r| r.3)
+                ],
+            )?;
         }
         for scan in &contents.scans {
             let (x, y) = scan.origin;
@@ -727,6 +773,9 @@ impl Index {
         if scope == Scope::Names && wanted.is_empty() {
             return self.search_names(&words, limit);
         }
+        if scope == Scope::Todos {
+            return self.search_todos(&words, limit);
+        }
         if words.is_empty() {
             return Ok(Vec::new());
         }
@@ -794,6 +843,35 @@ impl Index {
         Ok(hits)
     }
 
+    /// By page, and on each in the order they were written down.
+    fn search_todos(&self, words: &[&str], limit: usize) -> Result<Vec<Hit>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path, text, x, y, w, h FROM todos ORDER BY path, rowid")?;
+        let mut rows = stmt.query([])?;
+        let mut hits = Vec::new();
+        while hits.len() < limit
+            && let Some(r) = rows.next()?
+        {
+            let text: String = r.get(1)?;
+            if !words.iter().all(|w| find_chars(&text, w).is_some()) {
+                continue;
+            }
+            let rect = match (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?) {
+                (Some(x), Some(y), Some(w), Some(h)) => Some((x, y, w, h)),
+                _ => None,
+            };
+            hits.push(Hit {
+                path: r.get(0)?,
+                kind: Kind::Todo,
+                page: None,
+                rect,
+                snippet: mark(&text, words),
+            });
+        }
+        Ok(hits)
+    }
+
     fn search_names(&self, words: &[&str], limit: usize) -> Result<Vec<Hit>> {
         let words: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
         let mut stmt = self.conn.prepare("SELECT path FROM files")?;
@@ -827,7 +905,7 @@ impl Index {
 
 fn clear(tx: &rusqlite::Transaction, path: &str) -> Result<()> {
     drop_entries(tx, path, None)?;
-    for table in ["links", "tags", "scan_pages"] {
+    for table in ["links", "tags", "todos", "scan_pages"] {
         tx.execute(&format!("DELETE FROM {table} WHERE path = ?1"), [path])?;
     }
     Ok(())

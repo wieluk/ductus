@@ -2278,6 +2278,18 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <source>Nothing found.</source>
         <translation>Nada encontrado.</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>Tarefas</translation>
+    </message>
+    <message>
+        <source>Checklist items on all pages that aren&apos;t ticked yet</source>
+        <translation>Itens das listas de todas as páginas que ainda não foram marcados</translation>
+    </message>
+    <message>
+        <source>No open to-dos.</source>
+        <translation>Nenhuma tarefa pendente.</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

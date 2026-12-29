@@ -2278,6 +2278,18 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <source>Nothing found.</source>
         <translation>Rien trouvé.</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>Tâches</translation>
+    </message>
+    <message>
+        <source>Checklist items on all pages that aren&apos;t ticked yet</source>
+        <translation>Éléments des listes de toutes les pages qui ne sont pas encore cochés</translation>
+    </message>
+    <message>
+        <source>No open to-dos.</source>
+        <translation>Aucune tâche en cours.</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

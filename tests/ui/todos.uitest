@@ -1,0 +1,43 @@
+# Open to-dos of all pages, in the search box: listed until they are ticked, opened with a tap.
+size 1300 900
+click-item tab_insert
+click-item insertText
+click 480,240
+click-item formatChecklist
+type Read chapter 3
+key Return
+type Hand in exercise
+click-item formatDone
+click-item tab_draw
+click-item toolHand
+key Ctrl+N
+type Rooms
+key Return
+wait 500
+expect-text pageTitle Rooms
+click-item tab_insert
+click-item insertText
+click 480,240
+type [] Book a room
+key Escape
+click-item tab_draw
+click-item toolHand
+key Ctrl+K
+click-item searchScope_todos
+wait 1500
+expect-prop searchList count 3
+shot list
+type exercise
+wait 400
+expect-text searchResult0 First page
+expect-prop searchList count 1
+click-item searchResult0
+wait 600
+click 617,532
+expect-in-file My Notebook/First page.svg | - [x] Hand in exercise
+# Ctrl+K searches everything again; what is ticked is off the list.
+key Ctrl+K
+expect-prop searchBox scope all
+click-item searchScope_todos
+wait 1500
+expect-text searchStatus Nothing found.

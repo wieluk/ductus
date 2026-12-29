@@ -222,6 +222,7 @@ impl SearchHandle {
     pub fn search(&self, query: &str, scope: &str, page: &str, limit: usize) -> Vec<SearchHit> {
         let scope = match scope {
             "names" => Scope::Names,
+            "todos" => Scope::Todos,
             "page" => Scope::Page(page),
             _ => Scope::All,
         };

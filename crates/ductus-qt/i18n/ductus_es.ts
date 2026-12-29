@@ -2278,6 +2278,18 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <source>Nothing found.</source>
         <translation>No se encontró nada.</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>Tareas</translation>
+    </message>
+    <message>
+        <source>Checklist items on all pages that aren&apos;t ticked yet</source>
+        <translation>Elementos de listas de tareas de todas las páginas que aún no están marcados</translation>
+    </message>
+    <message>
+        <source>No open to-dos.</source>
+        <translation>No hay tareas pendientes.</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

@@ -2268,6 +2268,18 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Nothing found.</source>
         <translation>見つかりませんでした。</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>ToDo</translation>
+    </message>
+    <message>
+        <source>Checklist items on all pages that aren&apos;t ticked yet</source>
+        <translation>すべてのページのチェックリストで、まだチェックされていない項目</translation>
+    </message>
+    <message>
+        <source>No open to-dos.</source>
+        <translation>未完了のToDoはありません。</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

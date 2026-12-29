@@ -2278,6 +2278,18 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <source>Nothing found.</source>
         <translation>Nichts gefunden.</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>Aufgaben</translation>
+    </message>
+    <message>
+        <source>Checklist items on all pages that aren&apos;t ticked yet</source>
+        <translation>Punkte aus Checklisten aller Seiten, die noch nicht abgehakt sind</translation>
+    </message>
+    <message>
+        <source>No open to-dos.</source>
+        <translation>Keine offenen Aufgaben.</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

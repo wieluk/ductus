@@ -2268,6 +2268,18 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Nothing found.</source>
         <translation>未找到任何内容。</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>待办</translation>
+    </message>
+    <message>
+        <source>Checklist items on all pages that aren&apos;t ticked yet</source>
+        <translation>所有页面的清单中尚未勾选的项目</translation>
+    </message>
+    <message>
+        <source>No open to-dos.</source>
+        <translation>没有未完成的待办。</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

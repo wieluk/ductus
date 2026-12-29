@@ -8,7 +8,8 @@ Item {
     id: box
 
     property var results: []
-    /// "page" (the open page), "names" (all page names) or "all" (names and contents).
+    /// "page" (the open page), "names" (all page names), "all" (names and contents) or "todos"
+    /// (open checklist items).
     property string scope: libraryScope
     /// The scope used when no page is open, and for Ctrl+K.
     property string libraryScope: "all"
@@ -21,7 +22,9 @@ Item {
         { key: "names", icon: "file", label: qsTr("Page names"),
           tip: qsTr("The names of all pages and PDFs") },
         { key: "all", icon: "notebooks", label: qsTr("All pages"),
-          tip: qsTr("Names and contents of all pages and PDFs (Ctrl+K); # lists the tags") }
+          tip: qsTr("Names and contents of all pages and PDFs (Ctrl+K); # lists the tags") },
+        { key: "todos", icon: "checklist", label: qsTr("To-dos"),
+          tip: qsTr("Checklist items on all pages that aren't ticked yet") }
     ]
     readonly property var current: scopes.find(s => s.key === scope) || scopes[2]
 
@@ -43,7 +46,7 @@ Item {
 
     function setScope(key) {
         scope = key
-        if (key !== "page")
+        if (key !== "page" && key !== "todos")
             libraryScope = key
         field.forceActiveFocus()
         run()
@@ -52,7 +55,7 @@ Item {
     function run() {
         const text = field.text.trim()
         // "#" lists the tags; one written out in full, or with more words, finds its places too.
-        const tags = /^#\S*$/.test(text) ? AppController.tags(text, onPage) : []
+        const tags = scope !== "todos" && /^#\S*$/.test(text) ? AppController.tags(text, onPage) : []
         const others = tags.filter(t => t.tag !== text.toLowerCase())
         results = others.map(t => ({ kind: "tag", title: t.tag, pages: t.pages, path: "", location: "", page: -1 }))
         if (text !== "#" && (text[0] !== "#" || others.length < tags.length || tags.length === 0))
@@ -294,7 +297,7 @@ Item {
                             Layout.leftMargin: 6
                             size: 18
                             icon: ({ title: AppController.isPdf(result.modelData.path) ? "pdf" : "page",
-                                     text: "text", math: "math", ink: "pen", pdf: "pdf", tag: "tag" })[result.modelData.kind]
+                                     text: "text", math: "math", ink: "pen", pdf: "pdf", tag: "tag", todo: "checklist" })[result.modelData.kind]
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -348,10 +351,11 @@ Item {
                 Layout.fillWidth: true
                 Layout.leftMargin: 6
                 visible: text.length > 0
-                text: field.text.trim().length === 0 ? box.current.tip
+                text: field.text.trim().length === 0 && box.scope !== "todos" ? box.current.tip
                       : AppController.indexStatus.length > 0 ? AppController.indexStatus
                       : AppController.recognitionStatus.length > 0 ? AppController.recognitionStatus
-                      : (box.results.length === 0 ? qsTr("Nothing found.") : "")
+                      : box.results.length > 0 ? ""
+                      : field.text.trim().length === 0 ? qsTr("No open to-dos.") : qsTr("Nothing found.")
             }
         }
     }

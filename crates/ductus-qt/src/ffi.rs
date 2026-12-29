@@ -375,7 +375,7 @@ pub mod qobject {
         fn user_active(self: &SearchHandle);
         fn scans_left(self: &SearchHandle) -> usize;
         fn scan_error(self: &SearchHandle) -> String;
-        /// `scope`: "all", "names" or "page" (only `page`).
+        /// `scope`: "all", "names", "todos" (open checklist items) or "page" (only `page`).
         fn search(
             self: &SearchHandle,
             query: &str,

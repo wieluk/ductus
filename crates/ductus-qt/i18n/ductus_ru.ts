@@ -2288,6 +2288,18 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Nothing found.</source>
         <translation>Ничего не найдено.</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>Задачи</translation>
+    </message>
+    <message>
+        <source>Checklist items on all pages that aren&apos;t ticked yet</source>
+        <translation>Ещё не отмеченные пункты списков со всех страниц</translation>
+    </message>
+    <message>
+        <source>No open to-dos.</source>
+        <translation>Нет открытых задач.</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

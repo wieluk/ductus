@@ -2278,6 +2278,18 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
         <source>Nothing found.</source>
         <translation>Nessun risultato.</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>Attività</translation>
+    </message>
+    <message>
+        <source>Checklist items on all pages that aren&apos;t ticked yet</source>
+        <translation>Voci degli elenchi di tutte le pagine non ancora spuntate</translation>
+    </message>
+    <message>
+        <source>No open to-dos.</source>
+        <translation>Nessuna attività in sospeso.</translation>
+    </message>
 </context>
 <context>
     <name>SelectionBar</name>

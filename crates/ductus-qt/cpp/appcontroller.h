@@ -267,7 +267,7 @@ public:
     Q_INVOKABLE void takeScreenshot();
     /// Into or out of full screen, back to a maximized window if it was one.
     Q_INVOKABLE static void setFullScreen(QWindow *window, bool fullScreen, bool maximized);
-    /// `scope`: "all", "names" or "page" (the open page).
+    /// `scope`: "all", "names", "todos" (open checklist items, all without a query) or "page" (the open page).
     Q_INVOKABLE QVariantList search(const QString &query, const QString &scope, int limit = 50);
     Q_INVOKABLE void openSearchHit(const QVariantMap &hit);
     /// The tags starting with this, with how many pages have them: {tag, pages}.

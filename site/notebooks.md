@@ -59,6 +59,9 @@ Type `#` and a word in a text box, such as `#exam`, to tag the page.
 
 **Ctrl+K** searches everything, **Ctrl+F** the open page.
 
+**To-dos**, below the search box, lists the checklist items on all pages that aren't ticked yet. Choose one to
+go there.
+
 ![Search results from several pages](/screenshots/search.webp)
 
 | Scope | Searches |

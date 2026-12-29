@@ -270,3 +270,44 @@ fn tags_find_whole_tags_and_are_counted() {
     index.update(&lib, &AtomicBool::new(false), |_| {}).unwrap();
     assert_eq!(index.tags_like("", None).unwrap(), [("exam".into(), 1)]);
 }
+
+#[test]
+fn open_todos_are_listed_until_ticked() {
+    let (dir, mut lib) = library();
+    let list =
+        "- [ ] Read chapter **3**\n- [x] Print\n- [ ] Hand in\n  - [ ] Sign it\n- [ ] \n\nNo item";
+    write_page(&mut lib, "Math/Limits", list, "");
+    write_page(&mut lib, "Other/Plan", "- plain\n- [ ] Read the plan", "");
+    let mut index = Index::open(&dir.path().join("index.sqlite")).unwrap();
+    index.update(&lib, &AtomicBool::new(false), |_| {}).unwrap();
+    let todos = |index: &Index, words: &str| -> Vec<(String, String)> {
+        let hits = index.search(words, Scope::Todos, 10).unwrap();
+        assert!(
+            hits.iter()
+                .all(|h| h.kind == Kind::Todo && h.rect.is_some())
+        );
+        hits.into_iter().map(|h| (h.path, h.snippet)).collect()
+    };
+    let row = |path: &str, text: &str| (path.to_owned(), text.to_owned());
+    assert_eq!(
+        todos(&index, ""),
+        [
+            row("Math/Limits", "Read chapter 3"),
+            row("Math/Limits", "Hand in"),
+            row("Math/Limits", "Sign it"),
+            row("Other/Plan", "Read the plan"),
+        ]
+    );
+    assert_eq!(
+        todos(&index, "read plan"),
+        [row("Other/Plan", "\u{1}Read\u{2} the \u{1}plan\u{2}")]
+    );
+
+    let mut page = lib.load_page("Other/Plan").unwrap();
+    let mut text = page.document.texts()[0].clone();
+    text.markdown = "- [x] Read the plan".into();
+    page.document.replace(&[text.into()]);
+    lib.save_page("Other/Plan", &page).unwrap();
+    index.index_file(&lib, "Other/Plan", true).unwrap();
+    assert!(todos(&index, "plan").is_empty());
+}

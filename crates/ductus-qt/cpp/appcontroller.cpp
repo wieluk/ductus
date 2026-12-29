@@ -2280,13 +2280,14 @@ void AppController::pollIndex()
 QVariantList AppController::search(const QString &query, const QString &scope, int limit)
 {
     QVariantList out;
-    if (!m_search || query.trimmed().isEmpty())
+    const bool todos = scope == u"todos";
+    if (!m_search || (query.trimmed().isEmpty() && !todos))
         return out;
     const bool onPage = scope == u"page";
     if (onPage && currentPage().isEmpty())
         return out;
     // What was just written is found once this save is indexed.
-    if (onPage && (m_active.dirty || m_recognitionUnsaved)) {
+    if ((onPage || todos) && (m_active.dirty || m_recognitionUnsaved)) {
         saveNow();
         finishSaves();
     }
