@@ -785,7 +785,7 @@ bool AppController::changePages(const std::function<void()> &change, bool steppe
     openPage(page);
     // Text boxes of a PDF are laid out by the canvas, for other readers. An earlier state may have
     // links that followed a page since.
-    if (stepped || (isPdf(page) && !textOverlay().isEmpty())) {
+    if (stepped || (isPdf(page) && !textInPlace(m_active.canvas->engine()).isEmpty())) {
         setDirty(true);
         queueSave();
     }
@@ -1646,7 +1646,7 @@ void AppController::queueSave()
         return;
     // A PDF written on directly shows its text boxes in every reader, laid out as here.
     const QByteArray texts = isPdf(currentPage())
-        ? textOverlay()
+        ? textInPlace(m_active.canvas->engine())
         : QByteArray();
     if (attempt([&] { library().save_from(m_active.canvas->engine(), bytes(texts), m_active.dirty); })) {
         m_active.savedRevision = m_active.canvas->revision();
@@ -1841,7 +1841,7 @@ bool AppController::exportPdf(const QString &fileOrUrl)
         return false;
     const QString target = PlatformFiles::writable(fileOrUrl);
     m_active.canvas->finishTextEditing();
-    const QByteArray overlay = textOverlay();
+    const QByteArray overlay = textForExport(m_active.canvas->engine());
     const bool ok = attempt([&] { library().export_pdf(toStd(target), m_active.canvas->engine(), bytes(overlay)); })
         && deliverPdf(target, fileOrUrl);
     if (ok)
@@ -1860,7 +1860,7 @@ int AppController::exportedPages()
 bool AppController::writePictures(int first, int last, const std::function<QString(int)> &target)
 {
     m_active.canvas->finishTextEditing();
-    const QByteArray overlay = textOverlay();
+    const QByteArray overlay = textForExport(m_active.canvas->engine());
     const rust::Vec<double> areas = library().export_areas(m_active.canvas->engine());
     std::optional<rust::Box<PrintJob>> job;
     if (!attempt([&] { job.emplace(library().print_job(m_active.canvas->engine(), bytes(overlay))); }))
@@ -1937,7 +1937,7 @@ void AppController::sharePage(bool asPdf)
     const QString file = PlatformFiles::shareFolder() + u'/' + name + (asPdf ? u".pdf"_s : u".png"_s);
     if (asPdf) {
         m_active.canvas->finishTextEditing();
-        const QByteArray overlay = textOverlay();
+        const QByteArray overlay = textForExport(m_active.canvas->engine());
         if (!attempt([&] { library().export_pdf(toStd(file), m_active.canvas->engine(), bytes(overlay)); }))
             return;
     } else {
@@ -1982,7 +1982,7 @@ bool AppController::exportFolder(const QString &folder, const QString &fileOrUrl
         const QString part = dir.filePath(u"%1.pdf"_s.arg(parts.size()));
         ok = attempt([&] {
             library().load_into(page, m_active.canvas->engine());
-            library().export_pdf(toStd(part), m_active.canvas->engine(), bytes(textOverlay()));
+            library().export_pdf(toStd(part), m_active.canvas->engine(), bytes(textForExport(m_active.canvas->engine())));
         });
         if (!ok)
             break;
@@ -2385,7 +2385,7 @@ void AppController::relinkPages(const rust::Vec<rust::String> &pages, const QStr
         if (!engine.follow_move(toStd(before), toStd(page), toStd(from), toStd(to)))
             return;
         const bool pdf = isPdf(page);
-        const QByteArray texts = pdf ? textOverlay(engine) : QByteArray();
+        const QByteArray texts = pdf ? textInPlace(engine) : QByteArray();
         library().save_from(engine, bytes(texts), true);
         m_savePoll.start();
     };
@@ -2693,46 +2693,54 @@ void AppController::onScreenshotResponse(uint response, const QVariantMap &resul
         Q_EMIT screenshotFailed(tr("The screenshot didn't work."));
 }
 
-QByteArray AppController::textOverlay()
+QByteArray AppController::textForExport(const CanvasEngine &engine)
 {
-    return textOverlay(m_active.canvas->engine());
+    return layOutText(engine, false);
 }
 
-QByteArray AppController::textOverlay(const CanvasEngine &engine)
+QByteArray AppController::textInPlace(const CanvasEngine &engine)
 {
-    const rust::Vec<TextRow> texts = engine.texts_of_page();
-    const rust::Vec<double> areas = library().export_areas(engine);
-    if (texts.empty() || areas.size() < 4)
+    return layOutText(engine, true);
+}
+
+QByteArray AppController::layOutText(const CanvasEngine &engine, bool inPlace)
+{
+    const rust::Vec<TextPage> pages = library().text_pages(engine, inPlace);
+    if (pages.empty())
         return {};
-    // Text boxes only, one page per exported page; at 72 dpi a unit is a point.
+    QHash<std::uint64_t, const TextRow *> texts;
+    const rust::Vec<TextRow> rows = engine.texts_of_page();
+    for (const TextRow &t : rows)
+        texts.insert(t.id, &t);
     QByteArray out;
     QBuffer buffer(&out);
     buffer.open(QIODevice::WriteOnly);
     QPdfWriter writer(&buffer);
+    // At 72 dpi a unit is a point.
     writer.setResolution(72);
     writer.setPageMargins(QMarginsF());
     constexpr double pointsPerUnit = 0.75; // Document units are CSS pixels.
-    auto pageSize = [&](std::size_t i) {
-        return QPageSize(QSizeF(areas[i + 2] * pointsPerUnit, areas[i + 3] * pointsPerUnit),
-                         QPageSize::Point, QString(), QPageSize::ExactMatch);
+    auto pageSize = [](const TextPage &page) {
+        return QPageSize(QSizeF(page.width * pointsPerUnit, page.height * pointsPerUnit), QPageSize::Point,
+                         QString(), QPageSize::ExactMatch);
     };
-    writer.setPageSize(pageSize(0));
+    writer.setPageSize(pageSize(pages[0]));
     QPainter painter;
     if (!painter.begin(&writer))
         return {};
-    for (std::size_t i = 0; i + 3 < areas.size(); i += 4) {
+    for (std::size_t i = 0; i < pages.size(); ++i) {
+        const TextPage &page = pages[i];
         if (i > 0) {
-            writer.setPageSize(pageSize(i));
+            writer.setPageSize(pageSize(page));
             writer.newPage();
         }
-        const QRectF area(areas[i], areas[i + 1], areas[i + 2], areas[i + 3]);
         painter.save();
         painter.scale(pointsPerUnit, pointsPerUnit);
-        painter.translate(-area.topLeft());
-        painter.setClipRect(area);
-        for (const TextRow &t : texts) {
-            if (textBounds(t).intersects(area))
-                paintTextBox(painter, t);
+        painter.translate(-page.x, -page.y);
+        painter.setClipRect(QRectF(page.x, page.y, page.width, page.height));
+        for (std::uint64_t id : page.texts) {
+            if (const TextRow *text = texts.value(id))
+                paintTextBox(painter, *text);
         }
         painter.restore();
     }
@@ -2745,7 +2753,7 @@ bool AppController::paintPages(QPrinter &printer)
 {
     std::optional<rust::Box<PrintJob>> job;
     m_active.canvas->finishTextEditing();
-    const QByteArray overlay = textOverlay();
+    const QByteArray overlay = textForExport(m_active.canvas->engine());
     if (!attempt([&] { job.emplace(library().print_job(m_active.canvas->engine(), bytes(overlay))); }))
         return false;
     const int count = static_cast<int>((*job)->print_page_count());

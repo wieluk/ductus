@@ -20,6 +20,9 @@ const KEY_WIDTH: &[u8] = b"DuctusWidth";
 const KEY_LINE: &[u8] = b"DuctusLine";
 /// On an annotation: when it was written, during a recording.
 const KEY_AT: &[u8] = b"DuctusAt";
+/// On an annotation of a page that has more than ink: its place in the stack, from the bottom.
+/// Other readers show ink on top.
+const KEY_ORDER: &[u8] = b"DuctusOrder";
 /// In the trailer: the length of the file before our update.
 pub(crate) const KEY_BASE: &[u8] = b"DuctusBase";
 
@@ -33,6 +36,8 @@ pub use objects::PlacedObject;
 #[derive(Debug, Clone)]
 pub struct PageInk {
     pub page: usize,
+    /// Its place in the stack, among ink and objects alike.
+    pub order: usize,
     pub stroke: Stroke,
     pub at: Option<Moment>,
 }
@@ -58,6 +63,10 @@ fn set_moment(annot: &mut Dictionary, at: Option<Moment>) {
     if let Some(at) = at {
         annot.set(KEY_AT, Object::string_literal(at.to_string()));
     }
+}
+
+fn order(dict: &Dictionary) -> usize {
+    number_at(dict, KEY_ORDER).map_or(0, |v| v as usize)
 }
 
 fn color_object(c: Rgba) -> Vec<Object> {
@@ -200,6 +209,7 @@ fn notes(doc: &Document) -> Saved {
             let stroke = read_stroke(dict);
             out.ink.extend(stroke.map(|stroke| PageInk {
                 page: index,
+                order: order(dict),
                 stroke,
                 at: moment(dict),
             }));
@@ -286,7 +296,10 @@ fn add_ink(
     doc: &mut Document,
     page: ObjectId,
     geometry: &PageGeometry,
-    PageInk { stroke, at, .. }: &PageInk,
+    PageInk {
+        stroke, at, order, ..
+    }: &PageInk,
+    ordered: bool,
 ) -> Option<Object> {
     let to_user = geometry.to_user();
     let outline = to_user * ductus_ink::outline(&stroke.points, &stroke.style);
@@ -343,6 +356,9 @@ fn add_ink(
         annot.set(KEY_LINE, stroke.style.pattern.name());
     }
     set_moment(&mut annot, *at);
+    if ordered {
+        annot.set(KEY_ORDER, *order as i64);
+    }
     Some(doc.add_object(annot).into())
 }
 
@@ -353,7 +369,7 @@ pub struct Additions<'a> {
     pub objects: &'a [PlacedObject],
     pub lines: &'a [ReadLine],
     pub bookmarks: &'a [PageBookmark],
-    /// A PDF with a page per page of this one and the text boxes laid out on it;
+    /// A PDF with the text boxes laid out, on the pages `text_pages_in_place` names;
     /// without it they are set in plain Helvetica.
     pub text_layer: &'a [u8],
 }
@@ -362,21 +378,26 @@ pub struct Additions<'a> {
 pub fn write_annotations(bytes: &[u8], additions: &Additions) -> Result<Vec<u8>, Error> {
     let (base, prev) = load_base(bytes)?;
     let mut pdf = Update::of(prev);
-    let has_text = |page| {
-        additions
-            .objects
-            .iter()
-            .any(|o| o.page == page && o.is_text())
+    let pages = page_ids(&pdf.prev);
+    let on_page = |index: usize| {
+        let mut on_page: Vec<&PlacedObject> = additions.objects.iter().collect();
+        on_page.retain(|o| o.page == index);
+        on_page.sort_by_key(|o| o.order);
+        on_page
     };
-    let text_forms = match additions.text_layer {
+    let mut text_forms = match additions.text_layer {
         [] => Vec::new(),
-        layer => crate::overlay::add_page_forms(&mut pdf.new, layer, has_text)?,
+        layer => crate::overlay::add_page_forms(&mut pdf.new, layer)?,
     };
-    for (index, page) in page_ids(&pdf.prev).into_iter().enumerate() {
+    let runs = (0..pages.len()).map(|index| objects::text_forms_needed(&on_page(index)));
+    if text_forms.len() != runs.sum::<usize>() {
+        text_forms.clear();
+    }
+    let mut text_forms = text_forms.into_iter();
+    for (index, page) in pages.into_iter().enumerate() {
         let ink = additions.ink.iter().filter(|i| i.page == index);
         let ink: Vec<&PageInk> = ink.collect();
-        let objects = additions.objects.iter().filter(|o| o.page == index);
-        let objects: Vec<&PlacedObject> = objects.collect();
+        let objects = on_page(index);
         let lines = additions.lines.iter().filter(|l| l.page == index);
         let (mut annots, had_ours) = without_ours(&pdf.prev, page);
         let had_lines = pdf.prev.get_dictionary(page)?.has(lines::KEY_LINES);
@@ -386,15 +407,19 @@ pub fn write_annotations(bytes: &[u8], additions: &Additions) -> Result<Vec<u8>,
         let geometry = PageGeometry::of(&pdf.prev, page);
         annots.extend(
             ink.into_iter()
-                .filter_map(|s| add_ink(&mut pdf.new, page, &geometry, s)),
+                .filter_map(|s| add_ink(&mut pdf.new, page, &geometry, s, !objects.is_empty())),
         );
         let mut parts = objects::undrawn(&pdf.prev, page);
         if !objects.is_empty() {
             let parts = parts.get_or_insert_with(|| PageParts::of(&pdf.prev, page));
-            let form = text_forms.get(index).copied().flatten();
             let new = &mut pdf.new;
             annots.extend(objects::add_objects(
-                new, page, parts, &geometry, objects, form,
+                new,
+                page,
+                parts,
+                &geometry,
+                &objects,
+                &mut text_forms,
             ));
         }
         let dict = pdf.dictionary(page)?;
@@ -409,22 +434,10 @@ pub fn write_annotations(bytes: &[u8], additions: &Additions) -> Result<Vec<u8>,
     pdf.save(base)
 }
 
-/// The PDF with the ink and pictures as part of its pages.
-pub fn flatten(
-    bytes: &[u8],
-    ink: &[PageInk],
-    pictures: Vec<crate::PagePicture>,
-) -> Result<Vec<u8>, Error> {
-    let with_pictures = match pictures.is_empty() {
-        true => bytes.to_vec(),
-        false => crate::pictures::add_to_pdf(bytes, pictures)?,
-    };
-    let additions = Additions {
-        ink,
-        ..Additions::default()
-    };
-    let annotated = write_annotations(&with_pictures, &additions)?;
-    let document = engine()?.load_pdf_from_byte_vec(annotated, None)?;
+/// The PDF without what Ductus wrote, its other annotations part of its pages.
+pub fn flatten(bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
+    let (_, plain) = read_saved(bytes)?;
+    let document = engine()?.load_pdf_from_byte_vec(plain, None)?;
     for mut page in document.pages().iter() {
         page.flatten()?;
     }

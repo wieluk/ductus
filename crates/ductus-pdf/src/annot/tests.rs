@@ -1,7 +1,7 @@
 use super::*;
 use crate::PdfFile;
 use crate::testpdf::make_pdf;
-use ductus_core::{Item, Png};
+use ductus_core::{Document as Page, Item, ItemRef, Png};
 use tiny_skia::Pixmap;
 
 fn write_all(
@@ -69,11 +69,13 @@ fn sample_ink(page: usize) -> Vec<PageInk> {
     vec![
         PageInk {
             page,
+            order: 0,
             stroke: stroke(&line, Tool::Pen, true),
             at: "20261229094500,83200".parse().ok(),
         },
         PageInk {
             page,
+            order: 0,
             stroke: stroke(&[(100.0, 450.0), (300.0, 450.0)], Tool::Highlighter, false),
             at: None,
         },
@@ -230,22 +232,149 @@ fn rotated_pages_map_ink_to_the_displayed_position() {
 }
 
 #[test]
-fn flattening_burns_ink_into_the_page() {
+fn an_export_draws_ink_into_the_page() {
     if !pdfium_or_skip() {
         return;
     }
     let pdf = make_pdf(&[(595.0, 842.0, 0)]);
-    let flat = flatten(&pdf, &sample_ink(0), Vec::new()).unwrap();
+    let flat = crate::flatten(write_ink(&pdf, &sample_ink(0))).unwrap();
     assert_eq!(ductus_annotation_count(&flat).0, 0, "no annotations left");
-    let (r, _, b) = rgb(&render(&flat, 0), 200, 400);
+    let (r, g, b) = rgb(&render(&flat, 0), 200, 400);
+    assert!(r > 240 && g > 240 && b > 240, "drawn once, from the note");
+    let ink = sample_ink(0).into_iter().map(|i| i.stroke);
+    let doc = Page::with_contents(Default::default(), ink);
+    let area = [kurbo::Rect::new(0.0, 0.0, 595.0 / 0.75, 842.0 / 0.75)];
+    let full = crate::add_layers(&flat, &doc, &area, &|_| None, &[]).unwrap();
+    let (r, _, b) = rgb(&render(&full, 0), 200, 400);
     assert!(b > 150 && r < 100, "ink is part of the page content");
 }
 
+/// A red picture, some black text on it and blue ink, all at (60, 60) to (180, 180).
+fn pile() -> ([Item; 3], Png) {
+    use ductus_core::{Image, TextBox};
+    let mut red = Pixmap::new(4, 4).unwrap();
+    red.fill(tiny_skia::Color::from_rgba8(220, 20, 20, 255));
+    let (id, x, y, width, height) = (StrokeId(0), 60.0, 60.0, 120.0, 120.0);
+    let picture = Image {
+        id,
+        source: "img.png".into(),
+        x,
+        y,
+        width,
+        height,
+        angle: 0.0,
+    };
+    let text = TextBox {
+        id,
+        markdown: "MMMM ".repeat(20),
+        x,
+        y,
+        width,
+        height,
+        angle: 0.0,
+        scale: 1.0,
+    };
+    let ink = stroke(&[(70.0, 120.0), (170.0, 120.0)], Tool::Pen, false);
+    (
+        [picture.into(), text.into(), ink.into()],
+        red.encode_png().unwrap().into(),
+    )
+}
+
+/// What of the pile shows: text, ink.
+fn shows(page: &Pixmap) -> (bool, bool) {
+    let any =
+        |f: fn((u8, u8, u8)) -> bool| (62..178).any(|x| (62..178).any(|y| f(rgb(page, x, y))));
+    (
+        any(|(r, g, b)| r < 60 && g < 60 && b < 60),
+        any(|(r, _, b)| b > 150 && r < 100),
+    )
+}
+
 #[test]
-fn overlay_pages_land_where_they_are_shown_on_rotated_pages() {
+fn an_export_stacks_things_as_on_screen() {
     if !pdfium_or_skip() {
         return;
     }
+    let ([picture, text, ink], red) = pile();
+    let image = |_: &str| crate::PdfImage::from_png(&red);
+    let area = [kurbo::Rect::new(0.0, 0.0, 595.0 / 0.75, 842.0 / 0.75)];
+    let base = blank_pdf(595.0, 842.0);
+    // Laid out by the app, one page per run of text.
+    let laid_out = |doc: &Page| {
+        let runs = crate::text_pages_of_export(doc, &area).len();
+        let page = write_all(&base, &[], &[placed(text.clone(), &red)], &[], &[]).unwrap();
+        crate::merge(&vec![page; runs]).unwrap()
+    };
+    let shown = |items: &[&Item]| {
+        let items = items.iter().map(|&i| i.clone());
+        let doc = Page::with_items(Default::default(), items);
+        let out = crate::add_layers(&base, &doc, &area, &image, &laid_out(&doc)).unwrap();
+        shows(&render(&out, 0))
+    };
+    assert_eq!(shown(&[&picture, &text, &ink]), (true, true));
+    assert_eq!(shown(&[&text, &ink, &picture]), (false, false));
+    assert_eq!(shown(&[&text, &picture, &ink]), (false, true));
+    assert_eq!(shown(&[&ink, &picture, &text]), (true, false));
+    // Text below and above the picture is laid out separately.
+    assert_eq!(shown(&[&text, &picture, &text]), (true, false));
+}
+
+fn placed(item: Item, png: &Png) -> PlacedObject {
+    PlacedObject {
+        page: 0,
+        order: 0,
+        png: match &item {
+            Item::Image(_) => png.clone(),
+            _ => Default::default(),
+        },
+        item,
+        at: None,
+    }
+}
+
+#[test]
+fn a_pdf_written_on_keeps_the_stacking_order() {
+    let ([picture, text, ink], red) = pile();
+    let sizes = [(800.0, 1000.0)];
+    let kinds = |doc: &Page| {
+        let items = doc.items().into_iter().map(|i| match i {
+            ItemRef::Stroke(_) => 'i',
+            ItemRef::Image(_) => 'p',
+            _ => 't',
+        });
+        items.collect::<String>()
+    };
+    let base = make_pdf(&[(600.0, 750.0, 0)]);
+    for order in [
+        [&picture, &text, &ink],
+        [&text, &ink, &picture],
+        [&ink, &picture, &text],
+    ] {
+        let items = order.map(Clone::clone);
+        let mut doc = Page::with_items(Default::default(), items);
+        doc.set_pdf_sheets(sizes.to_vec());
+        let objects = crate::objects_by_page(&doc, &|_| Some(red.clone()));
+        let ink = crate::ink_by_page(&doc);
+        let saved = write_all(&base, &ink, &objects, &[], &[]).unwrap();
+        let back = read(&saved);
+        let items = crate::document_items(&sizes, back.ink, back.objects);
+        let again = Page::with_timed_items(Default::default(), items);
+        assert_eq!(kinds(&again), kinds(&doc));
+        if pdfium_or_skip() {
+            // Other readers show ink on top, but the rest as it is stacked.
+            let text_on_top = kinds(&doc).find('t') > kinds(&doc).find('p');
+            assert_eq!(shows(&render(&saved, 0)), (text_on_top, true));
+        }
+    }
+}
+
+#[test]
+fn laid_out_text_lands_where_it_is_shown_on_rotated_pages() {
+    if !pdfium_or_skip() {
+        return;
+    }
+    let ([_, text, _], _) = pile();
     for rotate in [90, 180] {
         let base = make_pdf(&[(595.0, 842.0, rotate)]);
         let shown = if rotate == 90 {
@@ -254,7 +383,9 @@ fn overlay_pages_land_where_they_are_shown_on_rotated_pages() {
             (595.0, 842.0)
         };
         let overlay = make_pdf(&[(shown.0, shown.1, 0)]);
-        let merged = crate::overlay_pages(&base, &overlay).unwrap();
+        let doc = Page::with_items(Default::default(), [text.clone()]);
+        let area = [kurbo::Rect::new(0.0, 0.0, shown.0 / 0.75, shown.1 / 0.75)];
+        let merged = crate::add_layers(&base, &doc, &area, &|_| None, &overlay).unwrap();
         let page = render(&merged, 0);
         let (r, g, b) = rgb(&page, 80, 80);
         assert!(
@@ -269,27 +400,11 @@ fn blank_pdf(width: f64, height: f64) -> Vec<u8> {
 }
 
 #[test]
-fn a_second_overlay_keeps_the_first() {
-    if !pdfium_or_skip() {
-        return;
-    }
-    // Formulas go on first, then the text boxes: both have to stay.
-    let base = blank_pdf(595.0, 842.0);
-    let formulas = crate::overlay_pages(&base, &make_pdf(&[(595.0, 842.0, 0)])).unwrap();
-    let both = crate::overlay_pages(&formulas, &blank_pdf(595.0, 842.0)).unwrap();
-    let (r, g, b) = rgb(&render(&both, 0), 80, 80);
-    assert!(
-        r > 200 && g < 60 && b < 60,
-        "the first overlay is still drawn"
-    );
-}
-
-#[test]
 fn turned_objects_come_back_and_show_turned() {
     if !pdfium_or_skip() {
         return;
     }
-    use ductus_core::{Document, Image, MathBox, TextBox};
+    use ductus_core::{Image, MathBox, TextBox};
     let mut red = Pixmap::new(4, 4).unwrap();
     red.fill(tiny_skia::Color::from_rgba8(220, 20, 20, 255));
     let red = Png::from(red.encode_png().unwrap());
@@ -346,6 +461,7 @@ fn turned_objects_come_back_and_show_turned() {
         let pdf = make_pdf(&[(800.0, 900.0, turn)]);
         let objects = items.clone().map(|item| PlacedObject {
             page: 0,
+            order: 0,
             png: match &item {
                 Item::Image(_) => red.clone(),
                 _ => Default::default(),
@@ -368,10 +484,15 @@ fn turned_objects_come_back_and_show_turned() {
         assert!(shows(&page, upper(&items[1]), dark), "text, {turn}");
         assert!(shows(&page, upper(&items[2]), blue), "formula, {turn}");
     }
-    let doc = Document::with_items(Default::default(), items.clone());
+    let doc = Page::with_items(Default::default(), items.clone());
     let image = |_: &str| crate::PdfImage::from_png(&red);
-    let area = crate::page_areas(&doc)[0];
-    let page = render(&crate::export_notes(&doc, &image).unwrap(), 0);
+    let areas = crate::page_areas(&doc);
+    let area = areas[0];
+    let base = crate::paper_pages(&doc).unwrap();
+    let page = render(
+        &crate::add_layers(&base, &doc, &areas, &image, &[]).unwrap(),
+        0,
+    );
     let on_page = |item: &Item| upper(item) - area.origin().to_vec2();
     assert!(shows(&page, on_page(&items[0]), red_ink));
     assert!(shows(&page, on_page(&items[2]), blue));
@@ -422,6 +543,7 @@ fn other_readers_show_text_formulas_and_pictures() {
     ]
     .map(|item| PlacedObject {
         page: 0,
+        order: 0,
         png: match &item {
             Item::Image(_) => red.encode_png().unwrap().into(),
             _ => Default::default(),

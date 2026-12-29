@@ -1,5 +1,7 @@
 use crate::engine::CanvasEngine;
-use crate::ffi::qobject::{ImportResult, LinkTarget, PlaceRow, SavedPage, TrashRow, TreeRow};
+use crate::ffi::qobject::{
+    ImportResult, LinkTarget, PlaceRow, SavedPage, TextPage, TrashRow, TreeRow,
+};
 use crate::import::ImportHandle;
 use crate::recognize::RecognitionHandle;
 use crate::saver::Saver;
@@ -196,6 +198,11 @@ fn pictures_of(canvas: &Canvas, doc: &Document) -> BTreeMap<String, Png> {
     names
         .filter_map(|name| Some((name.clone(), canvas.picture_bytes(name)?)))
         .collect()
+}
+
+fn rects(areas: &[ductus_core::SheetRect]) -> Vec<Rect> {
+    let rect = |&(x, y, w, h): &_| Rect::new(x, y, x + w, y + h);
+    areas.iter().map(rect).collect()
 }
 
 /// The bytes of a PDF written on directly, with everything on `doc`.
@@ -1277,6 +1284,27 @@ impl LibraryHandle {
         }
     }
 
+    /// The pages to lay text boxes out on, for an export or for a PDF written on directly.
+    pub fn text_pages(&self, canvas: &CanvasEngine, in_place: bool) -> Vec<TextPage> {
+        let doc = canvas.canvas().document();
+        let areas = self.areas(canvas);
+        let pages = match in_place {
+            true => ductus_pdf::text_pages_in_place(doc),
+            false => ductus_pdf::text_pages_of_export(doc, &rects(&areas)),
+        };
+        let page = |p: ductus_pdf::TextPage| {
+            let &(x, y, width, height) = areas.get(p.page)?;
+            Some(TextPage {
+                x,
+                y,
+                width,
+                height,
+                texts: p.texts.iter().map(|t| t.0).collect(),
+            })
+        };
+        pages.into_iter().filter_map(page).collect()
+    }
+
     pub fn print_job(&self, canvas: &CanvasEngine, overlay: &[u8]) -> Result<Box<PrintJob>> {
         let bytes = self.export_bytes(canvas, overlay)?;
         Ok(Box::new(PrintJob(PdfFile::open(bytes).map_err(pdf_error)?)))
@@ -1298,24 +1326,12 @@ impl LibraryHandle {
             } => Some(self.lib().read_page_pdf(&open.path, name)?),
         };
         let bytes = || {
-            let mut bytes = match source {
-                None => ductus_pdf::export_notes(doc, &picture)?,
-                Some(source) => {
-                    let pictures = ductus_pdf::pictures_by_page(doc, &picture);
-                    let ink = ductus_pdf::ink_by_page(doc);
-                    let flat = ductus_pdf::flatten(&source, &ink, pictures)?;
-                    // Notes pages draw formulas themselves; pages over a PDF get them on top.
-                    let area = |&(x, y, w, h): &_| Rect::new(x, y, x + w, y + h);
-                    let areas: Vec<Rect> = areas.iter().map(area).collect();
-                    match ductus_pdf::math_overlay(doc, &areas)? {
-                        Some(maths) => ductus_pdf::overlay_pages(&flat, &maths)?,
-                        None => flat,
-                    }
-                }
+            let base = match source {
+                None => ductus_pdf::paper_pages(doc)?,
+                Some(source) => ductus_pdf::flatten(source)?,
             };
-            if !overlay.is_empty() {
-                bytes = ductus_pdf::overlay_pages(&bytes, overlay)?;
-            }
+            let rects = rects(&areas);
+            let mut bytes = ductus_pdf::add_layers(&base, doc, &rects, &picture, overlay)?;
             if !doc.bookmarks().is_empty() {
                 let bookmarks = ductus_pdf::bookmarks_by_page(doc, &areas);
                 bytes = ductus_pdf::add_bookmarks(&bytes, &bookmarks)?;

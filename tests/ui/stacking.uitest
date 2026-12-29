@@ -1,0 +1,25 @@
+# What lies on what stays so in a PDF that is written on.
+size 1280 800
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 500
+click-item tab_insert
+click-item insertText
+click 680,400
+type Covered
+key Escape
+clipboard-image tests/fixtures/screenshot.png
+key Ctrl+V
+expect-prop canvas bands 2
+key Escape
+key Ctrl+S
+wait 1000
+shot before
+expect-in-file My Notebook/lecture.pdf | DuctusOrder
+click-item row_My Notebook/First page
+wait 500
+click-item row_My Notebook/lecture.pdf
+wait 500
+expect-prop canvas bands 2
+shot after
+export-picture 0 covered.png
+expect-picture covered.png | 600 800

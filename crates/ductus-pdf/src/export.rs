@@ -1,13 +1,14 @@
-use crate::content::{draw, fill, op, picture_at, rect, rgb};
+use crate::content::{op, rect, rgb};
 use crate::tree::{compressed, page, with_pages};
-use crate::{Error, PageBookmark, PageInk, PdfImage, PlacedObject};
+use crate::{Error, PageBookmark, PageInk, PlacedObject};
 use ductus_core::{
-    Bookmark, Document, Item, ItemRef, Moment, PageKind, PatternStyle, Png, SheetRect, Tool,
+    Bookmark, Document, Item, ItemRef, Moment, PageKind, PatternStyle, Png, SheetRect, StrokeId,
     UNITS_PER_MM, UNITS_PER_POINT, sheet_at, stack_sheets,
 };
 use ductus_ink::item_rect;
-use kurbo::{Affine, Point, Rect, Shape, Size};
-use lopdf::{Dictionary, dictionary};
+use kurbo::{Affine, Point, Rect, Size};
+use lopdf::Dictionary;
+use std::collections::HashMap;
 
 const A4: Size = Size::new(210.0 * UNITS_PER_MM, 297.0 * UNITS_PER_MM);
 
@@ -121,79 +122,16 @@ impl Page {
         op(&mut self.content, &[], "S");
     }
 
-    fn pictures(
-        &mut self,
-        pdf: &mut lopdf::Document,
-        doc: &Document,
-        image: &dyn Fn(&str) -> Option<PdfImage>,
-    ) -> Dictionary {
-        let mut xobjects = Dictionary::new();
-        for (i, picture) in doc.images().iter().enumerate() {
-            if !item_rect(ItemRef::Image(picture)).overlaps(self.area) {
-                continue;
-            }
-            let Some(pixels) = image(&picture.source) else {
-                continue;
-            };
-            let name = format!("DxIm{i}");
-            xobjects.set(name.as_str(), pixels.add_to(pdf));
-            draw(&mut self.content, &name, self.to_page * picture_at(picture));
-        }
-        xobjects
-    }
-
-    fn formulas(&mut self, doc: &Document) {
-        for math in doc.maths() {
-            if item_rect(ItemRef::Math(math)).overlaps(self.area) {
-                for (path, color) in ductus_math::outlines(math) {
-                    fill(&mut self.content, &(self.to_page * path), color);
-                }
-            }
-        }
-    }
-
-    fn add_to(self, pdf: &mut lopdf::Document, resources: Dictionary) -> lopdf::ObjectId {
+    fn add_to(self, pdf: &mut lopdf::Document) -> lopdf::ObjectId {
         let contents = pdf.add_object(compressed(Dictionary::new(), self.content.into_bytes()));
         let size = self.to_page.transform_rect_bbox(self.area);
-        pdf.add_object(page(size, contents, resources))
+        pdf.add_object(page(size, contents, Dictionary::new()))
     }
 }
 
-/// The formulas alone, a page per area; None if there are none.
-pub fn math_overlay(doc: &Document, areas: &[Rect]) -> Result<Option<Vec<u8>>, Error> {
-    if doc.maths().is_empty() || areas.is_empty() {
-        return Ok(None);
-    }
+/// The pages of a note before anything is written on them.
+pub fn paper_pages(doc: &Document) -> Result<Vec<u8>, Error> {
     let mut pdf = lopdf::Document::with_version("1.7");
-    let mut pages = Vec::new();
-    for &area in areas {
-        let mut page = Page::new(area);
-        page.formulas(doc);
-        pages.push(page.add_to(&mut pdf, Dictionary::new()));
-    }
-    with_pages(pdf, &pages).map(Some)
-}
-
-pub fn export_notes(
-    doc: &Document,
-    image: &dyn Fn(&str) -> Option<PdfImage>,
-) -> Result<Vec<u8>, Error> {
-    let mut pdf = lopdf::Document::with_version("1.7");
-    let states = pdf.add_object(dictionary! {
-        "GSink" => dictionary! { "Type" => "ExtGState", "ca" => 1.0, "CA" => 1.0 },
-        "GSmark" => dictionary! { "Type" => "ExtGState", "ca" => 0.4, "CA" => 0.4, "BM" => "Multiply" },
-    });
-    // Highlights beneath ink, as on screen.
-    let mut ink: Vec<_> = doc
-        .strokes()
-        .iter()
-        .map(|s| {
-            let outline = ductus_ink::outline(&s.points, &s.style);
-            (s.style, outline.bounding_box(), outline)
-        })
-        .collect();
-    ink.sort_by_key(|(style, ..)| style.tool == Tool::Pen);
-
     let mut pages = Vec::new();
     for area in page_areas(doc) {
         let mut page = Page::new(area);
@@ -205,45 +143,48 @@ pub fn export_notes(
         page.fill_rect(area);
         op(&mut page.content, &[], "f");
         page.pattern(doc);
-        let xobjects = page.pictures(&mut pdf, doc, image);
-        page.formulas(doc);
-        for (style, bounds, outline) in &ink {
-            if !bounds.overlaps(area) {
-                continue;
-            }
-            page.content.push_str(match style.tool {
-                Tool::Pen => "q\n/GSink gs\n",
-                Tool::Highlighter => "q\n/GSmark gs\n",
-            });
-            fill(&mut page.content, &(page.to_page * outline), style.color);
-            page.content.push_str("Q\n");
-        }
-        let resources = dictionary! { "ExtGState" => states, "XObject" => xobjects };
-        pages.push(page.add_to(&mut pdf, resources));
+        pages.push(page.add_to(&mut pdf));
     }
     with_pages(pdf, &pages)
+}
+
+/// Where each item lies in the stack.
+fn ranks(doc: &Document) -> HashMap<StrokeId, usize> {
+    let items = doc.items().into_iter().enumerate();
+    items.map(|(rank, item)| (item.id(), rank)).collect()
 }
 
 /// Each stroke belongs to the sheet holding its first point.
 pub fn ink_by_page(doc: &Document) -> Vec<PageInk> {
     let sheets = stack_sheets(doc.pdf_sheets());
-    doc.strokes()
+    let ranks = ranks(doc);
+    let mut ink: Vec<PageInk> = doc
+        .strokes()
         .iter()
         .filter_map(|stroke| {
             let page = ItemRef::Stroke(stroke).sheet(&sheets)?;
             let mut stroke = stroke.clone();
             stroke.shift(-sheets[page].0, -sheets[page].1);
             let at = doc.moment(stroke.id);
-            Some(PageInk { page, stroke, at })
+            Some(PageInk {
+                page,
+                order: ranks[&stroke.id],
+                stroke,
+                at,
+            })
         })
-        .collect()
+        .collect();
+    ink.sort_by_key(|i| i.order);
+    ink
 }
 
 /// Text boxes, formulas and pictures of a PDF written in place, by page in page units.
 pub fn objects_by_page(doc: &Document, picture: &dyn Fn(&str) -> Option<Png>) -> Vec<PlacedObject> {
     let sheets = stack_sheets(doc.pdf_sheets());
-    doc.unordered()
-        .filter_map(|item| {
+    doc.items()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(order, item)| {
             let png = match item {
                 ItemRef::Stroke(_) => return None,
                 ItemRef::Image(i) => picture(&i.source)?,
@@ -252,6 +193,7 @@ pub fn objects_by_page(doc: &Document, picture: &dyn Fn(&str) -> Option<Png>) ->
             let page = item.sheet(&sheets)?;
             Some(PlacedObject {
                 page,
+                order,
                 item: item.to_item().moved(-sheets[page].0, -sheets[page].1),
                 png,
                 at: doc.moment(item.id()),
@@ -260,21 +202,23 @@ pub fn objects_by_page(doc: &Document, picture: &dyn Fn(&str) -> Option<Png>) ->
         .collect()
 }
 
-/// Ink and objects read from a PDF, placed on its stacked sheets and stacked as it shows them.
+/// Ink and objects read from a PDF, placed on its stacked sheets, bottom first.
 pub fn document_items(
     sizes: &[(f64, f64)],
     ink: Vec<PageInk>,
-    mut objects: Vec<PlacedObject>,
+    objects: Vec<PlacedObject>,
 ) -> Vec<(Item, Option<Moment>)> {
     let sheets = stack_sheets(sizes);
-    objects.sort_by_key(PlacedObject::layer);
-    let objects = objects.into_iter().map(|o| (o.page, o.item, o.at));
+    let objects = objects.into_iter().map(|o| (o.page, o.order, o.item, o.at));
     let ink = ink
         .into_iter()
-        .map(|i| (i.page, Item::Stroke(i.stroke), i.at));
-    objects
-        .chain(ink)
-        .filter_map(|(page, item, at)| {
+        .map(|i| (i.page, i.order, Item::Stroke(i.stroke), i.at));
+    // Without an order, ink lies on the rest, as other readers show it.
+    let mut items: Vec<_> = objects.chain(ink).collect();
+    items.sort_by_key(|&(page, order, ..)| (page, order));
+    items
+        .into_iter()
+        .filter_map(|(page, _, item, at)| {
             let &(x, y, _, _) = sheets.get(page)?;
             Some((item.moved(x, y), at))
         })
@@ -315,8 +259,13 @@ pub fn document_bookmarks(sizes: &[(f64, f64)], bookmarks: Vec<PageBookmark>) ->
 mod tests {
     use super::*;
     use ductus_core::{
-        InkPoint, Orientation, PageSettings, PaperSize, SHEET_GAP, Stroke, StrokeId, StrokeStyle,
+        InkPoint, Orientation, PageSettings, PaperSize, SHEET_GAP, Stroke, StrokeStyle,
     };
+
+    fn export_notes(doc: &Document) -> Vec<u8> {
+        let base = paper_pages(doc).unwrap();
+        crate::add_layers(&base, doc, &page_areas(doc), &|_| None, &[]).unwrap()
+    }
 
     fn stroke(y: f64) -> Stroke {
         Stroke {
@@ -339,7 +288,7 @@ mod tests {
         };
         let sheet = 297.0 * UNITS_PER_MM + SHEET_GAP;
         let doc = Document::with_contents(a4, [stroke(100.0), stroke(sheet + 100.0)]);
-        let pdf = export_notes(&doc, &|_| None).unwrap();
+        let pdf = export_notes(&doc);
         let back = lopdf::Document::load_mem(&pdf).unwrap();
         assert_eq!(back.get_pages().len(), 2);
     }
@@ -380,10 +329,6 @@ mod tests {
         doc.set_pdf_sheets(vec![(800.0, 600.0); 2]);
         let objects = objects_by_page(&doc, &|_| Some(Png::default()));
         assert_eq!(objects.iter().map(|o| o.page).collect::<Vec<_>>(), [1]);
-        let png = tiny_skia::Pixmap::new(1, 1).unwrap().encode_png().unwrap();
-        let image = |_: &str| PdfImage::from_png(&png);
-        let pictures = crate::pictures::pictures_by_page(&doc, &image);
-        assert_eq!(pictures.iter().map(|p| p.page).collect::<Vec<_>>(), [1]);
     }
 
     #[test]
@@ -407,7 +352,7 @@ mod tests {
             },
         };
         let doc = Document::with_contents(a5, [stroke(100.0)]);
-        let file = crate::PdfFile::open(export_notes(&doc, &|_| None).unwrap()).unwrap();
+        let file = crate::PdfFile::open(export_notes(&doc)).unwrap();
         let (w, h) = file.page_sizes()[0];
         let mut pixmap = tiny_skia::Pixmap::new(w.ceil() as u32, h.ceil() as u32).unwrap();
         file.render_into(0, &mut pixmap, (0.0, 0.0), 1.0).unwrap();
@@ -454,7 +399,7 @@ mod tests {
                 },
             };
             let doc = Document::with_contents(settings, []);
-            let file = crate::PdfFile::open(export_notes(&doc, &|_| None).unwrap()).unwrap();
+            let file = crate::PdfFile::open(export_notes(&doc)).unwrap();
             let (w, h) = file.page_sizes()[0];
             let mut pixmap = tiny_skia::Pixmap::new(w.ceil() as u32, h.ceil() as u32).unwrap();
             file.render_into(0, &mut pixmap, (0.0, 0.0), 1.0).unwrap();

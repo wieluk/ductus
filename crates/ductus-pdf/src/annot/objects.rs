@@ -6,12 +6,14 @@ use super::lines::parse_box;
 use super::{color_object, color_of, page_annotations};
 use crate::PdfImage;
 use crate::content::{draw, fill, numbers, picture_at};
+use crate::layers::text_runs;
 use crate::overlay::PageForm;
 use crate::tree::{PageGeometry, PageParts, number_at, rect_object, resolve, text_at};
-use ductus_core::{Image, Item, MathBox, Moment, Png, StrokeId, TextBox, UNITS_PER_POINT};
+use ductus_core::{Image, Item, ItemRef, MathBox, Moment, Png, StrokeId, TextBox, UNITS_PER_POINT};
 use ductus_ink::{item_box, item_rect};
 use kurbo::{Affine, Rect, Size};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
+use std::collections::HashMap;
 use tiny_skia::{ColorU8, IntSize, Pixmap};
 
 const KEY_OBJECT: &[u8] = b"DuctusObject";
@@ -37,25 +39,12 @@ const MAX_PICTURE_PIXELS: usize = 8192 * 8192;
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedObject {
     pub page: usize,
+    /// Its place in the stack, among ink and objects alike.
+    pub order: usize,
     pub item: Item,
     /// Of a picture.
     pub png: Png,
     pub at: Option<Moment>,
-}
-
-impl PlacedObject {
-    pub(super) fn is_text(&self) -> bool {
-        matches!(self.item, Item::Text(_))
-    }
-
-    /// Pictures below, text on top.
-    pub(crate) fn layer(&self) -> u8 {
-        match self.item {
-            Item::Image(_) => 0,
-            Item::Math(_) => 1,
-            _ => 2,
-        }
-    }
 }
 
 /// The text without Markdown marks and tags, for readers that only show plain text.
@@ -205,25 +194,32 @@ pub(super) fn undrawn(doc: &Document, page: ObjectId) -> Option<PageParts> {
     Some(parts)
 }
 
-/// Draws the objects on the page and returns their annotations. The text boxes are on `text`,
-/// if it could be laid out.
+pub(super) fn text_forms_needed(objects: &[&PlacedObject]) -> usize {
+    let items: Vec<ItemRef> = objects.iter().map(|o| o.item.as_ref()).collect();
+    text_runs(&items).len()
+}
+
+/// Draws the objects on the page, bottom first, and returns their annotations. The next pages of
+/// `text` have the text boxes, if they could be laid out.
 pub(super) fn add_objects(
     doc: &mut Document,
     page: ObjectId,
     parts: &mut PageParts,
     geometry: &PageGeometry,
-    objects: Vec<&PlacedObject>,
-    text: Option<PageForm>,
+    objects: &[&PlacedObject],
+    text: &mut impl Iterator<Item = PageForm>,
 ) -> Vec<Object> {
     let to_user = geometry.to_user();
+    let items: Vec<ItemRef> = objects.iter().map(|o| o.item.as_ref()).collect();
+    let runs = text_runs(&items).into_iter();
+    let forms: HashMap<usize, Option<PageForm>> = runs.map(|(at, _)| (at, text.next())).collect();
+    let laid_out = forms.values().all(Option::is_some);
     let mut content = String::new();
     let mut place = |id: ObjectId, at: Affine| {
         draw(&mut content, &parts.add(XOBJECT_PREFIX, id), at);
     };
     let mut annots = Vec::new();
-    let mut sorted: Vec<(usize, &PlacedObject)> = objects.into_iter().enumerate().collect();
-    sorted.sort_by_key(|(_, o)| o.layer());
-    for (index, object) in sorted {
+    for (index, object) in objects.iter().enumerate() {
         let item = object.item.as_ref();
         let (local, turn) = item_box(item);
         if local.width() <= 0.0 || local.height() <= 0.0 {
@@ -232,8 +228,14 @@ pub(super) fn add_objects(
         let rect = to_user.transform_rect_bbox(item_rect(item));
         let mut annot = annotation(page, rect, local, &object.item);
         super::set_moment(&mut annot, object.at);
+        annot.set(super::KEY_ORDER, object.order as i64);
         match &object.item {
-            Item::Text(t) if text.is_none() => {
+            Item::Text(_) if laid_out => {
+                if let Some(Some(form)) = forms.get(&index) {
+                    place(form.id, form.at(geometry));
+                }
+            }
+            Item::Text(t) => {
                 // Its lower left corner, y up, in points.
                 let (u, corner) = (UNITS_PER_POINT, (local.x0, local.y1));
                 let frame = Affine::new([u, 0.0, 0.0, -u, corner.0, corner.1]);
@@ -249,18 +251,12 @@ pub(super) fn add_objects(
                 place(id, to_user * picture_at(i));
                 annot.set(KEY_IMAGE, id);
             }
-            _ => {}
+            Item::Stroke(_) => {}
         }
-        annots.push((index, annot));
-    }
-    if let Some(form) = text {
-        place(form.id, form.at(geometry));
+        annots.push(annot);
     }
     let ours = parts.draw(doc, dictionary! { KEY_WRAP => true }, &content);
-
-    // Read back in the order they were given.
-    annots.sort_by_key(|(index, _)| *index);
-    let annots = annots.into_iter().map(|(_, mut annot)| {
+    let annots = annots.into_iter().map(|mut annot| {
         annot.set(KEY_DRAWN, ours);
         doc.add_object(annot).into()
     });
@@ -415,6 +411,7 @@ pub(super) fn read(doc: &Document, page: ObjectId, index: usize) -> Vec<PlacedOb
             let (item, png) = read_object(doc, dict)?;
             Some(PlacedObject {
                 page: index,
+                order: super::order(dict),
                 item,
                 png,
                 at: super::moment(dict),
@@ -525,6 +522,7 @@ mod tests {
     fn placed_at(page: usize, item: Item) -> PlacedObject {
         PlacedObject {
             page,
+            order: 0,
             item,
             png: Png::default(),
             at: None,
@@ -642,8 +640,10 @@ mod tests {
         let pdf = crate::testpdf::make_pdf(&[(595.0, 842.0, 0), (595.0, 842.0, 90)]);
         let plain = write_all(&pdf, &[text_at(1, "Zebra")], &[]);
         assert!(content(&plain, 2).contains("Zebra"));
-        let mut layer = Document::load_mem(&pdf).unwrap();
-        let page = page_ids(&layer)[1];
+        // Only pages with text are laid out.
+        let layer = crate::testpdf::make_pdf(&[(842.0, 595.0, 0)]);
+        let mut layer = Document::load_mem(&layer).unwrap();
+        let page = page_ids(&layer)[0];
         let mark = layer.add_object(Stream::new(Dictionary::new(), b"1 2 3 4 re f".to_vec()));
         layer
             .get_dictionary_mut(page)

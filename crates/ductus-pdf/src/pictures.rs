@@ -1,9 +1,5 @@
-use crate::Error;
-use crate::content::{draw, picture_at};
-use crate::tree::{PageGeometry, PageParts, compressed, page_ids, saved};
-use ductus_core::{Document, ItemRef};
-use kurbo::Affine;
-use lopdf::{Dictionary, ObjectId, dictionary};
+use crate::tree::compressed;
+use lopdf::{ObjectId, dictionary};
 
 pub struct PdfImage {
     width: u32,
@@ -49,52 +45,4 @@ impl PdfImage {
         }
         pdf.add_object(stream)
     }
-}
-
-pub struct PagePicture {
-    pub page: usize,
-    /// From a unit square with y up to the page, in document units.
-    pub at: Affine,
-    pub image: PdfImage,
-}
-
-pub fn pictures_by_page(
-    doc: &Document,
-    image: &dyn Fn(&str) -> Option<PdfImage>,
-) -> Vec<PagePicture> {
-    let sheets = ductus_core::stack_sheets(doc.pdf_sheets());
-    doc.images()
-        .iter()
-        .filter_map(|picture| {
-            let page = ItemRef::Image(picture).sheet(&sheets)?;
-            let (x, y, _, _) = sheets[page];
-            Some(PagePicture {
-                page,
-                at: Affine::translate((-x, -y)) * picture_at(picture),
-                image: image(&picture.source)?,
-            })
-        })
-        .collect()
-}
-
-pub(crate) fn add_to_pdf(bytes: &[u8], mut pictures: Vec<PagePicture>) -> Result<Vec<u8>, Error> {
-    let mut pdf = lopdf::Document::load_mem(bytes)?;
-    pictures.sort_by_key(|p| p.page);
-    let mut pictures = pictures.into_iter().peekable();
-    for (index, page) in page_ids(&pdf).into_iter().enumerate() {
-        let mut on_page = std::iter::from_fn(|| pictures.next_if(|p| p.page == index)).peekable();
-        if on_page.peek().is_none() {
-            continue;
-        }
-        let to_user = PageGeometry::of(&pdf, page).to_user();
-        let mut parts = PageParts::of(&pdf, page);
-        let mut content = String::new();
-        for picture in on_page {
-            let name = parts.add("DxIm", picture.image.add_to(&mut pdf));
-            draw(&mut content, &name, to_user * picture.at);
-        }
-        parts.draw(&mut pdf, Dictionary::new(), &content);
-        parts.write(pdf.get_dictionary_mut(page)?);
-    }
-    saved(&mut pdf)
 }

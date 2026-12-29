@@ -4,6 +4,7 @@ mod content;
 mod engine;
 mod export;
 mod file;
+mod layers;
 mod merge;
 mod overlay;
 mod pictures;
@@ -19,13 +20,13 @@ pub use annot::{
 pub use arrange::arrange_pages;
 pub use engine::{engine, pdfium_status};
 pub use export::{
-    bookmarks_by_page, document_bookmarks, document_items, export_notes, ink_by_page, math_overlay,
-    objects_by_page, page_areas,
+    bookmarks_by_page, document_bookmarks, document_items, ink_by_page, objects_by_page,
+    page_areas, paper_pages,
 };
 pub use file::{PdfFile, PdfPainter};
+pub use layers::{TextPage, add_layers, text_pages_in_place, text_pages_of_export};
 pub use merge::{SheetSource, compose, merge};
-pub use overlay::overlay_pages;
-pub use pictures::{PagePicture, PdfImage, pictures_by_page};
+pub use pictures::PdfImage;
 pub use scans::scanned_pages;
 pub use tree::first_page_size;
 

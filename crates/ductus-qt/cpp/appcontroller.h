@@ -400,8 +400,10 @@ private:
     void clearFocus(bool folders, bool notebooks);
     QString createPage(const QString &parent, const QString &baseName = {}, const QVariantMap &paper = {});
     bool paintPages(QPrinter &printer);
-    QByteArray textOverlay();
-    QByteArray textOverlay(const CanvasEngine &engine);
+    /// The text boxes laid out as a PDF: for an export, or for a PDF written on directly.
+    QByteArray textForExport(const CanvasEngine &engine);
+    QByteArray textInPlace(const CanvasEngine &engine);
+    QByteArray layOutText(const CanvasEngine &engine, bool inPlace);
     QVariantList hitRows(const rust::Vec<SearchHit> &hits) const;
     rust::Vec<rust::String> linkedPages(const QString &path);
     void relinkPages(const rust::Vec<rust::String> &pages, const QString &from, const QString &to);

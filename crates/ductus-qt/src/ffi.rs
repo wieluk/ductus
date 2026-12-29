@@ -87,6 +87,15 @@ pub mod qobject {
         z: f64,
     }
 
+    /// Text boxes to lay out together on a page of this size at this place of the document.
+    struct TextPage {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        texts: Vec<u64>,
+    }
+
     /// A sheet drawn small, as premultiplied RGBA.
     #[derive(Debug, Default)]
     struct SheetPicture {
@@ -581,6 +590,9 @@ pub mod qobject {
             overlay: &[u8],
         ) -> Result<()>;
         fn export_areas(self: &LibraryHandle, canvas: &CanvasEngine) -> Vec<f64>;
+        /// What `overlay` and `text_layer` consist of, page by page.
+        fn text_pages(self: &LibraryHandle, canvas: &CanvasEngine, in_place: bool)
+        -> Vec<TextPage>;
         fn pdf_support_problem() -> String;
         fn pdf_text(path: &str) -> String;
 
