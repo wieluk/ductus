@@ -20,6 +20,8 @@
 #include <QDBusObjectPath>
 #include <QDBusReply>
 #elif defined(Q_OS_WIN)
+// Else it makes macros of min and max.
+#define NOMINMAX
 #include <objbase.h>
 #include <windows.h>
 #endif
