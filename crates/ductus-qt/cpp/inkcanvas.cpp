@@ -1061,6 +1061,19 @@ void InkCanvas::afterEdit()
     repaint();
 }
 
+void InkCanvas::showReplay(quint64 recording, quint32 ms)
+{
+    m_replaying = recording != 0;
+    m_engine->set_replay(recording, ms);
+    // Not while the user writes: the page would slip away under the pen.
+    if (m_replaying && m_followReplay && !m_engine->is_drawing() && m_engine->follow_replay()) {
+        viewMoved();
+        return;
+    }
+    updateShown();
+    repaint();
+}
+
 void InkCanvas::textsRewritten()
 {
     m_revision = m_engine->revision();
@@ -1469,17 +1482,23 @@ void InkCanvas::panTo(QPointF position, QPointF &last)
 {
     const QPointF delta = position - last;
     last = position;
+    m_followReplay = false;
     m_engine->pan_by(delta.x(), delta.y());
     viewMoved();
 }
 
 bool InkCanvas::requestBox(Tool tool, QPointF p)
 {
+    if (tool != Text && tool != Math)
+        return false;
+    const auto id = static_cast<qint64>(tool == Text ? m_engine->text_at(p.x(), p.y()) : m_engine->math_at(p.x(), p.y()));
+    if (id == 0)
+        m_engine->begin_typing();
     if (tool == Text)
-        Q_EMIT textRequested(p, static_cast<qint64>(m_engine->text_at(p.x(), p.y())));
-    else if (tool == Math)
-        Q_EMIT mathRequested(p, static_cast<qint64>(m_engine->math_at(p.x(), p.y())));
-    return tool == Text || tool == Math;
+        Q_EMIT textRequested(p, id);
+    else
+        Q_EMIT mathRequested(p, id);
+    return true;
 }
 
 void InkCanvas::tabletMove(QPointF position, const PointerSample &sample)
@@ -1517,12 +1536,22 @@ void InkCanvas::beginTap(QPointF position, bool hand)
     m_tapTime.start();
 }
 
+bool InkCanvas::tapMoment(QPointF position)
+{
+    if (!m_replaying)
+        return false;
+    const WrittenAt at = m_engine->moment_at(position.x(), position.y());
+    if (at.recording != 0)
+        Q_EMIT momentTapped(at.recording, at.ms);
+    return at.recording != 0;
+}
+
 void InkCanvas::endTap(QPointF position)
 {
     const bool tap = m_handTap && m_tapTime.elapsed() < kTapTime
         && QLineF(position, m_tapStart).length() < kTapSlop / 2;
     m_handTap = false;
-    if (!tap)
+    if (!tap || tapMoment(position))
         return;
     if (const auto id = static_cast<qint64>(m_engine->text_at(position.x(), position.y())))
         Q_EMIT textTapped(position, id);
@@ -1574,6 +1603,8 @@ void InkCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
     if (m_mousePanning && event->button() == m_panButton) {
         m_mousePanning = false;
+        if (m_replaying && event->button() == Qt::LeftButton)
+            endTap(event->position());
     } else if (m_selectingText) {
         endTextSelection();
     } else if (m_engine->is_drawing()) {
@@ -1657,6 +1688,7 @@ void InkCanvas::pinch(QPointF a, QPointF b)
         return;
     }
     m_engine->set_fit(0);
+    m_followReplay = false;
     const QPointF anchor = (m_pinchStartCenter - m_pinchStartOffset) / m_pinchStartZoom;
     const QPointF offset = center - anchor * zoom;
     m_engine->set_view(zoom, offset.x(), offset.y());
@@ -1675,7 +1707,7 @@ void InkCanvas::moveOneFinger(const QEventPoint &point)
         if (m_touchDrawing)
             trackHold(point.position());
         m_lastTouchPosition = point.position();
-        m_tapCandidate = !m_touchDrawing && (m_itemTool >= 0 || tool() == Hand);
+        m_tapCandidate = !m_touchDrawing && (m_itemTool >= 0 || tool() == Hand || m_replaying);
         m_tapStart = point.position();
         m_tapTime.start();
     } else if (m_touchDrawing) {
@@ -1702,7 +1734,7 @@ void InkCanvas::endTouch()
     if (!tap)
         return;
     const QPointF p = m_tapStart;
-    if (requestBox(tool(), p))
+    if (requestBox(tool(), p) || tapMoment(p))
         return;
     if (tool() == SelectText) {
         // Its handles take in more than the word.
@@ -1715,6 +1747,7 @@ void InkCanvas::endTouch()
 
 void InkCanvas::wheelEvent(QWheelEvent *event)
 {
+    m_followReplay = false;
     const QPoint pixels = event->pixelDelta();
     const QPoint degrees = event->angleDelta();
     if (event->modifiers() & Qt::ControlModifier) {

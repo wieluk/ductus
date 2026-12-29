@@ -277,6 +277,10 @@ public:
     void itemsAdded() { afterEdit(); }
     /// Puts the selection on the clipboard as a picture with nothing behind it, for other apps.
     Q_INVOKABLE void copySelectionAsPicture();
+    /// The page as it was at that moment of a recording; `recording` 0 shows all of it again.
+    void showReplay(quint64 recording, quint32 ms);
+    /// The replay scrolls to where the pen was, until the user scrolls away.
+    void followReplay() { m_followReplay = true; }
     quint64 documentGeneration() const { return m_documentGeneration; }
 
     Q_INVOKABLE void undo();
@@ -380,6 +384,8 @@ Q_SIGNALS:
     void mathDraftChanged();
     void textCommitRequested();
     void textDraftRequested();
+    /// In a replay the user tapped something written then.
+    void momentTapped(quint64 recording, quint32 ms);
     void notice(const QString &message, bool error);
     void edited();
     /// Pen, mouse or finger went down on it: its half of a split view becomes the active one.
@@ -430,6 +436,8 @@ private:
     void afterEdit();
     /// A press of the hand that ends where it began.
     void beginTap(QPointF position, bool hand);
+    /// In a replay a tap on ink goes to when it was written; false if there is none.
+    bool tapMoment(QPointF position);
     void endTap(QPointF position);
     /// The pen, mouse or finger drawing moved on.
     void continueStroke(const PointerSample &sample);
@@ -492,6 +500,8 @@ private:
     QElapsedTimer m_tapTime;
     bool m_tapCandidate = false;
     bool m_handTap = false;
+    bool m_replaying = false;
+    bool m_followReplay = false;
     QTimer m_settleTimer;
 
     bool m_shapeAssist = true;

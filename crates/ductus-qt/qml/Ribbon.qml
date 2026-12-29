@@ -520,6 +520,24 @@ Rectangle {
                 }
                 Separator {}
                 RibbonButton {
+                    objectName: "insertRecording"
+                    iconName: "microphone"
+                    text: qsTr("Record")
+                    tip: qsTr("Record the sound while you write, e.g. in a lecture. Played back, the ink appears as you wrote it.")
+                    enabled: ribbon.canvas.enabled && !AppController.sound.recording
+                    onClicked: AppController.sound.record()
+                }
+                RibbonButton {
+                    objectName: "insertPlayRecording"
+                    iconName: "play-recording"
+                    text: qsTr("Play recording")
+                    tip: qsTr("Hear this page's recording and watch the page being written. Tap ink to hear what was said then.")
+                    visible: AppController.sound.available
+                    enabled: !AppController.sound.recording
+                    onClicked: AppController.sound.openPlayer()
+                }
+                Separator {}
+                RibbonButton {
                     objectName: "insertBookmark"
                     readonly property bool set: ribbon.canvas.bookmarks.some(b => b.sheet >= 0 && b.sheet === ribbon.canvas.currentSheet)
                     iconName: set ? "bookmark-set" : "bookmark"

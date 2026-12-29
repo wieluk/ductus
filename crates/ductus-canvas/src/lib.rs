@@ -1,5 +1,6 @@
 mod fit;
 mod laser;
+mod replay;
 mod ruler;
 mod sheets;
 mod space;
@@ -93,6 +94,8 @@ enum Gesture {
         tail: Option<Rect>,
         shape: Option<ShapeDraft>,
         pen: Point,
+        /// When it was started, if that is recorded.
+        since: Option<ductus_core::Moment>,
     },
     Erasing {
         /// Partial erasing edits the document as it goes; these undo it.
@@ -195,6 +198,10 @@ pub struct Canvas {
     /// What the band tiles were drawn for, so items changing band get redrawn.
     drawn_lifted: Vec<(StrokeId, u8, Rect)>,
     drawn_bands: usize,
+    clock: Option<replay::Clock>,
+    /// When the text box or formula being typed was started, if that is recorded.
+    typing_since: Option<ductus_core::Moment>,
+    replay: Option<replay::Replay>,
     /// Outlines are looked at again only when the page or the view changed, or ones were dropped.
     outlined: Option<(Rect, u64, bool)>,
 }
@@ -256,6 +263,9 @@ impl Canvas {
             stack: RefCell::default(),
             drawn_lifted: Vec::new(),
             drawn_bands: 1,
+            clock: None,
+            typing_since: None,
+            replay: None,
             outlined: None,
         }
     }
@@ -364,6 +374,8 @@ impl Canvas {
         self.asked_sheet = None;
         self.text_selection = None;
         self.sheet_texts.borrow_mut().clear();
+        self.clock = None;
+        self.replay = None;
         self.doc = doc;
         self.measure_maths();
         // Pictures are added before the page that shows them is loaded.
@@ -457,6 +469,7 @@ impl Canvas {
 
     /// One step to undo.
     fn commit(&mut self, cmd: Command) {
+        self.mark_added(&cmd);
         self.history.apply(&mut self.doc, cmd);
         self.sync_layout();
     }
@@ -602,6 +615,7 @@ impl Canvas {
             tail: None,
             shape: None,
             pen: self.view.to_doc(sample.pos()),
+            since: self.now(),
         }
     }
 
@@ -725,7 +739,8 @@ impl Canvas {
                     Some(o) => o.bounds().inflate(reach, reach).contains(center),
                 }
             };
-            let strokes = self.doc.strokes().iter().filter(near);
+            let shown = |s: &&Stroke| !replay::is_later(&self.doc, self.replay.as_ref(), s.id);
+            let strokes = self.doc.strokes().iter().filter(near).filter(shown);
             if self.eraser_mode == EraserMode::Stroke {
                 for stroke in strokes {
                     if !self.erased.contains(&stroke.id)
@@ -803,6 +818,7 @@ impl Canvas {
             Some(Gesture::Drawing {
                 builder,
                 shape: Some(draft),
+                since,
                 ..
             }) => {
                 let stroke = Stroke {
@@ -810,11 +826,13 @@ impl Canvas {
                     style: *builder.style(),
                     points: draft.points(),
                 };
+                self.doc.set_moment(stroke.id, since);
                 self.commit_stroke(stroke);
             }
-            Some(Gesture::Drawing { builder, .. }) => {
+            Some(Gesture::Drawing { builder, since, .. }) => {
                 let id = self.doc.alloc_id();
                 if let Some(stroke) = builder.finish(id) {
+                    self.doc.set_moment(id, since);
                     self.commit_stroke(stroke);
                 }
             }
@@ -1163,7 +1181,7 @@ impl Canvas {
         }) {
             match entry.kind {
                 stack::Kind::Stroke => {
-                    if let Some(path) = self.paths.get(&entry.id).and_then(Outline::built) {
+                    if let Some(path) = self.outline(entry.id) {
                         run.push(path);
                     }
                 }

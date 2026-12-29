@@ -87,10 +87,17 @@ fn paper_settings() -> PageSettings {
 
 #[test]
 fn round_trip_keeps_ink_data() {
-    let page = sample_page(PageSettings::default());
+    let mut page = sample_page(PageSettings::default());
+    let moment = "20261229094500,83200".parse().ok();
+    let recorded = page.document.strokes()[1].clone();
+    page.document.set_moment(recorded.id, moment);
     let svg = write_page(&page);
     let back = read_page(&svg).unwrap();
     assert_eq!(back.id, "abc123");
+    for stroke in back.document.strokes() {
+        let expected = moment.filter(|_| stroke.style.tool == recorded.style.tool);
+        assert_eq!(back.document.moment(stroke.id), expected);
+    }
 
     let (a, b) = (page.document.strokes(), back.document.strokes());
     assert_eq!(b.len(), 2);

@@ -9,6 +9,7 @@ license = "GPL-3.0-or-later"
 rust-version = "1.89"
 
 [workspace.dependencies]
+ductus-audio = { path = "crates/ductus-audio" }
 ductus-core = { path = "crates/ductus-core" }
 ductus-ink = { path = "crates/ductus-ink" }
 ductus-render = { path = "crates/ductus-render" }
@@ -31,6 +32,10 @@ all = { level = "warn", priority = -1 }
 [profile.release]
 lto = "thin"
 
-# Preparing line images pixel by pixel is slow without optimizations, even in development builds.
+# Preparing line images pixel by pixel and working on sound are slow without optimizations, even
+# in development builds.
 [profile.dev.package]
+ductus-audio = { opt-level = 3 }
+nnnoiseless = { opt-level = 3 }
+ropus = { opt-level = 3 }
 ductus-hwr = { opt-level = 3 }

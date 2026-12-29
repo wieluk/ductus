@@ -49,6 +49,7 @@ impl Canvas {
     pub fn begin_math(&mut self, at: Point, syntax: &str, color: Rgba) {
         self.cancel_math();
         self.clear_selection();
+        self.begin_typing();
         self.math_draft = Some(MathDraft {
             target: None,
             math: MathBox {
@@ -123,10 +124,11 @@ impl Canvas {
                 }
             }
             None if empty => None,
-            None => Some(Command::add(MathBox {
-                id: self.doc.alloc_id(),
-                ..math.clone()
-            })),
+            None => {
+                let id = self.doc.alloc_id();
+                self.doc.set_moment(id, self.typing_since.take());
+                Some(Command::add(MathBox { id, ..math.clone() }))
+            }
         };
         self.tiles.invalidate(TileLayer::Base, math_rect(&math));
         let Some(cmd) = cmd else {

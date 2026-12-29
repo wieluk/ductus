@@ -7,7 +7,8 @@ use crate::tree::{
 };
 use crate::{Error, engine};
 use ductus_core::{
-    InkPoint, LinePattern, Rgba, Stroke, StrokeId, StrokeStyle, Tool, UNITS_PER_POINT, fnv1a,
+    InkPoint, LinePattern, Moment, Rgba, Stroke, StrokeId, StrokeStyle, Tool, UNITS_PER_POINT,
+    fnv1a,
 };
 use kurbo::{Point, Shape};
 use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId, Stream, dictionary};
@@ -17,6 +18,8 @@ const KEY_TILT: &[u8] = b"DuctusTilt";
 const KEY_TOOL: &[u8] = b"DuctusTool";
 const KEY_WIDTH: &[u8] = b"DuctusWidth";
 const KEY_LINE: &[u8] = b"DuctusLine";
+/// On an annotation: when it was written, during a recording.
+const KEY_AT: &[u8] = b"DuctusAt";
 /// In the trailer: the length of the file before our update.
 pub(crate) const KEY_BASE: &[u8] = b"DuctusBase";
 
@@ -31,6 +34,7 @@ pub use objects::PlacedObject;
 pub struct PageInk {
     pub page: usize,
     pub stroke: Stroke,
+    pub at: Option<Moment>,
 }
 
 /// An annotation's /C color, opaque; black without one.
@@ -43,6 +47,16 @@ fn color_of(dict: &Dictionary) -> Rgba {
     match values[..] {
         [r, g, b] => Rgba::rgb(r as f32, g as f32, b as f32),
         _ => Rgba::BLACK,
+    }
+}
+
+fn moment(dict: &Dictionary) -> Option<Moment> {
+    text_at(dict, KEY_AT)?.parse().ok()
+}
+
+fn set_moment(annot: &mut Dictionary, at: Option<Moment>) {
+    if let Some(at) = at {
+        annot.set(KEY_AT, Object::string_literal(at.to_string()));
     }
 }
 
@@ -187,6 +201,7 @@ fn notes(doc: &Document) -> Saved {
             out.ink.extend(stroke.map(|stroke| PageInk {
                 page: index,
                 stroke,
+                at: moment(dict),
             }));
         }
         out.objects.extend(objects::read(doc, page, index));
@@ -271,7 +286,7 @@ fn add_ink(
     doc: &mut Document,
     page: ObjectId,
     geometry: &PageGeometry,
-    stroke: &Stroke,
+    PageInk { stroke, at, .. }: &PageInk,
 ) -> Option<Object> {
     let to_user = geometry.to_user();
     let outline = to_user * ductus_ink::outline(&stroke.points, &stroke.style);
@@ -327,6 +342,7 @@ fn add_ink(
     if stroke.style.pattern != LinePattern::Solid {
         annot.set(KEY_LINE, stroke.style.pattern.name());
     }
+    set_moment(&mut annot, *at);
     Some(doc.add_object(annot).into())
 }
 
@@ -358,7 +374,7 @@ pub fn write_annotations(bytes: &[u8], additions: &Additions) -> Result<Vec<u8>,
     };
     for (index, page) in page_ids(&pdf.prev).into_iter().enumerate() {
         let ink = additions.ink.iter().filter(|i| i.page == index);
-        let ink: Vec<&Stroke> = ink.map(|i| &i.stroke).collect();
+        let ink: Vec<&PageInk> = ink.collect();
         let objects = additions.objects.iter().filter(|o| o.page == index);
         let objects: Vec<&PlacedObject> = objects.collect();
         let lines = additions.lines.iter().filter(|l| l.page == index);

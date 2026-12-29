@@ -11,6 +11,8 @@ finish-args:
   - --device=dri
   - --filesystem=xdg-documents
   - --socket=cups
+  # Recording and playing what is said.
+  - --socket=pulseaudio
   # Model downloads and the update check.
   - --share=network
 build-options:

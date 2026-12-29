@@ -74,6 +74,30 @@ or on a formula to change it.
 
 You can write over pictures. To change what lies on top, select something and choose **Layering…**.
 
+## Recordings
+
+**Insert, Record** records the sound while you write, in a lecture for example. The bar at the bottom of
+the page shows the time and the level, pauses the recording and stops it. You can open other pages
+meanwhile; ink written on the recorded page is tied to what is being said.
+
+**Insert, Play recording** plays it. The page goes back to how it was and fills up again as you wrote it.
+
+- Tap ink with a finger or the **Hand** tool to hear what was said then.
+- Drag the slider, or skip 10 seconds back or forward.
+- **×** changes the speed, and voices keep their pitch.
+- **Clearer speech** takes away noise and evens out the loudness. It is on at first and changes only what
+  you hear, not the recording.
+- **•••** lists the page's recordings and deletes one.
+
+Some things to know:
+
+- What you write while nothing is recorded always shows. Ink you have erased doesn't come back.
+- A text box shows from the moment you began typing it, with all of its text.
+- On Android, keep Ductus open while recording: the system mutes the microphone for apps in the background.
+- Everything stays on your device, beside the page (see [Library folder](files.md#library-folder)). An hour takes
+  about 20 MB.
+- Ask people before you record them. In many places the law requires it.
+
 ## Pressure and smoothing
 
 ![The pen settings](/screenshots/settings.webp)

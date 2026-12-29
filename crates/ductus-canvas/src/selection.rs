@@ -211,6 +211,7 @@ impl Canvas {
     /// Dragged and erased items leave the base layer; the overlay shows them meanwhile.
     pub(crate) fn is_hidden(&self, id: StrokeId) -> bool {
         self.erased.contains(&id)
+            || self.is_later(id)
             || (self.transforming() && self.selection.contains(&id))
             || self.math_draft_target() == Some(id)
     }
@@ -326,7 +327,7 @@ impl Canvas {
     }
 
     pub fn select_all(&mut self) {
-        self.selection = self.doc.unordered().map(|i| i.id()).collect();
+        self.selection = self.shown().map(|i| i.id()).collect();
         self.redraw_overlay();
     }
 
@@ -402,7 +403,7 @@ impl Canvas {
     }
 
     pub(crate) fn topmost(&self, hit: impl Fn(ItemRef) -> bool) -> Option<StrokeId> {
-        let hits = self.doc.unordered().filter(|i| hit(*i));
+        let hits = self.shown().filter(|i| hit(*i));
         hits.map(|i| i.id())
             .max_by_key(|id| self.doc.stack_key(*id))
     }
@@ -419,7 +420,7 @@ impl Canvas {
     }
 
     /// The topmost item there.
-    fn item_at(&self, at: Point) -> Option<StrokeId> {
+    pub(crate) fn item_at(&self, at: Point) -> Option<StrokeId> {
         let reach = TAP_REACH / self.view.zoom;
         self.topmost(|i| match i {
             ItemRef::Stroke(s) => ductus_ink::hits_circle(s, at, reach),
@@ -444,7 +445,7 @@ impl Canvas {
                 }
                 _ => inside(lasso, item_rect(*item).center()),
             };
-            let items = self.doc.unordered().filter(taken);
+            let items = self.shown().filter(taken);
             items.map(|i| i.id()).collect()
         };
         self.redraw_overlay();

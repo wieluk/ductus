@@ -92,6 +92,7 @@ AppController::AppController(QObject *parent)
     , m_recognizer(open_recognizer())
     , m_importer(open_importer())
     , m_converter(open_converter())
+    , m_sound(new SoundNotes(this))
 {
     const QSettings settings;
     const QStringList expanded = settings.value(u"tree/expanded"_s).toStringList();
@@ -140,6 +141,7 @@ AppController::AppController(QObject *parent)
     connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
         if (m_active.canvas)
             m_active.canvas->finishTextEditing();
+        m_sound->leaveAll();
         saveNow();
         finishSaves();
     });
@@ -350,6 +352,7 @@ void AppController::hookCanvas(InkCanvas *canvas)
         if (canvas == m_active.canvas)
             onCanvasEdited();
     });
+    m_sound->hookCanvas(canvas);
     // Not from within the canvas's own undo, as this loads another document into it.
     connect(canvas, &InkCanvas::pageStepRequested, this,
             [this, canvas](bool redo) { stepPages(canvas, redo); }, Qt::QueuedConnection);
@@ -421,12 +424,14 @@ void AppController::openLibrary(const QString &pathOrUrl)
         PlatformFiles::requestSharedAccess();
         return;
     }
+    m_sound->leaveAll();
     const bool ok = attempt([&] { m_library.emplace(open_library(toStd(path), toStd(dataDir()))); });
     if (!ok)
         return;
     if (PlatformFiles::canChooseLibrary() && !qEnvironmentVariableIsSet("DUCTUS_LIBRARY"))
         QSettings().setValue(u"library/path"_s, path);
     const QString starter = ensureStarterContent();
+    m_sound->recover();
     refreshTree();
     // The search index lives in the cache: it can always be rebuilt.
     m_search.reset();
@@ -550,6 +555,7 @@ void AppController::moveToSharedStorage()
     if (!prepareClose())
         return;
     const QString page = currentPage();
+    m_sound->leaveAll();
     m_search.reset();
     m_library.reset();
     if (!attempt([&] { relocate_library(toStd(from), toStd(to), toStd(dataDir())); })) {
@@ -717,6 +723,7 @@ void AppController::followMove(const QString &from, const QString &to)
             views.insert(moved(it.key(), from, to), it.value());
         pane->views = views;
     }
+    m_sound->follow([&](const QString &page) { return moved(page, from, to); });
     storePanes();
     Q_EMIT openPagesChanged();
 }
@@ -1163,6 +1170,7 @@ QString AppController::relocate(const QString &path, const std::function<rust::S
 {
     if (!m_library || !prepareClose())
         return {};
+    m_sound->release([&](const QString &page) { return inside(page, path); });
     const rust::Vec<rust::String> linked = linkedPages(path);
     const QString to = resultOf([&] { return toQ(move()); });
     if (to.isEmpty())
@@ -1242,6 +1250,7 @@ void AppController::remove(const QString &path)
     const bool besideGoes = goes(otherPage());
     if ((openGoes || besideGoes) && !prepareClose())
         return;
+    m_sound->leave(goes);
     const QString neighbour = openGoes ? neighbourOf(path) : QString();
     const QString name = shownName(path);
     const QString id = resultOf([&] { return toQ(library().remove(toStd(path))); });

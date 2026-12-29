@@ -8,6 +8,7 @@ Your library is an ordinary folder, **Documents/Ductus** unless you choose anoth
 - Notebooks and sections are folders.
 - Pages are SVG files. Any browser can show them, pictures included.
 - PDFs stay PDFs.
+- Recordings are Ogg files in a folder beside their page, such as `Week 1.assets`. Most players can play them.
 
 You can copy, back up and rename them with any file manager.
 

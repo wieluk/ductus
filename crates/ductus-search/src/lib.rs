@@ -504,7 +504,7 @@ impl Index {
             entries: ink_entries(&file, notes.lines),
             ..Contents::default()
         };
-        for item in ductus_pdf::document_items(file.page_sizes(), Vec::new(), notes.objects) {
+        for (item, _) in ductus_pdf::document_items(file.page_sizes(), Vec::new(), notes.objects) {
             added.add(rel, item.as_ref());
         }
         let (entries, scans) = match self.pdf_memo.take() {

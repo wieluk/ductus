@@ -52,7 +52,7 @@ impl Library {
         super::write_data(&self.data.join(TRASH_INDEX), index)
     }
 
-    /// Moves an entry (and a page's pictures) into the trash; returns its trash id.
+    /// Moves an entry (and what is in the folder beside it) into the trash; returns its trash id.
     pub fn delete(&self, rel: &str) -> Result<String, Error> {
         let (from, kind, parent, name) = self.entry(rel)?;
         let position = self.child_names(&parent)?.iter().position(|n| *n == name);
@@ -68,7 +68,7 @@ impl Library {
         }
         let id = format!("{stamp} {file_name}");
         let assets_dir = self.assets_dir(rel);
-        let assets = (kind == NodeKind::Page && assets_dir.is_dir())
+        let assets = (matches!(kind, NodeKind::Page | NodeKind::Pdf) && assets_dir.is_dir())
             .then(|| format!("{stamp} {name}{ASSETS_SUFFIX}"));
         let mut parts = vec![(from, trash.join(&id))];
         parts.extend(assets.iter().map(|a| (assets_dir.clone(), trash.join(a))));
@@ -145,7 +145,7 @@ impl Library {
         if let Some(assets) = entry.assets.map(|a| self.trash_dir().join(a))
             && assets.is_dir()
         {
-            parts.push((assets, self.assets_dir(&Self::join(parent, &name))));
+            parts.push((assets, self.assets_dir(&rel)));
         }
         for (pdf, kept) in entry.histories {
             let kept = self.trash_dir().join(kept);

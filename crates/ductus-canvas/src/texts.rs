@@ -59,6 +59,7 @@ impl Canvas {
             scale: 1.0,
         };
         let id = text.id;
+        self.doc.set_moment(id, self.typing_since.take());
         self.commit(Command::add(text));
         Some(id)
     }
@@ -116,6 +117,7 @@ impl Canvas {
         self.doc
             .texts()
             .iter()
+            .filter(|t| !self.is_later(t.id))
             .map(|t| {
                 let selected = self.selection.contains(&t.id);
                 let t = if dragging && selected {

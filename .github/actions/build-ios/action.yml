@@ -28,8 +28,8 @@ runs:
       run: |
         # renovate: datasource=pypi depName=aqtinstall
         pipx install aqtinstall==3.3.0
-        aqt install-qt mac desktop "$QT_VERSION" clang_64 -O "$RUNNER_TEMP/Qt"
-        aqt install-qt mac ios "$QT_VERSION" ios -O "$RUNNER_TEMP/Qt"
+        aqt install-qt mac desktop "$QT_VERSION" clang_64 -m qtmultimedia -O "$RUNNER_TEMP/Qt"
+        aqt install-qt mac ios "$QT_VERSION" ios -m qtmultimedia -O "$RUNNER_TEMP/Qt"
     # Tests don't need the slow optimizations.
     - if: inputs.sdk == 'simulator'
       shell: bash

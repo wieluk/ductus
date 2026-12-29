@@ -2156,6 +2156,22 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Enviar a página para outro app</translation>
     </message>
     <message>
+        <source>Record</source>
+        <translation>Gravar</translation>
+    </message>
+    <message>
+        <source>Record the sound while you write, e.g. in a lecture. Played back, the ink appears as you wrote it.</source>
+        <translation>Grava o som enquanto escreve, por exemplo numa aula. Ao reproduzir, a tinta aparece tal como a escreveu.</translation>
+    </message>
+    <message>
+        <source>Play recording</source>
+        <translation>Reproduzir gravação</translation>
+    </message>
+    <message>
+        <source>Hear this page&apos;s recording and watch the page being written. Tap ink to hear what was said then.</source>
+        <translation>Ouça a gravação desta página e veja-a a ser escrita. Toque na tinta para ouvir o que se dizia nesse momento.</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>Exportar…</translation>
     </message>
@@ -3328,6 +3344,147 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Flatpak couldn&apos;t install version %1%2.</source>
         <translation>O Flatpak não conseguiu instalar a versão %1%2.</translation>
+    </message>
+</context>
+<context>
+    <name>SoundBar</name>
+    <message>
+        <source>The microphone is silent</source>
+        <translation>O microfone está em silêncio</translation>
+    </message>
+    <message>
+        <source>Back to the page being recorded</source>
+        <translation>Voltar à página que está a ser gravada</translation>
+    </message>
+    <message>
+        <source>Go on recording</source>
+        <translation>Continuar a gravar</translation>
+    </message>
+    <message>
+        <source>Pause the recording</source>
+        <translation>Pausar a gravação</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Parar</translation>
+    </message>
+    <message>
+        <source>End the recording and keep it with the page</source>
+        <translation>Terminar a gravação e guardá-la com a página</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Reproduzir</translation>
+    </message>
+    <message>
+        <source>Back 10 seconds</source>
+        <translation>Recuar 10 segundos</translation>
+    </message>
+    <message>
+        <source>Forward 10 seconds</source>
+        <translation>Avançar 10 segundos</translation>
+    </message>
+    <message>
+        <source>Position in the recording</source>
+        <translation>Posição na gravação</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Velocidade</translation>
+    </message>
+    <message>
+        <source>Clearer speech: less noise and even loudness. The recording itself stays as it is.</source>
+        <translation>Voz mais clara: menos ruído e volume uniforme. A gravação em si não muda.</translation>
+    </message>
+    <message>
+        <source>Recordings of this page</source>
+        <translation>Gravações desta página</translation>
+    </message>
+    <message>
+        <source>Delete this recording…</source>
+        <translation>Eliminar esta gravação…</translation>
+    </message>
+    <message>
+        <source>Close the recording and show the whole page</source>
+        <translation>Fechar a gravação e mostrar a página toda</translation>
+    </message>
+    <message>
+        <source>Delete this recording?</source>
+        <translation>Eliminar esta gravação?</translation>
+    </message>
+    <message>
+        <source>What you wrote stays on the page. The recording can&apos;t be brought back.</source>
+        <translation>O que escreveu fica na página. A gravação não pode ser recuperada.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Eliminar</translation>
+    </message>
+</context>
+<context>
+    <name>SoundNotes</name>
+    <message>
+        <source>Recording</source>
+        <translation>Gravação</translation>
+    </message>
+    <message>
+        <source>The recording stopped: %1</source>
+        <translation>A gravação parou: %1</translation>
+    </message>
+    <message>
+        <source>The recording can&apos;t be played: %1</source>
+        <translation>Não é possível reproduzir a gravação: %1</translation>
+    </message>
+    <message>
+        <source>Ductus may not use the microphone. Allow it in the system&apos;s settings to record.</source>
+        <translation>O Ductus não tem permissão para usar o microfone. Permita-o nas definições do sistema para gravar.</translation>
+    </message>
+    <message>
+        <source>No microphone was found.</source>
+        <translation>Não foi encontrado nenhum microfone.</translation>
+    </message>
+    <message>
+        <source>The microphone gave no sound, so there is no recording.</source>
+        <translation>O microfone não deu nenhum som, por isso não há gravação.</translation>
+    </message>
+    <message>
+        <source>Its page is gone, so the recording has a new one: %1</source>
+        <translation>A página já não existe, por isso a gravação tem uma nova: %1</translation>
+    </message>
+    <message>
+        <source>The recording is kept with the page.</source>
+        <translation>A gravação foi guardada com a página.</translation>
+    </message>
+    <message>
+        <source>A recording that was cut off is kept with its page: %1</source>
+        <translation>Uma gravação interrompida foi guardada com a sua página: %1</translation>
+    </message>
+    <message>
+        <source>No speaker was found: the ink plays without sound.</source>
+        <translation>Não foi encontrado nenhum altifalante: a tinta é reproduzida sem som.</translation>
+    </message>
+    <message>
+        <source>The recording was deleted.</source>
+        <translation>A gravação foi eliminada.</translation>
+    </message>
+</context>
+<context>
+    <name>SoundWorker</name>
+    <message>
+        <source>The microphone stopped working.</source>
+        <translation>O microfone deixou de funcionar.</translation>
+    </message>
+    <message>
+        <source>The microphone can&apos;t be used. Another app may be using it, or the system doesn&apos;t allow it.</source>
+        <translation>Não é possível usar o microfone. Outra aplicação pode estar a usá-lo ou o sistema não o permite.</translation>
+    </message>
+    <message>
+        <source>The sound can&apos;t be played on this device.</source>
+        <translation>Não é possível reproduzir o som neste dispositivo.</translation>
     </message>
 </context>
 </TS>

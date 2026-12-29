@@ -6,7 +6,7 @@ use super::path::push_path_data;
 use super::{BASE64, DX_NS, FORMAT_VERSION, PNG_DATA, PageFile, SVG_NS};
 use base64::Engine as _;
 use ductus_core::{
-    Document, Image, InkPoint, ItemRef, LinePattern, MathBox, Orientation, PageBackground,
+    Document, Image, InkPoint, ItemRef, LinePattern, MathBox, Moment, Orientation, PageBackground,
     PageKind, PatternStyle, STAFF_PERIOD, Stroke, TextBox, Tool, UNITS_PER_MM,
 };
 use ductus_ink::item_box;
@@ -64,6 +64,18 @@ impl fmt::Display for Turned {
             write!(f, r#" transform="rotate({a} {x} {y})""#)?;
         }
         Angle(angle).fmt(f)
+    }
+}
+
+/// ` dx:at="…"`, or nothing.
+struct At(Option<Moment>);
+
+impl fmt::Display for At {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self.0 {
+            Some(moment) => write!(f, r#" dx:at="{moment}""#),
+            None => Ok(()),
+        }
     }
 }
 
@@ -138,7 +150,7 @@ fn push_points(
     Ok(())
 }
 
-fn push_stroke(svg: &mut String, stroke: &Stroke) -> fmt::Result {
+fn push_stroke(svg: &mut String, stroke: &Stroke, at: At) -> fmt::Result {
     let Stroke { style, points, .. } = stroke;
     svg.push_str(r#"<path d=""#);
     push_path_data(svg, &ductus_ink::outline(points, style));
@@ -150,7 +162,11 @@ fn push_stroke(svg: &mut String, stroke: &Stroke) -> fmt::Result {
         Tool::Pen => "pen",
         Tool::Highlighter => "highlighter",
     };
-    write!(svg, r#" dx:tool="{tool}" dx:width="{}""#, n3(style.width))?;
+    write!(
+        svg,
+        r#" dx:tool="{tool}" dx:width="{}"{at}"#,
+        n3(style.width)
+    )?;
     if style.pattern != LinePattern::Solid {
         write!(svg, r#" dx:line="{}""#, style.pattern.name())?;
     }
@@ -177,14 +193,15 @@ fn push_stroke(svg: &mut String, stroke: &Stroke) -> fmt::Result {
 }
 
 /// Big pages are written on several threads: saving happens while the user waits.
-fn push_strokes(svg: &mut String, strokes: &[&Stroke]) -> fmt::Result {
+fn push_strokes(svg: &mut String, strokes: &[&Stroke], doc: &Document) -> fmt::Result {
     let points: usize = strokes.iter().map(|s| s.points.len()).sum();
     let threads = match points {
         0..20_000 => 1,
         _ => std::thread::available_parallelism().map_or(1, usize::from),
     };
     let write = |svg: &mut String, strokes: &[&Stroke]| {
-        strokes.iter().try_for_each(|s| push_stroke(svg, s))
+        let mut strokes = strokes.iter();
+        strokes.try_for_each(|s| push_stroke(svg, s, At(doc.moment(s.id))))
     };
     if threads == 1 {
         return write(svg, strokes);
@@ -206,10 +223,10 @@ fn push_strokes(svg: &mut String, strokes: &[&Stroke]) -> fmt::Result {
     })
 }
 
-fn push_math(svg: &mut String, math: &MathBox) -> fmt::Result {
+fn push_math(svg: &mut String, math: &MathBox, at: At) -> fmt::Result {
     write!(
         svg,
-        r#"<g dx:math="{}" dx:src="{}" dx:x="{}" dx:y="{}" dx:width="{}" dx:height="{}" dx:scale="{}"{} fill="{}">"#,
+        r#"<g dx:math="{}" dx:src="{}" dx:x="{}" dx:y="{}" dx:width="{}" dx:height="{}" dx:scale="{}"{}{at} fill="{}">"#,
         escape(&math.syntax),
         escape(&math.source),
         n2(math.x),
@@ -229,10 +246,10 @@ fn push_math(svg: &mut String, math: &MathBox) -> fmt::Result {
     Ok(())
 }
 
-fn push_text(svg: &mut String, text: &TextBox) -> fmt::Result {
+fn push_text(svg: &mut String, text: &TextBox, at: At) -> fmt::Result {
     writeln!(
         svg,
-        r#"<foreignObject {} dx:text="{}" dx:scale="{}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-family:sans-serif;font-size:{}px;line-height:1.3">{}</div></foreignObject>"#,
+        r#"<foreignObject {} dx:text="{}" dx:scale="{}"{at}><div xmlns="http://www.w3.org/1999/xhtml" style="font-family:sans-serif;font-size:{}px;line-height:1.3">{}</div></foreignObject>"#,
         Turned(item_box(ItemRef::Text(text)).0, text.angle),
         escape(&text.markdown),
         n3(text.scale),
@@ -241,7 +258,7 @@ fn push_text(svg: &mut String, text: &TextBox) -> fmt::Result {
     )
 }
 
-fn push_image(svg: &mut String, image: &Image, page: &PageFile) -> fmt::Result {
+fn push_image(svg: &mut String, image: &Image, page: &PageFile, at: At) -> fmt::Result {
     svg.push_str(r#"<image href=""#);
     match page.pictures.get(&image.source) {
         Some(png) => {
@@ -252,7 +269,7 @@ fn push_image(svg: &mut String, image: &Image, page: &PageFile) -> fmt::Result {
     }
     writeln!(
         svg,
-        r#"" dx:src="{}" {} preserveAspectRatio="none"/>"#,
+        r#"" dx:src="{}" {}{at} preserveAspectRatio="none"/>"#,
         escape(&image.source),
         Turned(item_box(ItemRef::Image(image)).0, image.angle)
     )
@@ -263,17 +280,18 @@ fn push_items(svg: &mut String, page: &PageFile) -> fmt::Result {
     let items = page.document.items();
     let is_ink = |i: &ItemRef| matches!(i, ItemRef::Stroke(_));
     for run in items.chunk_by(|a, b| is_ink(a) && is_ink(b)) {
+        let at = At(page.document.moment(run[0].id()));
         match run[0] {
-            ItemRef::Image(image) => push_image(svg, image, page)?,
-            ItemRef::Math(math) => push_math(svg, math)?,
-            ItemRef::Text(text) => push_text(svg, text)?,
+            ItemRef::Image(image) => push_image(svg, image, page, at)?,
+            ItemRef::Math(math) => push_math(svg, math, at)?,
+            ItemRef::Text(text) => push_text(svg, text, at)?,
             ItemRef::Stroke(_) => {
                 for tool in [Tool::Highlighter, Tool::Pen] {
                     let strokes = run.iter().filter_map(|i| match i {
                         ItemRef::Stroke(s) if s.style.tool == tool => Some(*s),
                         _ => None,
                     });
-                    push_strokes(svg, &strokes.collect::<Vec<_>>())?;
+                    push_strokes(svg, &strokes.collect::<Vec<_>>(), &page.document)?;
                 }
             }
         }

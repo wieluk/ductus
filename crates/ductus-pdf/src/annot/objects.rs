@@ -8,7 +8,7 @@ use crate::PdfImage;
 use crate::content::{draw, fill, numbers, picture_at};
 use crate::overlay::PageForm;
 use crate::tree::{PageGeometry, PageParts, number_at, rect_object, resolve, text_at};
-use ductus_core::{Image, Item, MathBox, Png, StrokeId, TextBox, UNITS_PER_POINT};
+use ductus_core::{Image, Item, MathBox, Moment, Png, StrokeId, TextBox, UNITS_PER_POINT};
 use ductus_ink::{item_box, item_rect};
 use kurbo::{Affine, Rect, Size};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
@@ -40,6 +40,7 @@ pub struct PlacedObject {
     pub item: Item,
     /// Of a picture.
     pub png: Png,
+    pub at: Option<Moment>,
 }
 
 impl PlacedObject {
@@ -230,6 +231,7 @@ pub(super) fn add_objects(
         }
         let rect = to_user.transform_rect_bbox(item_rect(item));
         let mut annot = annotation(page, rect, local, &object.item);
+        super::set_moment(&mut annot, object.at);
         match &object.item {
             Item::Text(t) if text.is_none() => {
                 // Its lower left corner, y up, in points.
@@ -415,6 +417,7 @@ pub(super) fn read(doc: &Document, page: ObjectId, index: usize) -> Vec<PlacedOb
                 page: index,
                 item,
                 png,
+                at: super::moment(dict),
             })
         })
         .collect()
@@ -495,6 +498,7 @@ mod tests {
             placed_at(0, Item::Math(math)),
             PlacedObject {
                 png: png.clone(),
+                at: "20261229094500,83200".parse().ok(),
                 ..placed_at(1, Item::Image(image))
             },
         ];
@@ -523,6 +527,7 @@ mod tests {
             page,
             item,
             png: Png::default(),
+            at: None,
         }
     }
 

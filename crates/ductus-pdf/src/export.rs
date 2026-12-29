@@ -2,8 +2,8 @@ use crate::content::{draw, fill, op, picture_at, rect, rgb};
 use crate::tree::{compressed, page, with_pages};
 use crate::{Error, PageBookmark, PageInk, PdfImage, PlacedObject};
 use ductus_core::{
-    Bookmark, Document, Item, ItemRef, PageKind, PatternStyle, Png, SheetRect, Tool, UNITS_PER_MM,
-    UNITS_PER_POINT, sheet_at, stack_sheets,
+    Bookmark, Document, Item, ItemRef, Moment, PageKind, PatternStyle, Png, SheetRect, Tool,
+    UNITS_PER_MM, UNITS_PER_POINT, sheet_at, stack_sheets,
 };
 use ductus_ink::item_rect;
 use kurbo::{Affine, Point, Rect, Shape, Size};
@@ -233,7 +233,8 @@ pub fn ink_by_page(doc: &Document) -> Vec<PageInk> {
             let page = ItemRef::Stroke(stroke).sheet(&sheets)?;
             let mut stroke = stroke.clone();
             stroke.shift(-sheets[page].0, -sheets[page].1);
-            Some(PageInk { page, stroke })
+            let at = doc.moment(stroke.id);
+            Some(PageInk { page, stroke, at })
         })
         .collect()
 }
@@ -253,6 +254,7 @@ pub fn objects_by_page(doc: &Document, picture: &dyn Fn(&str) -> Option<Png>) ->
                 page,
                 item: item.to_item().moved(-sheets[page].0, -sheets[page].1),
                 png,
+                at: doc.moment(item.id()),
             })
         })
         .collect()
@@ -263,16 +265,18 @@ pub fn document_items(
     sizes: &[(f64, f64)],
     ink: Vec<PageInk>,
     mut objects: Vec<PlacedObject>,
-) -> Vec<Item> {
+) -> Vec<(Item, Option<Moment>)> {
     let sheets = stack_sheets(sizes);
     objects.sort_by_key(PlacedObject::layer);
-    let objects = objects.into_iter().map(|o| (o.page, o.item));
-    let ink = ink.into_iter().map(|i| (i.page, Item::Stroke(i.stroke)));
+    let objects = objects.into_iter().map(|o| (o.page, o.item, o.at));
+    let ink = ink
+        .into_iter()
+        .map(|i| (i.page, Item::Stroke(i.stroke), i.at));
     objects
         .chain(ink)
-        .filter_map(|(page, item)| {
+        .filter_map(|(page, item, at)| {
             let &(x, y, _, _) = sheets.get(page)?;
-            Some(item.moved(x, y))
+            Some((item.moved(x, y), at))
         })
         .collect()
 }
@@ -355,7 +359,7 @@ mod tests {
         assert_eq!(ink.iter().map(|i| i.page).collect::<Vec<_>>(), [0, 1]);
         assert!((ink[1].stroke.points[0].y - 50.0).abs() < 1e-9);
         let back = document_items(&sizes, ink, Vec::new());
-        let Item::Stroke(second) = &back[1] else {
+        let Item::Stroke(second) = &back[1].0 else {
             panic!("a stroke")
         };
         assert!((second.points[0].y - (600.0 + SHEET_GAP + 50.0)).abs() < 1e-9);

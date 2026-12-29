@@ -2148,6 +2148,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>ページを別のアプリに送る</translation>
     </message>
     <message>
+        <source>Record</source>
+        <translation>録音</translation>
+    </message>
+    <message>
+        <source>Record the sound while you write, e.g. in a lecture. Played back, the ink appears as you wrote it.</source>
+        <translation>書きながら音を録音します（講義など）。再生すると、書いたとおりにインクが現れます。</translation>
+    </message>
+    <message>
+        <source>Play recording</source>
+        <translation>録音を再生</translation>
+    </message>
+    <message>
+        <source>Hear this page&apos;s recording and watch the page being written. Tap ink to hear what was said then.</source>
+        <translation>このページの録音を聞きながら、書かれていく様子を見られます。インクをタップすると、そのときの音声が聞けます。</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>エクスポート…</translation>
     </message>
@@ -3319,6 +3335,147 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Flatpak couldn&apos;t install version %1%2.</source>
         <translation>Flatpak でバージョン %1 をインストールできませんでした%2。</translation>
+    </message>
+</context>
+<context>
+    <name>SoundBar</name>
+    <message>
+        <source>The microphone is silent</source>
+        <translation>マイクから音が入っていません</translation>
+    </message>
+    <message>
+        <source>Back to the page being recorded</source>
+        <translation>録音中のページに戻る</translation>
+    </message>
+    <message>
+        <source>Go on recording</source>
+        <translation>録音を続ける</translation>
+    </message>
+    <message>
+        <source>Pause the recording</source>
+        <translation>録音を一時停止</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>End the recording and keep it with the page</source>
+        <translation>録音を終了してページと一緒に保存</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>一時停止</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>再生</translation>
+    </message>
+    <message>
+        <source>Back 10 seconds</source>
+        <translation>10秒戻る</translation>
+    </message>
+    <message>
+        <source>Forward 10 seconds</source>
+        <translation>10秒進む</translation>
+    </message>
+    <message>
+        <source>Position in the recording</source>
+        <translation>録音内の位置</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>速度</translation>
+    </message>
+    <message>
+        <source>Clearer speech: less noise and even loudness. The recording itself stays as it is.</source>
+        <translation>声を聞き取りやすくします（雑音を減らし、音量をそろえます）。録音自体は変わりません。</translation>
+    </message>
+    <message>
+        <source>Recordings of this page</source>
+        <translation>このページの録音</translation>
+    </message>
+    <message>
+        <source>Delete this recording…</source>
+        <translation>この録音を削除…</translation>
+    </message>
+    <message>
+        <source>Close the recording and show the whole page</source>
+        <translation>録音を閉じてページ全体を表示</translation>
+    </message>
+    <message>
+        <source>Delete this recording?</source>
+        <translation>この録音を削除しますか？</translation>
+    </message>
+    <message>
+        <source>What you wrote stays on the page. The recording can&apos;t be brought back.</source>
+        <translation>書いた内容はページに残ります。録音は元に戻せません。</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>削除</translation>
+    </message>
+</context>
+<context>
+    <name>SoundNotes</name>
+    <message>
+        <source>Recording</source>
+        <translation>録音</translation>
+    </message>
+    <message>
+        <source>The recording stopped: %1</source>
+        <translation>録音が停止しました: %1</translation>
+    </message>
+    <message>
+        <source>The recording can&apos;t be played: %1</source>
+        <translation>録音を再生できません: %1</translation>
+    </message>
+    <message>
+        <source>Ductus may not use the microphone. Allow it in the system&apos;s settings to record.</source>
+        <translation>Ductusにはマイクの使用が許可されていません。録音するには、システムの設定で許可してください。</translation>
+    </message>
+    <message>
+        <source>No microphone was found.</source>
+        <translation>マイクが見つかりません。</translation>
+    </message>
+    <message>
+        <source>The microphone gave no sound, so there is no recording.</source>
+        <translation>マイクから音が届かなかったため、録音はありません。</translation>
+    </message>
+    <message>
+        <source>Its page is gone, so the recording has a new one: %1</source>
+        <translation>元のページがなくなったため、録音を新しいページに保存しました: %1</translation>
+    </message>
+    <message>
+        <source>The recording is kept with the page.</source>
+        <translation>録音をページと一緒に保存しました。</translation>
+    </message>
+    <message>
+        <source>A recording that was cut off is kept with its page: %1</source>
+        <translation>中断された録音をページと一緒に保存しました: %1</translation>
+    </message>
+    <message>
+        <source>No speaker was found: the ink plays without sound.</source>
+        <translation>スピーカーが見つかりません。インクを音なしで再生します。</translation>
+    </message>
+    <message>
+        <source>The recording was deleted.</source>
+        <translation>録音を削除しました。</translation>
+    </message>
+</context>
+<context>
+    <name>SoundWorker</name>
+    <message>
+        <source>The microphone stopped working.</source>
+        <translation>マイクが動作しなくなりました。</translation>
+    </message>
+    <message>
+        <source>The microphone can&apos;t be used. Another app may be using it, or the system doesn&apos;t allow it.</source>
+        <translation>マイクを使用できません。ほかのアプリが使用中か、システムで許可されていない可能性があります。</translation>
+    </message>
+    <message>
+        <source>The sound can&apos;t be played on this device.</source>
+        <translation>このデバイスでは音を再生できません。</translation>
     </message>
 </context>
 </TS>

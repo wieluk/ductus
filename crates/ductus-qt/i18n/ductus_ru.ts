@@ -2164,6 +2164,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Отправить страницу в другое приложение</translation>
     </message>
     <message>
+        <source>Record</source>
+        <translation>Записать</translation>
+    </message>
+    <message>
+        <source>Record the sound while you write, e.g. in a lecture. Played back, the ink appears as you wrote it.</source>
+        <translation>Записывает звук, пока вы пишете, например на лекции. При воспроизведении рукописный текст появляется так, как вы его писали.</translation>
+    </message>
+    <message>
+        <source>Play recording</source>
+        <translation>Воспроизвести запись</translation>
+    </message>
+    <message>
+        <source>Hear this page&apos;s recording and watch the page being written. Tap ink to hear what was said then.</source>
+        <translation>Прослушайте запись этой страницы и посмотрите, как она писалась. Коснитесь рукописного текста, чтобы услышать, что тогда говорили.</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>Экспорт…</translation>
     </message>
@@ -3337,6 +3353,147 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Flatpak couldn&apos;t install version %1%2.</source>
         <translation>Flatpak не смог установить версию %1%2.</translation>
+    </message>
+</context>
+<context>
+    <name>SoundBar</name>
+    <message>
+        <source>The microphone is silent</source>
+        <translation>Микрофон молчит</translation>
+    </message>
+    <message>
+        <source>Back to the page being recorded</source>
+        <translation>Вернуться к странице, для которой идёт запись</translation>
+    </message>
+    <message>
+        <source>Go on recording</source>
+        <translation>Продолжить запись</translation>
+    </message>
+    <message>
+        <source>Pause the recording</source>
+        <translation>Приостановить запись</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Остановить</translation>
+    </message>
+    <message>
+        <source>End the recording and keep it with the page</source>
+        <translation>Закончить запись и сохранить её вместе со страницей</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Воспроизвести</translation>
+    </message>
+    <message>
+        <source>Back 10 seconds</source>
+        <translation>Назад на 10 секунд</translation>
+    </message>
+    <message>
+        <source>Forward 10 seconds</source>
+        <translation>Вперёд на 10 секунд</translation>
+    </message>
+    <message>
+        <source>Position in the recording</source>
+        <translation>Место в записи</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>Скорость</translation>
+    </message>
+    <message>
+        <source>Clearer speech: less noise and even loudness. The recording itself stays as it is.</source>
+        <translation>Более чёткая речь: меньше шума и ровная громкость. Сама запись не меняется.</translation>
+    </message>
+    <message>
+        <source>Recordings of this page</source>
+        <translation>Записи этой страницы</translation>
+    </message>
+    <message>
+        <source>Delete this recording…</source>
+        <translation>Удалить эту запись…</translation>
+    </message>
+    <message>
+        <source>Close the recording and show the whole page</source>
+        <translation>Закрыть запись и показать всю страницу</translation>
+    </message>
+    <message>
+        <source>Delete this recording?</source>
+        <translation>Удалить эту запись?</translation>
+    </message>
+    <message>
+        <source>What you wrote stays on the page. The recording can&apos;t be brought back.</source>
+        <translation>Написанное останется на странице. Запись нельзя будет вернуть.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
+    </message>
+</context>
+<context>
+    <name>SoundNotes</name>
+    <message>
+        <source>Recording</source>
+        <translation>Запись</translation>
+    </message>
+    <message>
+        <source>The recording stopped: %1</source>
+        <translation>Запись остановилась: %1</translation>
+    </message>
+    <message>
+        <source>The recording can&apos;t be played: %1</source>
+        <translation>Не удаётся воспроизвести запись: %1</translation>
+    </message>
+    <message>
+        <source>Ductus may not use the microphone. Allow it in the system&apos;s settings to record.</source>
+        <translation>Ductus не может использовать микрофон. Разрешите это в настройках системы, чтобы записывать.</translation>
+    </message>
+    <message>
+        <source>No microphone was found.</source>
+        <translation>Микрофон не найден.</translation>
+    </message>
+    <message>
+        <source>The microphone gave no sound, so there is no recording.</source>
+        <translation>От микрофона не поступало звука, поэтому записи нет.</translation>
+    </message>
+    <message>
+        <source>Its page is gone, so the recording has a new one: %1</source>
+        <translation>Её страницы больше нет, поэтому у записи новая: %1</translation>
+    </message>
+    <message>
+        <source>The recording is kept with the page.</source>
+        <translation>Запись сохранена вместе со страницей.</translation>
+    </message>
+    <message>
+        <source>A recording that was cut off is kept with its page: %1</source>
+        <translation>Прерванная запись сохранена вместе со своей страницей: %1</translation>
+    </message>
+    <message>
+        <source>No speaker was found: the ink plays without sound.</source>
+        <translation>Динамик не найден: рукописный текст воспроизводится без звука.</translation>
+    </message>
+    <message>
+        <source>The recording was deleted.</source>
+        <translation>Запись удалена.</translation>
+    </message>
+</context>
+<context>
+    <name>SoundWorker</name>
+    <message>
+        <source>The microphone stopped working.</source>
+        <translation>Микрофон перестал работать.</translation>
+    </message>
+    <message>
+        <source>The microphone can&apos;t be used. Another app may be using it, or the system doesn&apos;t allow it.</source>
+        <translation>Микрофон недоступен. Возможно, его использует другое приложение или система это не разрешает.</translation>
+    </message>
+    <message>
+        <source>The sound can&apos;t be played on this device.</source>
+        <translation>Не удаётся воспроизвести звук на этом устройстве.</translation>
     </message>
 </context>
 </TS>

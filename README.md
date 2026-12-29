@@ -5,6 +5,7 @@ Handwritten notebooks for pen and touch, on Linux, Windows, Android and iPad.
 ![Physics notes with drawings and formulas](site/public/screenshots/notes.webp)
 
 - **Write** with pen, highlighter, shapes and a ruler, and add text, pictures and formulas (LaTeX or Typst)
+- **Record** a lecture while you write, and watch the page fill up again as you listen
 - **Organize** pages in notebooks and sections, with links, tags and bookmarks
 - **Annotate PDFs** so that any PDF reader shows your notes
 - **Search** typed text, PDFs and handwriting

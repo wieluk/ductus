@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(Ductus LANGUAGES CXX)
 
-set(modules Core Gui Widgets Network Qml Quick QuickControls2 Svg)
+set(modules Core Gui Widgets Network Multimedia Qml Quick QuickControls2 Svg)
 if(DUCTUS_TEST_HOOKS)
   list(APPEND modules Test)
 endif()
@@ -19,6 +19,8 @@ list(TRANSFORM modules PREPEND Qt6::)
 # Whole: nothing refers to the parts that register Ductus' types and resources at startup.
 target_link_libraries(Ductus PRIVATE -Wl,-force_load,${DUCTUS_LIBRARY} ${modules}
   "-framework Security" "-framework CoreFoundation" "-framework SystemConfiguration")
+# Recording and playing need no FFmpeg; asking for the microphone is a plugin of its own.
+qt_import_plugins(Ductus INCLUDE Qt6::QDarwinMicrophonePermissionPlugin EXCLUDE Qt6::QFFmpegMediaPlugin)
 
 set_target_properties(Ductus PROPERTIES
   MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist

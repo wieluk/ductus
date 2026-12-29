@@ -57,6 +57,8 @@ Copy-Item "$($crt.FullName)\*.dll" $app\
 & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --no-translations --no-compiler-runtime `
     --no-system-dxc-compiler --qmldir crates\ductus-qt\qml $app\ductus.exe
 if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
+# Qt Multimedia finds the microphone and the speaker with its Windows plugin; FFmpeg would only add codecs.
+Remove-Item -Force $app\multimedia\ffmpegmediaplugin.dll, $app\avcodec-*.dll, $app\avformat-*.dll, $app\avutil-*.dll, $app\swresample-*.dll, $app\swscale-*.dll -ErrorAction SilentlyContinue
 # windeployqt only adds the Windows platform; the UI tests need offscreen.
 Copy-Item "$env:QT_ROOT_DIR\plugins\platforms\qoffscreen.dll" $app\platforms\
 

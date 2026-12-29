@@ -16,6 +16,7 @@
 
 #include "ductus-qt/cpp/inkcanvas.h"
 #include "ductus-qt/cpp/notebookmodel.h"
+#include "ductus-qt/cpp/soundnotes.h"
 #include "rust/cxx.h"
 
 struct LibraryHandle;
@@ -63,6 +64,8 @@ class AppController : public QObject
     Q_PROPERTY(QString recognitionStatus READ recognitionStatus NOTIFY recognitionStatusChanged)
     /// Selected handwriting is being turned into text or a formula.
     Q_PROPERTY(bool converting READ converting NOTIFY convertingChanged)
+    /// Recordings made while writing, and playing them.
+    Q_PROPERTY(SoundNotes *sound READ sound CONSTANT)
     Q_PROPERTY(bool importing READ importing NOTIFY importingChanged)
     Q_PROPERTY(bool notebookView READ notebookView WRITE setNotebookView NOTIFY treeViewChanged)
     /// While the pointer is over the sidebar, Recent keeps its order so rows don't move under it.
@@ -104,6 +107,7 @@ public:
     QString recognitionStatus() const { return m_recognitionStatus; }
     bool converting() const { return m_converting; }
     bool importing() const { return m_importing; }
+    SoundNotes *sound() const { return m_sound; }
     QString indexStatus() const { return m_indexStatus; }
     int treeFilter() const { return m_notebookView ? m_notebookFilter : m_treeFilter; }
     bool canShare() const;
@@ -322,6 +326,8 @@ private Q_SLOTS:
     void onScreenshotResponse(uint response, const QVariantMap &results);
 
 private:
+    /// It works on the open library and pages.
+    friend class SoundNotes;
     /// Notes and PDFs.
     static constexpr int DefaultTreeFilter = 3;
     /// One half of a split view.
@@ -439,6 +445,7 @@ private:
     void recognizeOpenPage();
     void pollRecognition();
     void setRecognitionStatus(const QString &status);
+    SoundNotes *m_sound;
     NotebookModel m_tree;
     QSet<QString> m_expanded;
     int m_treeFilter = DefaultTreeFilter;

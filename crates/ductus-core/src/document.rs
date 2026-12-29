@@ -36,6 +36,34 @@ pub fn sane_angle(degrees: f64) -> f64 {
     if turn > 180.0 { turn - 360.0 } else { turn }
 }
 
+/// When something was written while the page was being recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Moment {
+    /// The recording's id: when it was started, as the digits of its date and time.
+    pub recording: u64,
+    /// Into it.
+    pub ms: u32,
+}
+
+/// "20261229094500,83200", as files keep it.
+impl std::fmt::Display for Moment {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{},{}", self.recording, self.ms)
+    }
+}
+
+impl std::str::FromStr for Moment {
+    type Err = std::num::ParseIntError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let (recording, ms) = s.split_once(',').unwrap_or((s, ""));
+        Ok(Self {
+            recording: recording.parse()?,
+            ms: ms.parse()?,
+        })
+    }
+}
+
 /// Anything on a page, owned.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
@@ -253,6 +281,8 @@ pub struct Document {
     /// Removed items keep theirs, so undo puts them back where they were.
     z: HashMap<StrokeId, i64>,
     z_top: i64,
+    /// Of what was written during a recording. Removed items keep theirs, like their place.
+    moments: HashMap<StrokeId, Moment>,
     /// Bumped by every change to the items, so views know when to look again.
     version: u64,
 }
@@ -278,6 +308,22 @@ impl Document {
             ..Self::default()
         };
         doc.extend(items);
+        doc
+    }
+
+    /// The same for items of which some were written during a recording.
+    pub fn with_timed_items(
+        settings: PageSettings,
+        items: impl IntoIterator<Item = (Item, Option<Moment>)>,
+    ) -> Self {
+        let mut doc = Self::with_items(settings, []);
+        for (item, moment) in items {
+            let last = doc.next_id;
+            doc.extend([item]);
+            if doc.next_id > last {
+                doc.set_moment(StrokeId(doc.next_id), moment);
+            }
+        }
         doc
     }
 
@@ -511,6 +557,30 @@ impl Document {
         }
     }
 
+    /// Pieces of a stroke were written when that part of it was.
+    pub(crate) fn time_like(&mut self, pieces: &[Stroke], original: &Stroke) {
+        let Some(moment) = self.moment(original.id) else {
+            return;
+        };
+        let start = |s: &Stroke| s.points.first().map_or(0, |p| p.t);
+        for piece in pieces {
+            let later = start(piece).wrapping_sub(start(original));
+            let ms = moment.ms.saturating_add(later);
+            self.moments.insert(piece.id, Moment { ms, ..moment });
+        }
+    }
+
+    pub fn moment(&self, id: StrokeId) -> Option<Moment> {
+        self.moments.get(&id).copied()
+    }
+
+    pub fn set_moment(&mut self, id: StrokeId, moment: Option<Moment>) {
+        match moment {
+            Some(moment) => self.moments.insert(id, moment),
+            None => self.moments.remove(&id),
+        };
+    }
+
     pub(crate) fn set_z(&mut self, entries: &[(StrokeId, i64)]) {
         self.version += 1;
         for &(id, z) in entries {
@@ -599,6 +669,45 @@ mod tests {
         assert_eq!(doc.texts().len(), 1);
         assert_eq!(doc.texts()[0].scale, 100.0);
         assert!(doc.settings().background.spacing >= crate::UNITS_PER_MM);
+    }
+
+    #[test]
+    fn pieces_keep_when_they_were_written() {
+        let point = |x: f64, t: u32| InkPoint {
+            t,
+            ..InkPoint::at(x, 0.0)
+        };
+        let stroke = Stroke {
+            id: StrokeId(0),
+            style: StrokeStyle::default(),
+            points: vec![point(0.0, 5000), point(5.0, 5100), point(10.0, 5200)],
+        };
+        let moment: Moment = "20261229094500,83200".parse().unwrap();
+        assert_eq!(moment.to_string(), "20261229094500,83200");
+        assert!("20261229094500".parse::<Moment>().is_err());
+        let unwritten = Item::Stroke(Stroke {
+            points: Vec::new(),
+            ..stroke.clone()
+        });
+        let mut doc = Document::with_timed_items(
+            PageSettings::default(),
+            [(unwritten, None), (stroke.into(), Some(moment))],
+        );
+        let original = doc.strokes()[0].clone();
+        assert_eq!(doc.moment(original.id), Some(moment));
+        let pieces = [0..1, 2..3].map(|part| Stroke {
+            id: doc.alloc_id(),
+            points: original.points[part].to_vec(),
+            ..original
+        });
+        let ids = [pieces[0].id, pieces[1].id];
+        let mut history = crate::History::new();
+        let cut = crate::Command::split(&doc, original.id, pieces.into()).unwrap();
+        history.apply(&mut doc, cut);
+        let times = ids.map(|id| doc.moment(id).unwrap().ms);
+        assert_eq!(times, [83_200, 83_400]);
+        history.undo(&mut doc);
+        assert_eq!(doc.moment(original.id), Some(moment));
     }
 
     #[test]

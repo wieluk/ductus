@@ -2148,6 +2148,22 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>将页面发送到其他应用</translation>
     </message>
     <message>
+        <source>Record</source>
+        <translation>录音</translation>
+    </message>
+    <message>
+        <source>Record the sound while you write, e.g. in a lecture. Played back, the ink appears as you wrote it.</source>
+        <translation>边写边录音，例如在课堂上。播放时，笔迹会按书写的过程重现。</translation>
+    </message>
+    <message>
+        <source>Play recording</source>
+        <translation>播放录音</translation>
+    </message>
+    <message>
+        <source>Hear this page&apos;s recording and watch the page being written. Tap ink to hear what was said then.</source>
+        <translation>收听此页的录音，并观看书写过程。点按笔迹可听到当时说的话。</translation>
+    </message>
+    <message>
         <source>Export…</source>
         <translation>导出…</translation>
     </message>
@@ -3319,6 +3335,147 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Flatpak couldn&apos;t install version %1%2.</source>
         <translation>Flatpak 无法安装版本 %1%2。</translation>
+    </message>
+</context>
+<context>
+    <name>SoundBar</name>
+    <message>
+        <source>The microphone is silent</source>
+        <translation>麦克风没有声音</translation>
+    </message>
+    <message>
+        <source>Back to the page being recorded</source>
+        <translation>返回正在录音的页面</translation>
+    </message>
+    <message>
+        <source>Go on recording</source>
+        <translation>继续录音</translation>
+    </message>
+    <message>
+        <source>Pause the recording</source>
+        <translation>暂停录音</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>End the recording and keep it with the page</source>
+        <translation>结束录音并与页面一起保存</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>暂停</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>播放</translation>
+    </message>
+    <message>
+        <source>Back 10 seconds</source>
+        <translation>后退 10 秒</translation>
+    </message>
+    <message>
+        <source>Forward 10 seconds</source>
+        <translation>前进 10 秒</translation>
+    </message>
+    <message>
+        <source>Position in the recording</source>
+        <translation>录音中的位置</translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <translation>速度</translation>
+    </message>
+    <message>
+        <source>Clearer speech: less noise and even loudness. The recording itself stays as it is.</source>
+        <translation>语音更清晰：减少噪音并均衡音量。录音本身保持不变。</translation>
+    </message>
+    <message>
+        <source>Recordings of this page</source>
+        <translation>此页的录音</translation>
+    </message>
+    <message>
+        <source>Delete this recording…</source>
+        <translation>删除此录音…</translation>
+    </message>
+    <message>
+        <source>Close the recording and show the whole page</source>
+        <translation>关闭录音并显示整页</translation>
+    </message>
+    <message>
+        <source>Delete this recording?</source>
+        <translation>删除此录音？</translation>
+    </message>
+    <message>
+        <source>What you wrote stays on the page. The recording can&apos;t be brought back.</source>
+        <translation>您写的内容会保留在页面上。录音无法恢复。</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+</context>
+<context>
+    <name>SoundNotes</name>
+    <message>
+        <source>Recording</source>
+        <translation>录音</translation>
+    </message>
+    <message>
+        <source>The recording stopped: %1</source>
+        <translation>录音已停止：%1</translation>
+    </message>
+    <message>
+        <source>The recording can&apos;t be played: %1</source>
+        <translation>无法播放录音：%1</translation>
+    </message>
+    <message>
+        <source>Ductus may not use the microphone. Allow it in the system&apos;s settings to record.</source>
+        <translation>Ductus 无权使用麦克风。请在系统设置中允许后再录音。</translation>
+    </message>
+    <message>
+        <source>No microphone was found.</source>
+        <translation>未找到麦克风。</translation>
+    </message>
+    <message>
+        <source>The microphone gave no sound, so there is no recording.</source>
+        <translation>麦克风没有传来声音，因此没有录音。</translation>
+    </message>
+    <message>
+        <source>Its page is gone, so the recording has a new one: %1</source>
+        <translation>原页面已不存在，录音已放入新页面：%1</translation>
+    </message>
+    <message>
+        <source>The recording is kept with the page.</source>
+        <translation>录音已与页面一起保存。</translation>
+    </message>
+    <message>
+        <source>A recording that was cut off is kept with its page: %1</source>
+        <translation>中断的录音已与其页面一起保存：%1</translation>
+    </message>
+    <message>
+        <source>No speaker was found: the ink plays without sound.</source>
+        <translation>未找到扬声器：笔迹将无声播放。</translation>
+    </message>
+    <message>
+        <source>The recording was deleted.</source>
+        <translation>录音已删除。</translation>
+    </message>
+</context>
+<context>
+    <name>SoundWorker</name>
+    <message>
+        <source>The microphone stopped working.</source>
+        <translation>麦克风停止工作。</translation>
+    </message>
+    <message>
+        <source>The microphone can&apos;t be used. Another app may be using it, or the system doesn&apos;t allow it.</source>
+        <translation>无法使用麦克风。可能有其他应用正在使用，或系统不允许。</translation>
+    </message>
+    <message>
+        <source>The sound can&apos;t be played on this device.</source>
+        <translation>无法在此设备上播放声音。</translation>
     </message>
 </context>
 </TS>

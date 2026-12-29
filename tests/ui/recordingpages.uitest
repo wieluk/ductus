@@ -1,0 +1,51 @@
+# A recording stays with its page while other pages are open, and when the page is renamed or deleted.
+# env: DUCTUS_FAKE_SOUND=20261229101500
+size 1280 800
+click-item tab_insert
+click-item insertRecording
+wait 500
+pen p=0.6 400,250 600,250
+import-pdf annotate tests/fixtures/lecture.pdf
+expect-text recordingPage First page
+shot otherpage
+# Ink on another page isn't tied to the recording.
+pen p=0.6 500,400 600,400
+click-item recordingPage
+expect-text pageTitle First page
+expect-hidden recordingPage
+right-click-item row_My Notebook/First page
+click-item menuRename
+wait 200
+key Ctrl+A
+type Talk
+key Return
+expect-text pageTitle Talk
+pen p=0.6 400,350 600,350
+click-item recordingStop
+expect-file My Notebook/Talk.assets/recording-20261229101500.ogg
+click-item tab_insert
+click-item insertPlayRecording
+expect-prop soundBar player true
+# Another page ends the replay.
+click-item pageTab_My Notebook/lecture.pdf
+expect-hidden soundBar
+expect-hidden insertPlayRecording
+# A PDF keeps its recordings beside it too.
+click-item insertRecording
+wait 500
+pen p=0.6 500,450 600,450
+click-item recordingStop
+expect-file My Notebook/lecture.pdf.assets/recording-20261229101500.ogg
+expect-in-file My Notebook/lecture.pdf | DuctusAt
+click-item pageTab_My Notebook/Talk
+expect-prop insertPlayRecording visible true
+# Deleted while it is recorded: the recording goes with it.
+click-item insertRecording
+wait 500
+right-click-item row_My Notebook/Talk
+click-item menuDelete
+click-item confirmDelete
+expect-hidden soundBar
+expect-no-file My Notebook/Talk.assets
+click-item toastAction
+expect-file My Notebook/Talk.assets/recording-20261229101501.ogg

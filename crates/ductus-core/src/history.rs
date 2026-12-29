@@ -128,6 +128,7 @@ impl Command {
             } => {
                 doc.remove(&HashSet::from([original.id]));
                 doc.stack_like(pieces.iter().map(|p| p.id), original.id);
+                doc.time_like(pieces, original);
                 for (k, piece) in pieces.iter().enumerate() {
                     doc.insert(index + k, piece.clone().into());
                 }

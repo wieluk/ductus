@@ -15,7 +15,7 @@ use ductus_format::{Error, Filter, Library, Node, NodeKind, PageFile, Recognized
 use ductus_pdf::{Additions, PdfFile, PdfPainter};
 use kurbo::Rect;
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -924,6 +924,65 @@ impl LibraryHandle {
         self.saver.busy()
     }
 
+    fn recording_folder(&self) -> PathBuf {
+        Path::new(&self.data_dir()).join("recording")
+    }
+
+    pub fn begin_recording(&self, page: &str, id: u64) -> Result<String> {
+        std::fs::create_dir_all(self.recording_folder())?;
+        self.note_recording(page, id)?;
+        let file = self.recording_folder().join(format!("{id}.ogg"));
+        Ok(file.to_string_lossy().into_owned())
+    }
+
+    /// Beside the sound, for after a crash.
+    pub fn note_recording(&self, page: &str, id: u64) -> Result<()> {
+        let note = self.recording_folder().join(format!("{id}.txt"));
+        Ok(std::fs::write(note, page)?)
+    }
+
+    pub fn keep_recording(&mut self, id: u64, name: &str, like: &CanvasEngine) -> Result<String> {
+        let sound = self.recording_folder().join(format!("{id}.ogg"));
+        let note = sound.with_extension("txt");
+        let mut page = std::fs::read_to_string(&note).unwrap_or_default();
+        if ductus_audio::Player::open(&sound, ductus_audio::RATE).is_ok() {
+            // The page was deleted meanwhile, maybe on another device: the sound gets its own.
+            if page.is_empty() || !self.library.exists(&page) {
+                page = self.create_page("", &self.unique_name("", name), like)?;
+            }
+            self.library.add_recording(&page, id, &sound)?;
+        } else {
+            page.clear();
+            let _ = std::fs::remove_file(&sound);
+        }
+        let _ = std::fs::remove_file(&note);
+        Ok(page)
+    }
+
+    pub fn unfinished_recordings(&self) -> Vec<u64> {
+        let files = std::fs::read_dir(self.recording_folder());
+        let files = files.into_iter().flatten().flatten().map(|f| f.path());
+        let sound = files.filter(|f| f.extension().is_some_and(|e| e == "ogg"));
+        let mut ids: Vec<u64> = sound
+            .filter_map(|f| f.file_stem()?.to_str()?.parse().ok())
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    pub fn recordings(&self, page: &str) -> Vec<u64> {
+        self.library.recordings(page)
+    }
+
+    pub fn recording_file(&self, page: &str, id: u64) -> String {
+        let file = self.library.recording_file(page, id);
+        file.to_string_lossy().into_owned()
+    }
+
+    pub fn remove_recording(&self, page: &str, id: u64) -> Result<()> {
+        self.library.remove_recording(page, id)
+    }
+
     pub fn wait_saved(&self) {
         self.saver.wait();
     }
@@ -976,7 +1035,7 @@ impl LibraryHandle {
             ..PageSettings::default()
         };
         let items = ductus_pdf::document_items(sizes, saved.ink, saved.objects);
-        let mut doc = Document::with_items(settings, items);
+        let mut doc = Document::with_timed_items(settings, items);
         doc.set_bookmarks(ductus_pdf::document_bookmarks(sizes, saved.bookmarks));
         doc.set_pdf_sheets(sizes.to_vec());
         let open = OpenPage {
@@ -1405,6 +1464,41 @@ mod tests {
         let version = handle.versions(&page).unwrap()[0];
         handle.restore_version(&page, version).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), theirs);
+    }
+
+    #[test]
+    fn a_recording_a_crash_left_behind_finds_its_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut handle, canvas, page) = with_page(dir.path());
+        let record = |handle: &LibraryHandle, page: &str, id: u64, samples: usize| {
+            let file = handle.begin_recording(page, id).unwrap();
+            let mut recorder = ductus_audio::Recorder::create(Path::new(&file), 48_000).unwrap();
+            recorder.push(&vec![0.1; samples]).unwrap();
+            // Never finished.
+            std::mem::forget(recorder);
+        };
+        record(&handle, &page, 20_261_229_094_500, 100_000);
+        let renamed = handle.rename(&page, "Lecture").unwrap();
+        handle.note_recording(&renamed, 20_261_229_094_500).unwrap();
+        record(&handle, "deleted", 20_261_229_100_000, 100_000);
+        record(&handle, &renamed, 20_261_229_110_000, 10);
+        let left = handle.unfinished_recordings();
+        assert_eq!(left.len(), 3);
+        let kept: Vec<String> = left
+            .into_iter()
+            .map(|id| handle.keep_recording(id, "Recording", &canvas).unwrap())
+            .collect();
+        assert_eq!(kept, [&*renamed, "Recording", ""]);
+        assert!(handle.unfinished_recordings().is_empty());
+        assert_eq!(handle.recordings(&renamed), [20_261_229_094_500]);
+        assert_eq!(handle.recordings("Recording"), [20_261_229_100_000]);
+        let file = handle.recording_file(&renamed, 20_261_229_094_500);
+        assert_eq!(
+            ductus_audio::Player::open(Path::new(&file), 48_000)
+                .unwrap()
+                .length(),
+            1993
+        );
     }
 
     #[test]

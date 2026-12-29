@@ -21,6 +21,8 @@ ColumnLayout {
     readonly property bool active: AppController.canvas === pane.canvas
     readonly property var pages: active ? AppController.openPages : AppController.otherPages
     readonly property string page: active ? AppController.currentPage : AppController.otherPage
+    /// The height its recording bar takes at the bottom.
+    readonly property real barHeight: soundBar.visible ? soundBar.height + 10 : 0
     /// Room the selection bar leaves for the pen bar.
     property real leftInset: 8
     property real rightInset: 8
@@ -147,6 +149,19 @@ ColumnLayout {
                 leftInset: pane.leftInset
                 rightInset: pane.rightInset
                 onSearchRequested: (text) => pane.searchRequested(text)
+            }
+
+            SoundBar {
+                id: soundBar
+                objectName: pane.active ? "soundBar" : ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                // Above the presenting bar.
+                anchors.bottomMargin: pane.window.presenting ? 64 : 10
+                canvas: pane.canvas
+                page: pane.page
+                active: pane.active
+                onPageRequested: (path) => AppController.openPage(path)
             }
 
             // In a split, the half the ribbon and keys act on.

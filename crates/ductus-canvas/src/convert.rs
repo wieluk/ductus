@@ -58,15 +58,17 @@ impl Canvas {
                 _ if covered => BESIDE,
                 _ => 0.0,
             };
-            missing.push(item.to_item().moved(step, step));
+            let moment = other.moment(item.id());
+            missing.push((item.to_item().moved(step, step), moment));
         }
         if missing.is_empty() {
             return 0;
         }
         let items: Vec<Item> = missing
             .into_iter()
-            .map(|item| {
+            .map(|(item, moment)| {
                 let id = self.doc.alloc_id();
+                self.doc.set_moment(id, moment);
                 item.with_id(id)
             })
             .collect();

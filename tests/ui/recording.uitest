@@ -1,0 +1,73 @@
+# Recording while writing: played back, the page shows the ink as it was written.
+# The sound is a test tone, and nothing is heard. The number is when the recording starts.
+# env: DUCTUS_FAKE_SOUND=20261229101500
+size 1280 800
+pen p=0.6 400,250 600,250
+click-item tab_insert
+expect-hidden insertPlayRecording
+click-item insertRecording
+expect-prop soundBar recording true
+expect-prop insertRecording enabled false
+wait 1500
+pen p=0.6 400,350 600,350
+wait 1500
+shot recording
+# Nothing is recorded in a pause.
+click-item recordingPause
+wait 1000
+click-item recordingPause
+pen p=0.6 400,450 600,450
+wait 500
+click-item recordingStop
+expect-hidden soundBar
+expect-file My Notebook/First page.assets/recording-20261229101500.ogg
+expect-in-file My Notebook/First page.svg | dx:at="20261229101500,
+# It starts with what was there before it.
+click-item insertPlayRecording
+expect-prop soundBar player true
+click-item playerPlay
+expect-prop playerPlay iconName play
+click-item playerSpeed
+click-item speed_2
+expect-text playerSpeed 2
+click-item playerBack
+expect-text playerTime 0:00
+shot start
+key Ctrl+A
+expect-prop canvas selectionCount 1
+key Escape
+# To the end by itself.
+click-item playerPlay
+wait 3500
+expect-prop playerPlay iconName play
+shot end
+key Ctrl+A
+expect-prop canvas selectionCount 3
+key Escape
+# A tap on ink goes to when it was written.
+click-item playerBack
+click-item tab_draw
+click-item toolHand
+key Escape
+click-item playerForward
+click 500,350
+expect-text playerTime 0:00
+click-item playerPlay
+wait 1200
+click-item playerPlay
+shot middle
+# Another page and back: the whole page shows again.
+click-item playerClose
+expect-hidden soundBar
+key Ctrl+A
+expect-prop canvas selectionCount 3
+key Escape
+click-item tab_insert
+click-item insertPlayRecording
+click-item playerMore
+shot menu
+click-item recordingDelete
+click-item confirmDeleteRecording
+expect-no-file My Notebook/First page.assets/recording-20261229101500.ogg
+expect-hidden insertPlayRecording
+expect-hidden soundBar

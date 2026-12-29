@@ -105,6 +105,13 @@ pub mod qobject {
         scale: f64,
     }
 
+    /// When ink was written: how far into which recording; `recording` 0 if during none.
+    #[derive(Debug, Default)]
+    struct WrittenAt {
+        recording: u64,
+        ms: u32,
+    }
+
     /// Where a link leads: `kind` "page", "missing" (with `trash_id`, if it is there), "web"
     /// (`path` is the address) or "" for nowhere; `sheet` -1: no page of a PDF named.
     #[derive(Debug, Default)]
@@ -314,6 +321,27 @@ pub mod qobject {
     }
 
     extern "Rust" {
+        type RecorderHandle;
+        /// `rate`: samples a second of what is pushed.
+        fn create_recorder(path: &str, rate: u32) -> Result<Box<RecorderHandle>>;
+        fn push(self: &mut RecorderHandle, samples: &[f32]) -> Result<()>;
+        fn millis(self: &RecorderHandle) -> u64;
+        fn level(self: &RecorderHandle) -> f32;
+        fn finish_recorder(recorder: Box<RecorderHandle>) -> Result<()>;
+
+        type PlayerHandle;
+        /// `rate`: samples a second of what `read` gives.
+        fn open_player(path: &str, rate: u32) -> Result<Box<PlayerHandle>>;
+        fn length(self: &PlayerHandle) -> u64;
+        fn position(self: &PlayerHandle) -> u64;
+        fn seek(self: &mut PlayerHandle, ms: u64) -> Result<()>;
+        fn set_speed(self: &mut PlayerHandle, speed: f64) -> Result<()>;
+        fn set_improved(self: &mut PlayerHandle, on: bool) -> Result<()>;
+        /// How many samples there were; 0 at the end.
+        fn read(self: &mut PlayerHandle, out: &mut [f32]) -> Result<usize>;
+    }
+
+    extern "Rust" {
         type UpdateHandle;
         fn open_updater() -> Box<UpdateHandle>;
         fn update_is_newer(latest: &str, current: &str) -> bool;
@@ -514,6 +542,23 @@ pub mod qobject {
             h: f64,
             lang: &str,
         ) -> Result<bool>;
+        /// Where to record for a page: a file outside the library, so that sync tools leave it
+        /// alone until it is finished.
+        fn begin_recording(self: &LibraryHandle, page: &str, id: u64) -> Result<String>;
+        /// The page being recorded was renamed or moved.
+        fn note_recording(self: &LibraryHandle, page: &str, id: u64) -> Result<()>;
+        /// Moves a finished recording to its page, which it returns; "" if there was no sound.
+        fn keep_recording(
+            self: &mut LibraryHandle,
+            id: u64,
+            name: &str,
+            like: &CanvasEngine,
+        ) -> Result<String>;
+        /// Those a crash left behind.
+        fn unfinished_recordings(self: &LibraryHandle) -> Vec<u64>;
+        fn recordings(self: &LibraryHandle, page: &str) -> Vec<u64>;
+        fn recording_file(self: &LibraryHandle, page: &str, id: u64) -> String;
+        fn remove_recording(self: &LibraryHandle, page: &str, id: u64) -> Result<()>;
         /// Saves what was read into `parent` as `name`; a taken name gets a number.
         fn finish_import(
             self: &mut LibraryHandle,
@@ -614,6 +659,16 @@ pub mod qobject {
             length: f64,
             width: f64,
         );
+
+        /// How far the recording of this page is; `recording` 0 when there is none.
+        fn set_recording_time(self: &mut CanvasEngine, recording: u64, ms: u32);
+        /// A text box is being started: it belongs to what is said now.
+        fn begin_typing(self: &mut CanvasEngine);
+        /// Shows the page as it was then, or as it is with `recording` 0.
+        fn set_replay(self: &mut CanvasEngine, recording: u64, ms: u32);
+        /// Scrolls to what was being written, if it is out of sight.
+        fn follow_replay(self: &mut CanvasEngine) -> bool;
+        fn moment_at(self: &CanvasEngine, x: f64, y: f64) -> WrittenAt;
 
         /// `tool`: 0 = pen, 1 = highlighter, 2 = eraser, 3 = lasso, 4 = hand, 5 = space.
         fn set_tool(self: &mut CanvasEngine, tool: u8);
@@ -766,5 +821,8 @@ pub use crate::models::{
 };
 pub use crate::recognize::{RecognitionHandle, open_recognizer};
 pub use crate::search::{SearchHandle, open_search};
+pub use crate::sound::{
+    PlayerHandle, RecorderHandle, create_recorder, finish_recorder, open_player,
+};
 pub use crate::update::{UpdateHandle, open_updater, update_is_newer};
 pub use ductus_hwr::set_processor_share;

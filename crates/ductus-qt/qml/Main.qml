@@ -755,8 +755,8 @@ ApplicationWindow {
                     }
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    // Above the presenting bar.
-                    anchors.bottomMargin: window.presenting ? 68 : 24
+                    // Above the presenting bar and a recording's.
+                    anchors.bottomMargin: (window.presenting ? 68 : 24) + Math.max(paneA.barHeight, paneB.barHeight)
                 }
             }
         }

@@ -70,10 +70,12 @@ fn sample_ink(page: usize) -> Vec<PageInk> {
         PageInk {
             page,
             stroke: stroke(&line, Tool::Pen, true),
+            at: "20261229094500,83200".parse().ok(),
         },
         PageInk {
             page,
             stroke: stroke(&[(100.0, 450.0), (300.0, 450.0)], Tool::Highlighter, false),
+            at: None,
         },
     ]
 }
@@ -137,6 +139,8 @@ fn ink_round_trips_through_the_pdf() {
     assert_eq!(pen.stroke.points.len(), 21);
     assert!((pen.stroke.points[5].x - 150.0).abs() < 0.01);
     assert_eq!(pen.stroke.points[5].tilt_x, 0.5);
+    assert_eq!(pen.at, sample_ink(1)[0].at);
+    assert!(pen.at.is_some());
     assert!((pen.stroke.style.color.b - 0.9).abs() < 0.01);
     let marker = back
         .iter()
@@ -347,6 +351,7 @@ fn turned_objects_come_back_and_show_turned() {
                 _ => Default::default(),
             },
             item,
+            at: None,
         });
         let saved = write_all(&pdf, &[], &objects, &[], &[]).unwrap();
         let angle = |o: &PlacedObject| o.item.as_ref().placement().map(|(_, angle)| angle);
@@ -422,6 +427,7 @@ fn other_readers_show_text_formulas_and_pictures() {
             _ => Default::default(),
         },
         item,
+        at: None,
     });
     let pdf = make_pdf(&[(595.0, 842.0, 0)]);
     // Rendered at one pixel per document unit.

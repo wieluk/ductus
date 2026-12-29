@@ -1,6 +1,6 @@
 use crate::ffi::qobject::{
     BookmarkRow, ContentsRow, LineJob, PointerSample, PrintoutState, SelectionPicture,
-    SheetPicture, TextRow, TileInfo,
+    SheetPicture, TextRow, TileInfo, WrittenAt,
 };
 use crate::worker::{guarded, thread};
 use ductus_canvas::{
@@ -8,8 +8,8 @@ use ductus_canvas::{
     ToolMode,
 };
 use ductus_core::{
-    ItemRef, Orientation, PageKind, PageSettings, PaperSize, PatternStyle, Rgba, Stroke, StrokeId,
-    TextBox,
+    ItemRef, Moment, Orientation, PageKind, PageSettings, PaperSize, PatternStyle, Rgba, Stroke,
+    StrokeId, TextBox,
 };
 use kurbo::{Point, Rect, Vec2};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -50,6 +50,37 @@ fn render_printout(pdf: Vec<u8>) -> Printout {
         }
     }
     Ok((pages, sizes.len()))
+}
+
+impl CanvasEngine {
+    /// `recording` 0: nothing is being recorded.
+    pub fn set_recording_time(&mut self, recording: u64, ms: u32) {
+        let at = Moment { recording, ms };
+        self.0.set_recording_time((recording != 0).then_some(at));
+    }
+
+    pub fn begin_typing(&mut self) {
+        self.0.begin_typing();
+    }
+
+    /// `recording` 0: the page as it is.
+    pub fn set_replay(&mut self, recording: u64, ms: u32) {
+        let at = Moment { recording, ms };
+        self.0.set_replay((recording != 0).then_some(at));
+    }
+
+    pub fn follow_replay(&mut self) -> bool {
+        self.0.follow_replay()
+    }
+
+    pub fn moment_at(&self, x: f64, y: f64) -> WrittenAt {
+        let at = self.0.view().to_doc(Point::new(x, y));
+        let moment = self.0.moment_at(at);
+        moment.map_or(WrittenAt::default(), |m| WrittenAt {
+            recording: m.recording,
+            ms: m.ms,
+        })
+    }
 }
 
 pub fn dark_page_color(rgb: u32) -> u32 {

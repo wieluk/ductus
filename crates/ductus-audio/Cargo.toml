@@ -1,0 +1,18 @@
+[package]
+name = "ductus-audio"
+description = "Sound recorded with a page: Ogg Opus files, made easier to follow when they are played"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+nnnoiseless = { version = "0.5.2", default-features = false }
+ogg = "0.9.2"
+ropus = "0.14.0"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

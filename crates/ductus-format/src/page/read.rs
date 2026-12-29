@@ -7,7 +7,7 @@ use super::{
 use crate::Error;
 use base64::Engine as _;
 use ductus_core::{
-    Bookmark, Document, Image, InkPoint, Item, LinePattern, MathBox, Orientation, PageKind,
+    Bookmark, Document, Image, InkPoint, Item, LinePattern, MathBox, Moment, Orientation, PageKind,
     PageSettings, PaperSize, PatternStyle, Png, Rgba, Stroke, StrokeId, StrokeStyle, TextBox, Tool,
 };
 use quick_xml::NsReader;
@@ -231,7 +231,7 @@ pub fn read_page(svg: &str) -> Result<PageFile, Error> {
     let mut reader = NsReader::from_str(svg);
     let mut root = None;
     // In file order, which is the stacking order.
-    let mut items: Vec<Item> = Vec::new();
+    let mut items: Vec<(Item, Option<Moment>)> = Vec::new();
     let mut recognized = Vec::new();
     let mut bookmarks = Vec::new();
     let mut pictures = BTreeMap::new();
@@ -247,12 +247,13 @@ pub fn read_page(svg: &str) -> Result<PageFile, Error> {
             continue;
         }
         let mut dx = Attributes::read(&reader, element)?;
+        let at: Option<Moment> = dx.parse("at");
         match local.as_ref() {
             "svg" if root.is_none() => {
                 check_version(&dx)?;
                 root = Some(dx);
             }
-            "path" => items.extend(dx.stroke()?.map(Item::Stroke)),
+            "path" => items.extend(dx.stroke()?.map(|i| (Item::Stroke(i), at))),
             "text" if matches!(event, Event::Start(_)) => {
                 let Some(key) = dx.take("key") else { continue };
                 let raw = reader.read_text(element.name())?;
@@ -271,13 +272,13 @@ pub fn read_page(svg: &str) -> Result<PageFile, Error> {
                     let title = title.to_owned();
                     bookmarks.push(Bookmark { x, y, title });
                 } else {
-                    items.extend(dx.math().map(Item::Math));
+                    items.extend(dx.math().map(|i| (Item::Math(i), at)));
                 }
             }
-            "foreignObject" => items.extend(dx.text().map(Item::Text)),
+            "foreignObject" => items.extend(dx.text().map(|i| (Item::Text(i), at))),
             "image" => {
                 pictures.extend(dx.picture());
-                items.extend(dx.image().map(Item::Image));
+                items.extend(dx.image().map(|i| (Item::Image(i), at)));
             }
             _ => {}
         }
@@ -288,7 +289,7 @@ pub fn read_page(svg: &str) -> Result<PageFile, Error> {
     // is a file next to it, so neither may be a path.
     let id = root.get("id").filter(|id| crate::is_page_id(id));
     let pdf = root.get("pdf").filter(|p| is_plain_file_name(p));
-    let mut document = Document::with_items(settings, items);
+    let mut document = Document::with_timed_items(settings, items);
     document.set_pdf_sheets(root.sheets());
     document.set_bookmarks(bookmarks);
     Ok(PageFile {

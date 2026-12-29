@@ -11,6 +11,7 @@ QtObject {
         search: "notebooks#search",
         shapes: "writing#shapes",
         formulas: "writing#formulas",
+        recordings: "writing#recordings",
         pen: "writing#pressure-and-smoothing",
         penButtons: "writing#pen-buttons",
         touch: "writing#touch",

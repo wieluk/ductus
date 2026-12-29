@@ -15,6 +15,7 @@ mod recognize;
 mod saver;
 mod scans;
 mod search;
+mod sound;
 mod update;
 mod worker;
 

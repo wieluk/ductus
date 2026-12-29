@@ -18,6 +18,7 @@ path = "src/main.rs"
 test-hooks = []
 
 [dependencies]
+ductus-audio.workspace = true
 ductus-core.workspace = true
 ductus-canvas.workspace = true
 ductus-format.workspace = true

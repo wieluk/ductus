@@ -772,7 +772,7 @@ impl Library {
     ) -> Result<(), Error> {
         let mut parts = vec![(from.to_owned(), to.to_owned())];
         let assets = self.assets_dir(from_rel);
-        if kind == NodeKind::Page && assets.is_dir() {
+        if matches!(kind, NodeKind::Page | NodeKind::Pdf) && assets.is_dir() {
             parts.push((assets, self.assets_dir(to_rel)));
         }
         for pdf in self.pdfs_at(from_rel, kind) {
@@ -1170,6 +1170,7 @@ fn history_files(dir: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(files.into_iter().map(|(_, p)| p).collect())
 }
 
+mod recordings;
 mod trash;
 mod versions;
 pub use trash::TrashEntry;

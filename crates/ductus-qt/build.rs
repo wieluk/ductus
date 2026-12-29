@@ -10,6 +10,7 @@ fn main() {
         .qt_module("QuickControls2")
         .qt_module("Svg")
         .qt_module("Network")
+        .qt_module("Multimedia")
         .qt_module("Widgets")
         .files(["src/ffi.rs"])
         .cpp_files([
@@ -18,6 +19,10 @@ fn main() {
             "cpp/inkcanvas.cpp",
             "cpp/appcontroller.h",
             "cpp/appcontroller.cpp",
+            "cpp/soundnotes.h",
+            "cpp/soundnotes.cpp",
+            "cpp/soundworker.h",
+            "cpp/soundworker.cpp",
             "cpp/notebookmodel.h",
             "cpp/notebookmodel.cpp",
             "cpp/textformatter.h",
