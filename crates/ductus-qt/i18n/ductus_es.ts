@@ -772,18 +772,6 @@ Tus cambios siguen en la página abierta. Comprueba que la carpeta existe y se p
         <translation>Descartar cambios</translation>
     </message>
     <message>
-        <source>Run “%1”?</source>
-        <translation>¿Ejecutar «%1»?</translation>
-    </message>
-    <message>
-        <source>This file is a program or script. Run it only if you trust where it came from.</source>
-        <translation>Este archivo es un programa o un script. Ejecútalo solo si confías en su procedencia.</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>Ejecutar</translation>
-    </message>
-    <message>
         <source>Open this address in the browser?</source>
         <translation>¿Abrir esta dirección en el navegador?</translation>
     </message>
@@ -842,6 +830,14 @@ Tus cambios siguen en la página abierta. Comprueba que la carpeta existe y se p
     <message>
         <source>Delete</source>
         <translation>Eliminar</translation>
+    </message>
+    <message>
+        <source>Open “%1”?</source>
+        <translation>¿Abrir «%1»?</translation>
+    </message>
+    <message>
+        <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
+        <translation>Ductus no conoce este tipo de archivo. Puede ser un programa: ábrelo solo si confías en su origen.</translation>
     </message>
 </context>
 <context>
@@ -2883,6 +2879,10 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
     <message>
         <source>When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.</source>
         <translation>Al iniciar Ductus y una vez al día, ofreciendo cada versión nueva una vez. Pregunta a GitHub por la última publicación; no se envía nada más.</translation>
+    </message>
+    <message>
+        <source>Windows also reports the second side button of many pens as this.</source>
+        <translation>Windows también comunica como este el segundo botón lateral de muchos lápices.</translation>
     </message>
 </context>
 <context>

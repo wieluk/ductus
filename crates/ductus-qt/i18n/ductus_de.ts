@@ -772,18 +772,6 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
         <translation>Änderungen verwerfen</translation>
     </message>
     <message>
-        <source>Run “%1”?</source>
-        <translation>„%1“ ausführen?</translation>
-    </message>
-    <message>
-        <source>This file is a program or script. Run it only if you trust where it came from.</source>
-        <translation>Diese Datei ist ein Programm oder Skript. Führe sie nur aus, wenn du ihrer Herkunft vertraust.</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>Ausführen</translation>
-    </message>
-    <message>
         <source>Open this address in the browser?</source>
         <translation>Diese Adresse im Browser öffnen?</translation>
     </message>
@@ -842,6 +830,14 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
     <message>
         <source>Delete</source>
         <translation>Löschen</translation>
+    </message>
+    <message>
+        <source>Open “%1”?</source>
+        <translation>„%1“ öffnen?</translation>
+    </message>
+    <message>
+        <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
+        <translation>Ductus kennt diese Art von Datei nicht. Sie kann ein Programm sein: Öffne sie nur, wenn du ihrer Herkunft vertraust.</translation>
     </message>
 </context>
 <context>
@@ -2883,6 +2879,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.</source>
         <translation>Beim Start von Ductus und einmal am Tag; jede neue Version wird einmal angeboten. Fragt GitHub nach dem neuesten Release; sonst wird nichts gesendet.</translation>
+    </message>
+    <message>
+        <source>Windows also reports the second side button of many pens as this.</source>
+        <translation>Windows meldet auch die zweite Seitentaste vieler Stifte als dieses.</translation>
     </message>
 </context>
 <context>

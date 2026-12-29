@@ -772,18 +772,6 @@ Vos modifications sont toujours sur la page ouverte. Vérifiez que le dossier ex
         <translation>Abandonner les modifications</translation>
     </message>
     <message>
-        <source>Run “%1”?</source>
-        <translation>Exécuter « %1 » ?</translation>
-    </message>
-    <message>
-        <source>This file is a program or script. Run it only if you trust where it came from.</source>
-        <translation>Ce fichier est un programme ou un script. Exécutez-le uniquement si vous faites confiance à sa provenance.</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>Exécuter</translation>
-    </message>
-    <message>
         <source>Open this address in the browser?</source>
         <translation>Ouvrir cette adresse dans le navigateur ?</translation>
     </message>
@@ -842,6 +830,14 @@ Vos modifications sont toujours sur la page ouverte. Vérifiez que le dossier ex
     <message>
         <source>Delete</source>
         <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Open “%1”?</source>
+        <translation>Ouvrir « %1 » ?</translation>
+    </message>
+    <message>
+        <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
+        <translation>Ductus ne connaît pas ce type de fichier. C&apos;est peut-être un programme : ne l&apos;ouvrez que si vous faites confiance à sa provenance.</translation>
     </message>
 </context>
 <context>
@@ -2883,6 +2879,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.</source>
         <translation>Au démarrage de Ductus et une fois par jour, en proposant chaque nouvelle version une fois. Demande à GitHub la dernière publication ; rien d’autre n’est envoyé.</translation>
+    </message>
+    <message>
+        <source>Windows also reports the second side button of many pens as this.</source>
+        <translation>Windows signale aussi ainsi le second bouton latéral de nombreux stylets.</translation>
     </message>
 </context>
 <context>

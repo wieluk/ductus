@@ -766,18 +766,6 @@ Your changes are still on the open page. Check that the folder is there and can 
         <translation>変更を破棄</translation>
     </message>
     <message>
-        <source>Run “%1”?</source>
-        <translation>「%1」を実行しますか？</translation>
-    </message>
-    <message>
-        <source>This file is a program or script. Run it only if you trust where it came from.</source>
-        <translation>このファイルはプログラムまたはスクリプトです。入手元を信頼できる場合にのみ実行してください。</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>実行</translation>
-    </message>
-    <message>
         <source>Open this address in the browser?</source>
         <translation>このアドレスをブラウザーで開きますか？</translation>
     </message>
@@ -836,6 +824,14 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Delete</source>
         <translation>削除</translation>
+    </message>
+    <message>
+        <source>Open “%1”?</source>
+        <translation>「%1」を開きますか？</translation>
+    </message>
+    <message>
+        <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
+        <translation>この種類のファイルはDuctusには不明です。プログラムの可能性があります。出所を信頼できる場合だけ開いてください。</translation>
     </message>
 </context>
 <context>
@@ -2876,6 +2872,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.</source>
         <translation>Ductus の起動時と 1 日 1 回、新しいバージョンをそれぞれ 1 回だけ案内します。GitHub に最新リリースを問い合わせるだけで、ほかには何も送信しません。</translation>
+    </message>
+    <message>
+        <source>Windows also reports the second side button of many pens as this.</source>
+        <translation>Windowsは多くのペンの2つ目のサイドボタンもこれとして報告します。</translation>
     </message>
 </context>
 <context>

@@ -1007,10 +1007,11 @@ ApplicationWindow {
         property string path
         property string name
 
-        title: qsTr("Run \u201c%1\u201d?").arg(name)
-        message: qsTr("This file is a program or script. Run it only if you trust where it came from.")
-        acceptText: qsTr("Run")
+        title: qsTr("Open \u201c%1\u201d?").arg(name)
+        message: qsTr("Ductus doesn't know this kind of file. It may be a program: open it only if you trust where it came from.")
+        acceptText: qsTr("Open")
         destructive: true
+        acceptButton.objectName: "confirmOpenProgram"
         onAccepted: AppController.openExternally(path, true)
     }
 

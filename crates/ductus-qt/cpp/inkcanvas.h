@@ -154,6 +154,7 @@ class InkCanvas : public QQuickItem
     Q_PROPERTY(int eraserEndTool READ eraserEndTool WRITE setEraserEndTool NOTIFY inputSettingsChanged)
     /// A side button's click switches to its tool and the next click back, instead of standing in
     /// while held.
+    Q_PROPERTY(bool hasSecondPenButton READ hasSecondPenButton CONSTANT)
     Q_PROPERTY(bool penButtonsSwitch READ penButtonsSwitch WRITE setPenButtonsSwitch NOTIFY inputSettingsChanged)
     Q_PROPERTY(bool penTipVisible READ penTipVisible WRITE setPenTipVisible NOTIFY inputSettingsChanged)
     /// Radius of the pen-tip dot in logical pixels.
@@ -229,6 +230,8 @@ public:
     void setPenButtonTool(int tool) { setPenButtonTool(0, tool); }
     void setPenButton2Tool(int tool) { setPenButtonTool(1, tool); }
     void setEraserEndTool(int tool) { setPenButtonTool(2, tool); }
+    /// Whether the system tells a second side button from the first.
+    bool hasSecondPenButton() const;
     bool penButtonsSwitch() const { return m_penButtonsSwitch; }
     void setPenButtonsSwitch(bool on);
     bool penTipVisible() const { return m_penTipVisible; }

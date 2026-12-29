@@ -448,6 +448,8 @@ Dialog {
                 }
                 PenButton {
                     objectName: "penButton2"
+                    // Windows has one side button; pens with two mostly report the other as the eraser end.
+                    visible: dialog.canvas.hasSecondPenButton
                     label: qsTr("Second side button")
                     hint: qsTr("On pens with two, the one farther from the tip.")
                     key: "penButton2Tool"
@@ -455,6 +457,7 @@ Dialog {
                 PenButton {
                     objectName: "eraserEnd"
                     label: qsTr("Eraser end")
+                    hint: dialog.canvas.hasSecondPenButton ? "" : qsTr("Windows also reports the second side button of many pens as this.")
                     key: "eraserEndTool"
                 }
 

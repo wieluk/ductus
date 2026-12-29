@@ -766,18 +766,6 @@ Your changes are still on the open page. Check that the folder is there and can 
         <translation>放弃更改</translation>
     </message>
     <message>
-        <source>Run “%1”?</source>
-        <translation>运行“%1”？</translation>
-    </message>
-    <message>
-        <source>This file is a program or script. Run it only if you trust where it came from.</source>
-        <translation>此文件是程序或脚本。只有在信任其来源时才运行它。</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>运行</translation>
-    </message>
-    <message>
         <source>Open this address in the browser?</source>
         <translation>在浏览器中打开此地址？</translation>
     </message>
@@ -836,6 +824,14 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Delete</source>
         <translation>删除</translation>
+    </message>
+    <message>
+        <source>Open “%1”?</source>
+        <translation>打开“%1”？</translation>
+    </message>
+    <message>
+        <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
+        <translation>Ductus 不认识这种文件。它可能是程序：仅在信任其来源时打开。</translation>
     </message>
 </context>
 <context>
@@ -2876,6 +2872,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.</source>
         <translation>在 Ductus 启动时及每天一次检查，每个新版本只提示一次。仅向 GitHub 查询最新发布版本，不会发送其他内容。</translation>
+    </message>
+    <message>
+        <source>Windows also reports the second side button of many pens as this.</source>
+        <translation>Windows 也会把许多笔的第二个侧键报告为此项。</translation>
     </message>
 </context>
 <context>

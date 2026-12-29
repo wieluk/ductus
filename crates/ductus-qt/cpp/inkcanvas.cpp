@@ -172,13 +172,20 @@ QTabletEvent tabletMoveFrom(const QTabletEvent *event)
 }
 #endif
 
+#ifdef Q_OS_WIN
+// UI tests run offscreen, without the native messages.
+bool nativePen()
+{
+    static const bool native = QGuiApplication::platformName() == u"windows";
+    return native;
+}
+#endif
+
 // The side buttons held, from Qt's own button bits except on Windows (see WinPen::barrelHeld).
 Qt::MouseButtons sideButtons(const QTabletEvent *event)
 {
 #ifdef Q_OS_WIN
-    // UI tests run offscreen, without the native messages.
-    static const bool native = QGuiApplication::platformName() == u"windows";
-    if (native)
+    if (nativePen())
         return WinPen::barrelHeld() ? Qt::RightButton : Qt::NoButton;
 #endif
     return event->buttons() & (firstPenButton() | secondPenButton());
@@ -1740,6 +1747,15 @@ int InkCanvas::heldPenButton(const QTabletEvent *event) const
     if (side & secondPenButton())
         return 1;
     return -1;
+}
+
+bool InkCanvas::hasSecondPenButton() const
+{
+#ifdef Q_OS_WIN
+    return !nativePen();
+#else
+    return true;
+#endif
 }
 
 InkCanvas::Tool InkCanvas::penTool(const QTabletEvent *event) const

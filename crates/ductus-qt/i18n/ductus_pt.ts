@@ -772,18 +772,6 @@ As suas alterações continuam na página aberta. Verifique se a pasta existe e 
         <translation>Descartar alterações</translation>
     </message>
     <message>
-        <source>Run “%1”?</source>
-        <translation>Executar “%1”?</translation>
-    </message>
-    <message>
-        <source>This file is a program or script. Run it only if you trust where it came from.</source>
-        <translation>Este arquivo é um programa ou script. Execute-o somente se você confiar na origem dele.</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>Executar</translation>
-    </message>
-    <message>
         <source>Open this address in the browser?</source>
         <translation>Abrir este endereço no navegador?</translation>
     </message>
@@ -842,6 +830,14 @@ As suas alterações continuam na página aberta. Verifique se a pasta existe e 
     <message>
         <source>Delete</source>
         <translation>Excluir</translation>
+    </message>
+    <message>
+        <source>Open “%1”?</source>
+        <translation>Abrir “%1”?</translation>
+    </message>
+    <message>
+        <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
+        <translation>O Ductus não conhece este tipo de arquivo. Pode ser um programa: abra-o só se confiar na origem.</translation>
     </message>
 </context>
 <context>
@@ -2883,6 +2879,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.</source>
         <translation>Quando o Ductus inicia e uma vez por dia, oferecendo cada nova versão uma vez. Pergunta ao GitHub pelo lançamento mais recente; nada mais é enviado.</translation>
+    </message>
+    <message>
+        <source>Windows also reports the second side button of many pens as this.</source>
+        <translation>O Windows também informa assim o segundo botão lateral de muitas canetas.</translation>
     </message>
 </context>
 <context>

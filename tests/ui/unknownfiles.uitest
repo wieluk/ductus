@@ -1,0 +1,20 @@
+# Only known kinds of documents open without a question.
+size 1280 800
+put-file tests/fixtures/scan.pdf | Uni/setup.msix
+put-file tests/fixtures/scan.pdf | Uni/run
+wait 600
+click-item viewFolders
+click-item treeFilter
+click-item filterOther
+key Escape
+click-item row_Uni
+right-click-item row_Uni/setup.msix
+click-item menuOpenExternally
+expect-text confirmOpenProgram Open
+shot asks
+key Escape
+expect-hidden confirmOpenProgram
+right-click-item row_Uni/run
+click-item menuOpenExternally
+expect-text confirmOpenProgram Open
+key Escape

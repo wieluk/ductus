@@ -778,18 +778,6 @@ Your changes are still on the open page. Check that the folder is there and can 
         <translation>Отменить изменения</translation>
     </message>
     <message>
-        <source>Run “%1”?</source>
-        <translation>Запустить «%1»?</translation>
-    </message>
-    <message>
-        <source>This file is a program or script. Run it only if you trust where it came from.</source>
-        <translation>Этот файл — программа или скрипт. Запускайте его, только если доверяете его источнику.</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>Запустить</translation>
-    </message>
-    <message>
         <source>Open this address in the browser?</source>
         <translation>Открыть этот адрес в браузере?</translation>
     </message>
@@ -848,6 +836,14 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Delete</source>
         <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Open “%1”?</source>
+        <translation>Открыть «%1»?</translation>
+    </message>
+    <message>
+        <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
+        <translation>Ductus не знает такой тип файлов. Это может быть программа: открывайте её, только если доверяете источнику.</translation>
     </message>
 </context>
 <context>
@@ -2890,6 +2886,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.</source>
         <translation>При запуске Ductus и раз в день, предлагая каждую новую версию один раз. Запрашивает у GitHub последний выпуск; больше ничего не отправляется.</translation>
+    </message>
+    <message>
+        <source>Windows also reports the second side button of many pens as this.</source>
+        <translation>Windows сообщает так и о второй боковой кнопке многих перьев.</translation>
     </message>
 </context>
 <context>

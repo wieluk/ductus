@@ -772,18 +772,6 @@ Le modifiche sono ancora sulla pagina aperta. Controlla che la cartella esista e
         <translation>Scarta modifiche</translation>
     </message>
     <message>
-        <source>Run “%1”?</source>
-        <translation>Eseguire «%1»?</translation>
-    </message>
-    <message>
-        <source>This file is a program or script. Run it only if you trust where it came from.</source>
-        <translation>Questo file è un programma o uno script. Eseguilo solo se ti fidi della sua provenienza.</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>Esegui</translation>
-    </message>
-    <message>
         <source>Open this address in the browser?</source>
         <translation>Aprire questo indirizzo nel browser?</translation>
     </message>
@@ -842,6 +830,14 @@ Le modifiche sono ancora sulla pagina aperta. Controlla che la cartella esista e
     <message>
         <source>Delete</source>
         <translation>Elimina</translation>
+    </message>
+    <message>
+        <source>Open “%1”?</source>
+        <translation>Aprire «%1»?</translation>
+    </message>
+    <message>
+        <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
+        <translation>Ductus non conosce questo tipo di file. Potrebbe essere un programma: aprilo solo se ti fidi della sua provenienza.</translation>
     </message>
 </context>
 <context>
@@ -2883,6 +2879,10 @@ Creane uno con il pulsante + o rendi una cartella un quaderno in Cartelle.</tran
     <message>
         <source>When Ductus starts and once a day, offering each new version once. Asks GitHub for the newest release; nothing else is sent.</source>
         <translation>All’avvio di Ductus e una volta al giorno, proponendo ogni nuova versione una sola volta. Chiede a GitHub l’ultimo rilascio; non viene inviato nient’altro.</translation>
+    </message>
+    <message>
+        <source>Windows also reports the second side button of many pens as this.</source>
+        <translation>Windows segnala così anche il secondo pulsante laterale di molte penne.</translation>
     </message>
 </context>
 <context>

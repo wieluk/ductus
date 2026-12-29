@@ -1944,14 +1944,14 @@ void AppController::reveal(const QString &path)
 }
 
 namespace {
-/// Files the system would run rather than show.
-bool isRunnable(const QString &file)
+/// Documents, pictures, sound and video. Everything else asks: no list of programs is ever complete.
+bool isKnownDocument(const QString &file)
 {
     static const QStringList kinds{
-        u"exe"_s, u"com"_s, u"bat"_s, u"cmd"_s, u"scr"_s, u"pif"_s, u"msi"_s, u"msp"_s, u"lnk"_s, u"url"_s,
-        u"hta"_s, u"js"_s, u"jse"_s, u"vbs"_s, u"vbe"_s, u"wsf"_s, u"wsh"_s, u"ps1"_s, u"psm1"_s, u"reg"_s,
-        u"cpl"_s, u"jar"_s, u"appref-ms"_s, u"application"_s, u"desktop"_s, u"sh"_s, u"run"_s, u"appimage"_s,
-        u"apk"_s, u"deb"_s, u"rpm"_s, u"flatpakref"_s, u"py"_s, u"pyw"_s};
+        u"pdf"_s, u"png"_s, u"jpg"_s, u"jpeg"_s, u"gif"_s, u"webp"_s, u"bmp"_s, u"svg"_s, u"tif"_s, u"tiff"_s,
+        u"heic"_s, u"txt"_s, u"md"_s, u"csv"_s, u"tex"_s, u"bib"_s, u"doc"_s, u"docx"_s, u"odt"_s, u"rtf"_s,
+        u"xls"_s, u"xlsx"_s, u"ods"_s, u"ppt"_s, u"pptx"_s, u"odp"_s, u"epub"_s, u"mp3"_s, u"m4a"_s, u"ogg"_s,
+        u"opus"_s, u"wav"_s, u"flac"_s, u"mp4"_s, u"mkv"_s, u"webm"_s, u"mov"_s};
     return kinds.contains(QFileInfo(file).suffix().toLower());
 }
 }
@@ -1962,7 +1962,7 @@ void AppController::openExternally(const QString &path, bool confirmed)
         return;
     finishSaves();
     const QString file = toQ(library().absolute_path(toStd(path)));
-    if (!confirmed && isRunnable(file)) {
+    if (!confirmed && !isKnownDocument(file)) {
         Q_EMIT openProgramRequested(path, QFileInfo(file).fileName());
         return;
     }
