@@ -272,6 +272,13 @@
         <source>The page couldn&apos;t be shared.</source>
         <translation>Die Seite konnte nicht geteilt werden.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) added.</source>
+        <translation>
+            <numerusform>%n Seite hinzugefügt.</numerusform>
+            <numerusform>%n Seiten hinzugefügt.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppDialog</name>
@@ -882,6 +889,10 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
         <source>Pictures (*.png)</source>
         <translation>Bilder (*.png)</translation>
     </message>
+    <message>
+        <source>Insert pages of a PDF</source>
+        <translation>Seiten einer PDF einfügen</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -1437,6 +1448,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Move, rotate or delete pages</source>
         <translation>Seiten verschieben, drehen oder löschen</translation>
+    </message>
+    <message>
+        <source>Insert pages of a PDF after…</source>
+        <translation>Seiten einer PDF danach einfügen…</translation>
     </message>
 </context>
 <context>

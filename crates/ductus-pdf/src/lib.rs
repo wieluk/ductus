@@ -17,7 +17,7 @@ pub use annot::{
     Additions, PageBookmark, PageInk, PlacedObject, ReadLine, Saved, add_bookmarks, flatten,
     read_notes, read_saved, write_annotations,
 };
-pub use arrange::arrange_pages;
+pub use arrange::{append_pages, arrange_pages};
 pub use engine::{engine, pdfium_status};
 pub use export::{
     bookmarks_by_page, document_bookmarks, document_items, ink_by_page, objects_by_page,

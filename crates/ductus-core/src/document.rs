@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 /// Largest coordinate or size a file may hold; anything beyond is dropped when a page is read.
 pub const MAX_COORD: f64 = 1e6;
 pub const MAX_POINTS: usize = 100_000;
-const MAX_SHEETS: usize = 10_000;
+pub const MAX_SHEETS: usize = 10_000;
 const MAX_BOOKMARKS: usize = 10_000;
 
 fn sane(v: f64) -> bool {
@@ -441,17 +441,24 @@ impl Document {
     /// What is on sheets left out is removed. Ink and pictures turn with their sheet; text and
     /// formulas stay as they are, to be read.
     pub fn rearrange(&mut self, edits: &[SheetEdit]) {
+        self.rearrange_with(edits, &[]);
+    }
+
+    /// The same with sheets of these sizes added after the ones there, for the edits to place.
+    pub fn rearrange_with(&mut self, edits: &[SheetEdit], added: &[(f64, f64)]) {
         let old = stack_sheets(&self.pdf_sheets);
+        let known = [&self.pdf_sheets[..], added].concat();
         let sizes: Vec<(f64, f64)> = edits
             .iter()
             .map(|e| {
-                let (w, h) = self.pdf_sheets[e.from];
+                let (w, h) = known[e.from];
                 if e.turns % 2 == 1 { (h, w) } else { (w, h) }
             })
             .collect();
         let new = stack_sheets(&sizes);
         let mut moves: Vec<Option<SheetTurn>> = vec![None; old.len()];
-        for (edit, &to) in edits.iter().zip(&new).filter(|(e, _)| !e.blank) {
+        let stays = |e: &SheetEdit| !e.blank && e.from < old.len();
+        for (edit, &to) in edits.iter().zip(&new).filter(|(e, _)| stays(e)) {
             moves[edit.from] = Some(SheetTurn {
                 from: old[edit.from],
                 to,

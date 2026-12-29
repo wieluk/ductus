@@ -18,6 +18,9 @@ Rectangle {
     property int renaming: -1
     property var contents: []
 
+    /// A PDF's pages go after this one.
+    signal insertPdfRequested(int after)
+
     color: Theme.sidebar
 
     function refresh() { contents = visible ? canvas.contents() : [] }
@@ -188,6 +191,11 @@ Rectangle {
             objectName: "sheetAddBlank"
             text: qsTr("Add blank page after")
             onTriggered: panel.addBlank()
+        }
+        ArrangeItem {
+            objectName: "sheetInsertPdf"
+            text: qsTr("Insert pages of a PDF after…")
+            onTriggered: panel.insertPdfRequested(menu.last)
         }
         ArrangeItem {
             objectName: "sheetDelete"

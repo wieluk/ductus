@@ -1,0 +1,45 @@
+# The pages of another PDF go between those of the open one, with what was written on them.
+size 1300 900
+import-pdf annotate tests/fixtures/scan.pdf
+wait 500
+pen p=0.8 500,300 700,420
+wait 1500
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 500
+click-item tab_view
+click-item pagesPanelToggle
+wait 500
+pen p=0.8 500,300 700,420
+pen p=0.8 510,500 710,620
+expect-text pageCount / 3
+right-click-item sheet_0
+wait 300
+shot menu
+key Escape
+wait 300
+import-pdf between tests/fixtures/linked.pdf
+wait 900
+expect-text pageCount / 6
+expect-prop canvas currentSheet 1
+expect-pdf-pages My Notebook/lecture.pdf | 6
+expect-pdf-text My Notebook/lecture.pdf | See the proof
+shot inserted
+key Ctrl+A
+expect-prop canvas selectionCount 2
+key Escape
+key Ctrl+Z
+wait 900
+expect-text pageCount / 3
+expect-prop canvas canUndo true
+key Ctrl+Y
+wait 900
+expect-text pageCount / 6
+# The same for notes over a PDF.
+import-pdf pages tests/fixtures/lecture.pdf
+wait 600
+import-pdf between tests/fixtures/scan.pdf
+wait 900
+expect-text pageCount / 4
+key Ctrl+Z
+wait 900
+expect-text pageCount / 3

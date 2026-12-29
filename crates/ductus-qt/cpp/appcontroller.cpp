@@ -759,6 +759,24 @@ bool AppController::arrangePages(InkCanvas *canvas, const QVariantList &pages)
     return changePages([&] { library().arrange_sheets(m_active.canvas->engine(), std::move(sheets)); });
 }
 
+bool AppController::insertPdfPages(InkCanvas *canvas, const QString &fileOrUrl, int after)
+{
+    activate(canvas);
+    if (canvas != m_active.canvas || after < 0)
+        return false;
+    const QString file = readableOrError(fileOrUrl);
+    if (file.isEmpty())
+        return false;
+    int count = 0;
+    if (!changePages([&] {
+            count = int(library().insert_pdf(m_active.canvas->engine(), toStd(file), std::uint32_t(after)));
+        }))
+        return false;
+    m_active.canvas->focusSheet(after + 1);
+    Q_EMIT notice(tr("%n page(s) added.", nullptr, count));
+    return true;
+}
+
 void AppController::stepPages(InkCanvas *canvas, bool redo)
 {
     activate(canvas);

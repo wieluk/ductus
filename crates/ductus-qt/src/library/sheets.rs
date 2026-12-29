@@ -4,7 +4,7 @@ use super::{LibraryHandle, OpenKind, OpenPage, Result, is_pdf_path, pdf_error, p
 use crate::engine::CanvasEngine;
 use crate::ffi::qobject::SheetMove;
 use ductus_canvas::{Canvas, KeptPage};
-use ductus_core::{Document, InkPoint, SheetEdit};
+use ductus_core::{Document, InkPoint, Item, MAX_SHEETS, Png, SheetEdit};
 use ductus_format::{Error, RecognizedLine};
 use std::collections::{HashMap, HashSet};
 
@@ -97,6 +97,43 @@ impl SheetHistory {
     }
 }
 
+/// The pages of another PDF, which the edits number after the ones there.
+#[derive(Default)]
+struct Added {
+    /// The first of them once they are in place.
+    at: usize,
+    pdf: Vec<u8>,
+    sizes: Vec<(f64, f64)>,
+    ink: Vec<ductus_pdf::PageInk>,
+    objects: Vec<ductus_pdf::PlacedObject>,
+}
+
+impl Added {
+    fn append_to(&self, pdf: Vec<u8>) -> std::result::Result<Vec<u8>, ductus_pdf::Error> {
+        if self.sizes.is_empty() {
+            return Ok(pdf);
+        }
+        ductus_pdf::append_pages(&pdf, &self.pdf)
+    }
+
+    /// The document with its sheets arranged and what was written on the added ones, and the
+    /// pictures that needs.
+    fn place(&self, mut doc: Document, edits: &[SheetEdit]) -> (Document, HashMap<String, Png>) {
+        doc.rearrange_with(edits, &self.sizes);
+        let (mut ink, mut objects) = (self.ink.clone(), self.objects.clone());
+        ink.iter_mut().for_each(|i| i.page += self.at);
+        objects.iter_mut().for_each(|o| o.page += self.at);
+        let pictures = objects.iter().filter_map(|o| match &o.item {
+            Item::Image(image) => Some((image.source.clone(), o.png.clone())),
+            _ => None,
+        });
+        let pictures = pictures.collect();
+        // When it was written belongs to a recording that isn't here.
+        let items = ductus_pdf::document_items(doc.pdf_sheets(), ink, objects);
+        (doc.with(items.into_iter().map(|(item, _)| item)), pictures)
+    }
+}
+
 /// Lines that only moved keep the text read from them.
 fn moved_lines(
     before: &Document,
@@ -159,7 +196,37 @@ impl LibraryHandle {
             return Err(Error::Invalid("The PDF doesn't have these pages.".into()));
         }
         // Deleted pages can always be found among the versions.
-        self.rearrange(&path, canvas, &edits, kept.len() < count)
+        self.rearrange(&path, canvas, &edits, None, kept.len() < count)
+    }
+
+    /// Adds the pages of the PDF at `file` after a sheet, with what Ductus wrote on them; returns
+    /// how many they are.
+    pub fn insert_pdf(&mut self, canvas: &CanvasEngine, file: &str, after: u32) -> Result<u32> {
+        self.saver.wait();
+        let Some(path) = self.open.as_ref().map(|o| o.path.clone()) else {
+            return Ok(0);
+        };
+        let count = canvas.canvas().document().pdf_sheets().len();
+        let (saved, plain) = ductus_pdf::read_saved(std::fs::read(file)?).map_err(pdf_error)?;
+        let sizes = super::open_pdf(plain.clone())?.page_sizes().to_vec();
+        if count + sizes.len() > MAX_SHEETS {
+            return Err(Error::Invalid(format!(
+                "A page can't have more than {MAX_SHEETS} PDF pages."
+            )));
+        }
+        let at = (after as usize + 1).min(count);
+        let mut edits: Vec<SheetEdit> = (0..count).map(SheetEdit::keep).collect();
+        edits.splice(at..at, (count..count + sizes.len()).map(SheetEdit::keep));
+        let added = Added {
+            at,
+            pdf: plain,
+            ink: saved.ink,
+            objects: saved.objects,
+            sizes,
+        };
+        let pages = added.sizes.len() as u32;
+        self.rearrange(&path, canvas, &edits, Some(added), false)?;
+        Ok(pages)
     }
 
     fn rearrange(
@@ -167,10 +234,11 @@ impl LibraryHandle {
         path: &str,
         canvas: &CanvasEngine,
         edits: &[SheetEdit],
+        added: Option<Added>,
         keep_version: bool,
     ) -> Result<()> {
         let path = path.to_owned();
-        let (step, updated) = self.arranged(canvas, edits)?;
+        let (step, updated) = self.arranged(canvas, edits, added)?;
         if keep_version {
             self.library.keep_version(&path)?;
         }
@@ -190,7 +258,13 @@ impl LibraryHandle {
     }
 
     /// The page's file as it is and as it becomes.
-    fn arranged(&self, canvas: &CanvasEngine, edits: &[SheetEdit]) -> Result<(Step, Vec<u8>)> {
+    fn arranged(
+        &self,
+        canvas: &CanvasEngine,
+        edits: &[SheetEdit],
+        added: Option<Added>,
+    ) -> Result<(Step, Vec<u8>)> {
+        let added = added.unwrap_or_default();
         let Some(open) = &self.open else {
             return Err(Error::Invalid("No page is open.".into()));
         };
@@ -198,12 +272,17 @@ impl LibraryHandle {
         match &open.kind {
             OpenKind::Pdf { .. } => {
                 let mut after = doc.clone();
-                let picture = |name: &str| canvas.canvas().picture_bytes(name);
-                after.rearrange(edits);
+                let (with_items, pictures) = added.place(after, edits);
+                after = with_items;
+                let picture = |name: &str| {
+                    let there = canvas.canvas().picture_bytes(name);
+                    there.or_else(|| pictures.get(name).cloned())
+                };
                 let recognized = moved_lines(doc, &after, &open.recognized);
                 let file = self.library.read_pdf(path)?;
                 let arranged = ductus_pdf::read_saved(file.clone())
-                    .and_then(|(_, plain)| ductus_pdf::arrange_pages(&plain, edits))
+                    .and_then(|(_, plain)| added.append_to(plain))
+                    .and_then(|all| ductus_pdf::arrange_pages(&all, edits))
                     .map_err(pdf_error)?;
                 let updated = write_pdf(&arranged, &after, &recognized, &picture, &[])?;
                 let step = Step {
@@ -220,10 +299,15 @@ impl LibraryHandle {
                 let mut page = ductus_format::read_page(&String::from_utf8_lossy(&file))?;
                 page.document.set_pdf_sheets(doc.pdf_sheets().to_vec());
                 let before = page.document.clone();
-                page.document.rearrange(edits);
+                let (with_items, pictures) = added.place(page.document, edits);
+                page.document = with_items;
+                page.pictures.extend(pictures);
                 page.recognized = moved_lines(&before, &page.document, &page.recognized);
                 let source = self.library.read_page_pdf(path, name)?;
-                let arranged = ductus_pdf::arrange_pages(&source, edits).map_err(pdf_error)?;
+                let arranged = added
+                    .append_to(source)
+                    .and_then(|all| ductus_pdf::arrange_pages(&all, edits))
+                    .map_err(pdf_error)?;
                 page.pdf = Some(self.library.add_page_pdf(path, &arranged)?);
                 let step = Step {
                     file,

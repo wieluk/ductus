@@ -11,7 +11,9 @@ mod stroke;
 /// A picture's PNG bytes, shared by the canvas and the threads that write files.
 pub type Png = std::sync::Arc<[u8]>;
 
-pub use document::{Bookmark, Document, Item, ItemRef, MAX_COORD, MAX_POINTS, Moment, sane_angle};
+pub use document::{
+    Bookmark, Document, Item, ItemRef, MAX_COORD, MAX_POINTS, MAX_SHEETS, Moment, sane_angle,
+};
 pub use hash::{IMAGE_PREFIX, fnv1a, picture_name};
 pub use history::{Command, History};
 pub use libraries::library_paths;

@@ -269,6 +269,12 @@
         <source>The page couldn&apos;t be shared.</source>
         <translation>无法分享该页面。</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) added.</source>
+        <translation>
+            <numerusform>已添加 %n 页。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppDialog</name>
@@ -875,6 +881,10 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Pictures (*.png)</source>
         <translation>图片 (*.png)</translation>
     </message>
+    <message>
+        <source>Insert pages of a PDF</source>
+        <translation>插入 PDF 的页面</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -1429,6 +1439,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Move, rotate or delete pages</source>
         <translation>移动、旋转或删除页面</translation>
+    </message>
+    <message>
+        <source>Insert pages of a PDF after…</source>
+        <translation>在其后插入 PDF 的页面…</translation>
     </message>
 </context>
 <context>

@@ -314,6 +314,13 @@ public:
                 const QString file = QFileInfo(rest.section(u' ', 1)).absoluteFilePath();
                 if (canvas)
                     QMetaObject::invokeMethod(canvas, "insertPdfFile", Q_RETURN_ARG(bool, ok), Q_ARG(QString, file));
+            } else if (cmd == u"import-pdf" && args.value(0) == u"between") {
+                QQuickItem *canvas = findItem(m_window->contentItem(), u"canvas"_s);
+                const QString file = QFileInfo(rest.section(u' ', 1)).absoluteFilePath();
+                if (canvas)
+                    QMetaObject::invokeMethod(controller(), "insertPdfPages", Q_RETURN_ARG(bool, ok),
+                                              Q_ARG(InkCanvas *, qobject_cast<InkCanvas *>(canvas)), Q_ARG(QString, file),
+                                              Q_ARG(int, canvas->property("currentSheet").toInt()));
             } else if (cmd == u"import-pdf") {
                 const bool annotate = args.value(0) == u"annotate";
                 const QString file = QFileInfo(rest.section(u' ', 1)).absoluteFilePath();

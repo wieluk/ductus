@@ -272,6 +272,13 @@
         <source>The page couldn&apos;t be shared.</source>
         <translation>La page n&apos;a pas pu être partagée.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) added.</source>
+        <translation>
+            <numerusform>%n page ajoutée.</numerusform>
+            <numerusform>%n pages ajoutées.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppDialog</name>
@@ -882,6 +889,10 @@ Vos modifications sont toujours sur la page ouverte. Vérifiez que le dossier ex
         <source>Pictures (*.png)</source>
         <translation>Images (*.png)</translation>
     </message>
+    <message>
+        <source>Insert pages of a PDF</source>
+        <translation>Insérer les pages d&apos;un PDF</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -1437,6 +1448,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Move, rotate or delete pages</source>
         <translation>Déplacer, pivoter ou supprimer des pages</translation>
+    </message>
+    <message>
+        <source>Insert pages of a PDF after…</source>
+        <translation>Insérer les pages d&apos;un PDF après…</translation>
     </message>
 </context>
 <context>

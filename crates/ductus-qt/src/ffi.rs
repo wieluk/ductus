@@ -526,6 +526,14 @@ pub mod qobject {
             canvas: &CanvasEngine,
             sheets: Vec<SheetMove>,
         ) -> Result<()>;
+        /// Adds the pages of a PDF file after a sheet of the open one; returns how many. Reload
+        /// the page afterwards.
+        fn insert_pdf(
+            self: &mut LibraryHandle,
+            canvas: &CanvasEngine,
+            file: &str,
+            after: u32,
+        ) -> Result<u32>;
         /// Goes back one `arrange_sheets`, or forward again; reload the page afterwards.
         fn undo_sheets(self: &mut LibraryHandle, redo: bool) -> Result<()>;
         fn can_undo_sheets(self: &LibraryHandle) -> bool;

@@ -46,6 +46,29 @@ pub fn arrange_pages(bytes: &[u8], edits: &[SheetEdit]) -> Result<Vec<u8>, Error
     saved(&mut pdf)
 }
 
+/// The PDF with the pages of another one after its own. Everything else of it stays.
+pub fn append_pages(bytes: &[u8], other: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut pdf = lopdf::Document::load_mem(bytes)?;
+    let mut other = lopdf::Document::load_mem(other)?;
+    let mut pages = page_ids(&pdf);
+    for &page in &pages {
+        keep_inherited(&mut pdf, page)?;
+    }
+    other.renumber_objects_with(pdf.max_id + 1);
+    let added = page_ids(&other);
+    for &page in &added {
+        keep_inherited(&mut other, page)?;
+    }
+    pdf.max_id = pdf.max_id.max(other.max_id);
+    pdf.objects.extend(other.objects);
+    pages.extend(added);
+    let root = pdf.catalog()?.get(b"Pages")?.as_reference()?;
+    set_pages(&mut pdf, root, &pages)?;
+    pdf.trailer.remove(KEY_BASE);
+    pdf.prune_objects();
+    saved(&mut pdf)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,6 +100,22 @@ mod tests {
         );
         let out = arrange_pages(&pdf, &with_blank_after(2, 1)).unwrap();
         assert_eq!(geometries(&out)[2], ((842.0, 595.0), 90));
+    }
+
+    #[test]
+    fn pages_of_another_pdf_go_between() {
+        let pdf = make_pdf(&[(595.0, 842.0, 0), (400.0, 400.0, 0)]);
+        let all = append_pages(&pdf, &make_pdf(&[(300.0, 200.0, 90)])).unwrap();
+        let out = arrange_pages(&all, &[0, 2, 1].map(SheetEdit::keep)).unwrap();
+        assert_eq!(
+            geometries(&out),
+            [
+                ((595.0, 842.0), 0),
+                ((300.0, 200.0), 90),
+                ((400.0, 400.0), 0)
+            ]
+        );
+        assert!(append_pages(&pdf, b"no PDF").is_err());
     }
 
     #[test]

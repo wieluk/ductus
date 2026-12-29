@@ -275,6 +275,14 @@
         <source>The page couldn&apos;t be shared.</source>
         <translation>Не удалось поделиться страницей.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) added.</source>
+        <translation>
+            <numerusform>Добавлена %n страница.</numerusform>
+            <numerusform>Добавлены %n страницы.</numerusform>
+            <numerusform>Добавлено %n страниц.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppDialog</name>
@@ -889,6 +897,10 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Pictures (*.png)</source>
         <translation>Изображения (*.png)</translation>
     </message>
+    <message>
+        <source>Insert pages of a PDF</source>
+        <translation>Вставить страницы PDF</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -1445,6 +1457,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Move, rotate or delete pages</source>
         <translation>Переместить, повернуть или удалить страницы</translation>
+    </message>
+    <message>
+        <source>Insert pages of a PDF after…</source>
+        <translation>Вставить страницы PDF после…</translation>
     </message>
 </context>
 <context>

@@ -272,6 +272,13 @@
         <source>The page couldn&apos;t be shared.</source>
         <translation>No se pudo compartir la página.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) added.</source>
+        <translation>
+            <numerusform>%n página añadida.</numerusform>
+            <numerusform>%n páginas añadidas.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppDialog</name>
@@ -882,6 +889,10 @@ Tus cambios siguen en la página abierta. Comprueba que la carpeta existe y se p
         <source>Pictures (*.png)</source>
         <translation>Imágenes (*.png)</translation>
     </message>
+    <message>
+        <source>Insert pages of a PDF</source>
+        <translation>Insertar páginas de un PDF</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -1437,6 +1448,10 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
     <message>
         <source>Move, rotate or delete pages</source>
         <translation>Mover, girar o eliminar páginas</translation>
+    </message>
+    <message>
+        <source>Insert pages of a PDF after…</source>
+        <translation>Insertar páginas de un PDF después…</translation>
     </message>
 </context>
 <context>

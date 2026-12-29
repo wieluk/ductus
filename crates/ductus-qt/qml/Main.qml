@@ -819,6 +819,20 @@ ApplicationWindow {
         onAccepted: window.askPdfMode(selectedFile.toString())
     }
 
+    FileDialog {
+        id: insertPdfDialog
+        property InkCanvas target: null
+        property int after: 0
+        title: qsTr("Insert pages of a PDF")
+        nameFilters: [qsTr("PDF documents (*.pdf)")]
+        onAccepted: AppController.insertPdfPages(target, selectedFile.toString(), after)
+    }
+    function askInsertedPdf(target, after) {
+        insertPdfDialog.target = target
+        insertPdfDialog.after = after
+        insertPdfDialog.open()
+    }
+
     // Asked on every import: write on the PDF itself, or on a page over it.
     AppDialog {
         id: pdfModeDialog

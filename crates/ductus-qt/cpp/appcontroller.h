@@ -231,6 +231,8 @@ public:
     /// The PDF's pages in a new order: { from, turns, blank } each, where `turns` are clockwise
     /// quarter turns and a blank page is as large as page `from`. Pages left out are deleted.
     Q_INVOKABLE bool arrangePages(InkCanvas *canvas, const QVariantList &pages);
+    /// Adds a PDF's pages after a page of the open one.
+    Q_INVOKABLE bool insertPdfPages(InkCanvas *canvas, const QString &fileOrUrl, int after);
     Q_INVOKABLE QString importPdf(const QString &fileOrUrl, bool annotate, const QString &folder);
     /// Xournal++, Rnote and OneNote files or a folder of them, read in the background.
     /// Reads the file, then asks where to save it (importReady).

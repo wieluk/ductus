@@ -272,6 +272,13 @@
         <source>The page couldn&apos;t be shared.</source>
         <translation>Não foi possível compartilhar a página.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) added.</source>
+        <translation>
+            <numerusform>%n página adicionada.</numerusform>
+            <numerusform>%n páginas adicionadas.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppDialog</name>
@@ -882,6 +889,10 @@ As suas alterações continuam na página aberta. Verifique se a pasta existe e 
         <source>Pictures (*.png)</source>
         <translation>Imagens (*.png)</translation>
     </message>
+    <message>
+        <source>Insert pages of a PDF</source>
+        <translation>Inserir páginas de um PDF</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -1437,6 +1448,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Move, rotate or delete pages</source>
         <translation>Mover, girar ou excluir páginas</translation>
+    </message>
+    <message>
+        <source>Insert pages of a PDF after…</source>
+        <translation>Inserir páginas de um PDF depois…</translation>
     </message>
 </context>
 <context>

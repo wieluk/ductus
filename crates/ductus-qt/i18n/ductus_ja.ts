@@ -269,6 +269,12 @@
         <source>The page couldn&apos;t be shared.</source>
         <translation>ページを共有できませんでした。</translation>
     </message>
+    <message numerus="yes">
+        <source>%n page(s) added.</source>
+        <translation>
+            <numerusform>%nページを追加しました。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>AppDialog</name>
@@ -875,6 +881,10 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Pictures (*.png)</source>
         <translation>画像 (*.png)</translation>
     </message>
+    <message>
+        <source>Insert pages of a PDF</source>
+        <translation>PDFのページを挿入</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -1429,6 +1439,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Move, rotate or delete pages</source>
         <translation>ページを移動、回転、削除</translation>
+    </message>
+    <message>
+        <source>Insert pages of a PDF after…</source>
+        <translation>この後にPDFのページを挿入…</translation>
     </message>
 </context>
 <context>

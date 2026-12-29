@@ -210,6 +210,7 @@ ColumnLayout {
                      && (pane.canvas.sheetCount > 0 || pane.canvas.bookmarks.length > 0)
             canvas: pane.canvas
             onLeft: pane.window.penBarRight
+            onInsertPdfRequested: (after) => pane.window.askInsertedPdf(pane.canvas, after)
         }
     }
 }
