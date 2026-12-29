@@ -117,6 +117,8 @@ class InkCanvas : public QQuickItem
     Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY bookmarksChanged)
     /// The sheet in the middle of the view, from 0; -1 without sheets.
     Q_PROPERTY(int currentSheet READ currentSheet NOTIFY sheetsChanged)
+    /// The sheet a jump started from, -1 without a way back.
+    Q_PROPERTY(int sheetBefore READ sheetBefore NOTIFY sheetsChanged)
     /// The straightedge (see setRuler) is out.
     Q_PROPERTY(bool rulerVisible READ rulerVisible WRITE setRulerVisible NOTIFY rulerVisibleChanged)
     /// "endless", or a paper size name ("a4", "a5", "letter").
@@ -195,6 +197,7 @@ public:
     void setFit(int fit);
     int sheetCount() const { return m_sheetCount; }
     int currentSheet() const { return m_currentSheet; }
+    int sheetBefore() const { return m_sheetBefore; }
     QVariantList bookmarks() const { return m_bookmarks; }
     bool textSelected() const { return !m_textSelectionStart.isNull(); }
     QRectF textSelectionStart() const { return m_textSelectionStart; }
@@ -322,6 +325,10 @@ public:
     Q_INVOKABLE void cancelMath();
     void focusDocRect(const QRectF &rect);
     Q_INVOKABLE void focusSheet(int index);
+    /// The same with a way back.
+    Q_INVOKABLE void jumpToSheet(int index);
+    Q_INVOKABLE void goBack();
+    Q_INVOKABLE void stayHere();
     /// To the next page (or back); an endless page scrolls a windowful.
     Q_INVOKABLE void turnPage(int step);
     /// Shows texts whose links were changed from outside, which counts as no edit.
@@ -380,6 +387,8 @@ Q_SIGNALS:
     void textRequested(QPointF position, qint64 id);
     /// The hand tapped a text box rather than moving it.
     void textTapped(QPointF position, qint64 id);
+    /// A link of the PDF to the web.
+    void webLinkTapped(const QString &url);
     void mathRequested(QPointF position, qint64 id);
     void mathDraftChanged();
     void textCommitRequested();
@@ -435,7 +444,9 @@ private:
     QQuickItem *inputItemAt(QQuickItem *item, QPointF scenePosition) const;
     void afterEdit();
     /// A press of the hand that ends where it began.
-    void beginTap(QPointF position, bool hand);
+    void beginTap(QPointF position, Tool tool);
+    bool tapLink(QPointF position);
+    void showCursor();
     /// In a replay a tap on ink goes to when it was written; false if there is none.
     bool tapMoment(QPointF position);
     void endTap(QPointF position);
@@ -521,6 +532,9 @@ private:
     bool m_pageUndo = false;
     bool m_pageRedo = false;
     int m_currentSheet = -1;
+    int m_sheetBefore = -1;
+    bool m_linkTap = false;
+    bool m_overLink = false;
     /// Pen button, second pen button, eraser end.
     std::array<int, 3> m_penButtonTools{Eraser, Eraser, Eraser};
     bool m_penButtonsSwitch = false;

@@ -3478,4 +3478,19 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <translation>无法在此设备上播放声音。</translation>
     </message>
 </context>
+<context>
+    <name>BackBar</name>
+    <message>
+        <source>Back to page %1</source>
+        <translation>返回第 %1 页</translation>
+    </message>
+    <message>
+        <source>Back to where you jumped from (Alt+Left)</source>
+        <translation>返回跳转前的位置（Alt+左方向键）</translation>
+    </message>
+    <message>
+        <source>Stay here</source>
+        <translation>留在这里</translation>
+    </message>
+</context>
 </TS>

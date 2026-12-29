@@ -3487,4 +3487,19 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <translation>Der Ton lässt sich auf diesem Gerät nicht abspielen.</translation>
     </message>
 </context>
+<context>
+    <name>BackBar</name>
+    <message>
+        <source>Back to page %1</source>
+        <translation>Zurück zu Seite %1</translation>
+    </message>
+    <message>
+        <source>Back to where you jumped from (Alt+Left)</source>
+        <translation>Zurück zur Stelle vor dem Sprung (Alt+Links)</translation>
+    </message>
+    <message>
+        <source>Stay here</source>
+        <translation>Hier bleiben</translation>
+    </message>
+</context>
 </TS>

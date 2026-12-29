@@ -697,6 +697,16 @@ pub mod qobject {
         fn has_selection_drag(self: &CanvasEngine) -> bool;
         fn focus_rect(self: &mut CanvasEngine, x: f64, y: f64, w: f64, h: f64);
         fn focus_sheet(self: &mut CanvasEngine, index: usize);
+        /// Whether the PDF has a link there on the screen.
+        fn pdf_link_at(self: &CanvasEngine, x: f64, y: f64) -> bool;
+        /// Scrolls to where it leads, or returns the web address it has.
+        fn follow_pdf_link(self: &mut CanvasEngine, x: f64, y: f64) -> String;
+        /// `go_back` returns to the view as it is now.
+        fn remember_view(self: &mut CanvasEngine);
+        /// The sheet `go_back` returns to, or -1.
+        fn sheet_before(self: &CanvasEngine) -> i32;
+        fn go_back(self: &mut CanvasEngine);
+        fn forget_views(self: &mut CanvasEngine);
         /// Selecting the PDF's text, from places on the screen; false away from any text.
         fn begin_text_selection(self: &mut CanvasEngine, x: f64, y: f64) -> bool;
         fn extend_text_selection(self: &mut CanvasEngine, x: f64, y: f64);

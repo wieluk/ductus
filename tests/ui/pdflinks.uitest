@@ -1,0 +1,33 @@
+# Links of a PDF lead to their page and to the web, and there is a way back.
+size 1300 900
+import-pdf annotate tests/fixtures/linked.pdf
+wait 600
+click-item tab_draw
+# The pen writes over a link; a finger that scrolls follows it.
+expect-hidden backToPage
+click-item toolHand
+click 590,295
+wait 300
+expect-prop canvas currentSheet 2
+expect-text backToPage Back to page 1
+shot there
+key Alt+Left
+wait 300
+expect-prop canvas currentSheet 0
+expect-hidden backToPage
+# With the pen in hand a finger follows it too, but writing doesn't.
+click-item toolPen
+pen p=0.6 500,295 660,297
+expect-prop canvas currentSheet 0
+wait 900
+touch 590,295
+wait 300
+expect-prop canvas currentSheet 2
+click-item backToPage
+wait 300
+expect-prop canvas currentSheet 0
+touch 590,295
+wait 300
+click-item stayOnPage
+expect-hidden backToPage
+expect-prop canvas currentSheet 2

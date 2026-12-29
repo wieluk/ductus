@@ -416,7 +416,7 @@ Rectangle {
                 objectName: "contents_" + index
                 width: ListView.view.width
                 height: 28
-                onClicked: panel.canvas.focusSheet(modelData.sheet)
+                onClicked: panel.canvas.jumpToSheet(modelData.sheet)
                 contentItem: Label {
                     leftPadding: 6 + 10 * entry.modelData.depth
                     rightPadding: 6
@@ -547,7 +547,7 @@ Rectangle {
                 // Typing replaces the binding; leaving the field brings it back.
                 function follow() { text = Qt.binding(() => panel.canvas.currentSheet + 1) }
                 onAccepted: {
-                    panel.canvas.focusSheet(parseInt(text) - 1)
+                    panel.canvas.jumpToSheet(parseInt(text) - 1)
                     panel.canvas.forceActiveFocus()
                 }
                 onActiveFocusChanged: if (!activeFocus) follow()

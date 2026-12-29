@@ -3487,4 +3487,19 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <translation>Impossible de lire le son sur cet appareil.</translation>
     </message>
 </context>
+<context>
+    <name>BackBar</name>
+    <message>
+        <source>Back to page %1</source>
+        <translation>Retour à la page %1</translation>
+    </message>
+    <message>
+        <source>Back to where you jumped from (Alt+Left)</source>
+        <translation>Revenir à l&apos;endroit d&apos;où vous êtes parti (Alt+Gauche)</translation>
+    </message>
+    <message>
+        <source>Stay here</source>
+        <translation>Rester ici</translation>
+    </message>
+</context>
 </TS>

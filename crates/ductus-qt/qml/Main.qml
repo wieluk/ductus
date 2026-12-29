@@ -404,6 +404,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+0"; onActivated: canvas.resetView() }
     Shortcut { sequence: "Ctrl+1"; onActivated: canvas.fit = 1 }
     Shortcut { sequence: "Ctrl+2"; onActivated: canvas.fit = 2 }
+    Shortcut { sequence: "Alt+Left"; enabled: canvas.sheetBefore >= 0; onActivated: canvas.goBack() }
     Shortcut { sequence: "Ctrl+D"; enabled: canvas.enabled; onActivated: window.toggleBookmark() }
     Shortcut {
         sequence: "Ctrl+G"

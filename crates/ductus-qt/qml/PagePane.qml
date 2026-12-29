@@ -30,6 +30,12 @@ ColumnLayout {
     property string dropHint
 
     signal newPageRequested()
+
+    Connections {
+        target: pane.canvas
+        function onWebLinkTapped(url) { AppController.webLinkRequested(url) }
+    }
+
     signal searchRequested(string text)
     signal tabDragged(string path, point scenePosition, bool dropped)
 
@@ -162,6 +168,15 @@ ColumnLayout {
                 page: pane.page
                 active: pane.active
                 onPageRequested: (path) => AppController.openPage(path)
+            }
+
+            BackBar {
+                objectName: pane.active ? "backBar" : ""
+                anchors.left: parent.left
+                anchors.leftMargin: pane.leftInset
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 10 + pane.barHeight
+                canvas: pane.canvas
             }
 
             // In a split, the half the ribbon and keys act on.

@@ -1,6 +1,6 @@
 use crate::{Error, engine};
 use ductus_core::UNITS_PER_POINT;
-use ductus_render::{PageChar, SheetPainter, Viewport};
+use ductus_render::{LinkTarget, PageChar, PageLink, SheetPainter, Viewport};
 use kurbo::{Point, Rect};
 use pdfium_render::prelude::*;
 use std::io::Cursor;
@@ -137,19 +137,77 @@ impl PdfFile {
         out
     }
 
+    /// The page's links within the file and to the web; any other kind is left out.
+    pub fn page_links(&self, index: usize) -> Result<Vec<PageLink>, Error> {
+        const MOST: usize = 5000;
+        let on_web = |url: &str| {
+            let url = url.to_ascii_lowercase();
+            ["http://", "https://", "mailto:"]
+                .iter()
+                .any(|scheme| url.starts_with(scheme))
+        };
+        let page = self.page(index)?;
+        let place = self.places(index, &page)?;
+        let to = |d: &PdfDestination| {
+            let at = match d.view_settings() {
+                Ok(PdfDestinationViewSettings::SpecificCoordinatesAndZoom(x, Some(y), _)) => {
+                    Some((x.map_or(0.0, |x| x.value.into()), y.value.into()))
+                }
+                Ok(PdfDestinationViewSettings::FitPageHorizontallyToWindow(Some(y))) => {
+                    Some((0.0, y.value.into()))
+                }
+                _ => None,
+            };
+            let sheet = d.page_index().ok()? as usize;
+            Some(LinkTarget::Sheet { sheet, at })
+        };
+        let target = |link: &PdfLink| {
+            if let Some(found) = link.destination().and_then(|d| to(&d)) {
+                return Some(found);
+            }
+            match link.action()? {
+                PdfAction::LocalDestination(a) => to(&a.destination().ok()?),
+                PdfAction::Uri(a) => a.uri().ok().filter(|u| on_web(u)).map(LinkTarget::Web),
+                _ => None,
+            }
+        };
+        let links = page.links().iter().take(MOST);
+        let links = links.filter_map(|link| {
+            let r = link.rect().ok()?;
+            let corners = (
+                place(r.left(), r.top()).ok()?,
+                place(r.right(), r.bottom()).ok()?,
+            );
+            Some(PageLink {
+                rect: Rect::from_points(corners.0, corners.1),
+                target: target(&link)?,
+            })
+        });
+        Ok(links.collect())
+    }
+
+    /// From points of the PDF to the page as shown, in document units.
+    fn places<'a>(
+        &self,
+        index: usize,
+        page: &'a PdfPage<'_>,
+    ) -> Result<impl Fn(PdfPoints, PdfPoints) -> Result<Point, Error> + 'a, Error> {
+        /// PDFium gives places in whole pixels.
+        const FINE: f64 = 16.0;
+        let (w, h) = self.size(index)?;
+        let config = PdfRenderConfig::new().set_target_size((w * FINE) as i32, (h * FINE) as i32);
+        Ok(move |x: PdfPoints, y: PdfPoints| {
+            let (x, y) = page.points_to_pixels(x, y, &config)?;
+            Ok(Point::new(f64::from(x) / FINE, f64::from(y) / FINE))
+        })
+    }
+
     /// The page's characters in reading order.
     pub fn page_chars(&self, index: usize) -> Result<Vec<PageChar>, Error> {
         // More than any page a person reads; each costs several calls.
         const MOST: usize = 50_000;
-        /// PDFium gives places in whole pixels.
-        const FINE: f64 = 16.0;
-        let (w, h) = self.size(index)?;
         let page = self.page(index)?;
-        let config = PdfRenderConfig::new().set_target_size((w * FINE) as i32, (h * FINE) as i32);
-        let place = |x: PdfPoints, y: PdfPoints| -> Result<Point, Error> {
-            let (x, y) = page.points_to_pixels(x, y, &config)?;
-            Ok(Point::new(f64::from(x) / FINE, f64::from(y) / FINE))
-        };
+        let place = self.places(index, &page)?;
         let text = page.text()?;
         let mut out = Vec::new();
         for c in text.chars().iter().take(MOST) {
@@ -190,6 +248,16 @@ impl SheetPainter for PdfPainter {
 
     fn chars(&self, index: usize) -> Vec<PageChar> {
         self.0.page_chars(index).unwrap_or_default()
+    }
+
+    fn links(&self, index: usize) -> Vec<PageLink> {
+        self.0.page_links(index).unwrap_or_default()
+    }
+
+    fn place(&self, index: usize, (x, y): (f64, f64)) -> Option<Point> {
+        let page = self.0.page(index).ok()?;
+        let place = self.0.places(index, &page).ok()?;
+        place(PdfPoints::new(x as f32), PdfPoints::new(y as f32)).ok()
     }
 
     fn contents(&self) -> Vec<(u8, String, usize)> {
@@ -244,6 +312,71 @@ mod tests {
         let mut out = Vec::new();
         doc.save_to(&mut out).unwrap();
         out
+    }
+
+    #[test]
+    fn links_are_where_the_page_shows_them() {
+        if crate::engine().is_err() {
+            return;
+        }
+        for turn in [0, 90] {
+            let pdf = crate::testpdf::make_pdf(&[(300.0, 400.0, turn), (300.0, 400.0, 0)]);
+            let mut doc = Document::load_mem(&pdf).unwrap();
+            let pages: Vec<_> = doc.get_pages().into_values().collect();
+            let link = |rect: [i64; 4], key: &str, value: Object| {
+                let mut link = dictionary! {
+                    "Type" => "Annot", "Subtype" => "Link",
+                    "Rect" => rect.map(Object::from).to_vec(),
+                };
+                link.set(key, value);
+                Object::Dictionary(link)
+            };
+            let there = vec![
+                pages[1].into(),
+                "XYZ".into(),
+                0.into(),
+                300.into(),
+                0.into(),
+            ];
+            let web = dictionary! { "S" => "URI", "URI" => Object::string_literal("https://example.org") };
+            let annots = vec![
+                link([30, 340, 90, 370], "Dest", there.into()),
+                link([30, 100, 90, 130], "A", web.into()),
+            ];
+            doc.get_dictionary_mut(pages[0])
+                .unwrap()
+                .set("Annots", annots);
+            let mut bytes = Vec::new();
+            doc.save_to(&mut bytes).unwrap();
+            let file = PdfFile::open(bytes).unwrap();
+            let links = file.page_links(0).unwrap();
+            // Points from the bottom left are units from the top left, 4/3 of them each.
+            let expected = match turn {
+                0 => Rect::new(40.0, 40.0, 120.0, 80.0),
+                _ => Rect::new(453.3, 40.0, 493.3, 120.0),
+            };
+            let r = links[0].rect;
+            let off = [
+                r.x0 - expected.x0,
+                r.y0 - expected.y0,
+                r.x1 - expected.x1,
+                r.y1 - expected.y1,
+            ];
+            assert!(off.iter().all(|d| d.abs() < 1.0), "turned {turn}: {r:?}");
+            let LinkTarget::Sheet {
+                sheet: 1,
+                at: Some(at),
+            } = links[0].target
+            else {
+                panic!("{:?}", links[0].target)
+            };
+            assert_eq!(
+                links[1].target,
+                LinkTarget::Web("https://example.org".into())
+            );
+            let place = PdfPainter(Rc::new(file)).place(1, at).unwrap();
+            assert!((place.y - 100.0 * 4.0 / 3.0).abs() < 1.0, "{place:?}");
+        }
     }
 
     #[test]

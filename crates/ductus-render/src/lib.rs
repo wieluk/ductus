@@ -162,12 +162,39 @@ pub struct PageChar {
     pub rect: Rect,
 }
 
+/// Where a link of a PDF leads.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LinkTarget {
+    Web(String),
+    /// `at` as the PDF counts, in points from its corner.
+    Sheet {
+        sheet: usize,
+        at: Option<(f64, f64)>,
+    },
+}
+
+/// A link of a PDF page and where it is on its sheet, in document units.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageLink {
+    pub rect: Rect,
+    pub target: LinkTarget,
+}
+
 pub trait SheetPainter {
     fn paint(&self, index: usize, sheet: Rect, pixmap: &mut Pixmap, vp: &Viewport);
 
     /// The text of a sheet in reading order.
     fn chars(&self, _index: usize) -> Vec<PageChar> {
         Vec::new()
+    }
+
+    fn links(&self, _index: usize) -> Vec<PageLink> {
+        Vec::new()
+    }
+
+    /// Where a link's place is on its sheet, in document units.
+    fn place(&self, _index: usize, _at: (f64, f64)) -> Option<Point> {
+        None
     }
 
     /// Its table of contents: depth, title and sheet.

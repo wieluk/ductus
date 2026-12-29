@@ -30,7 +30,14 @@ A PDF from outside your library opens with the question above. One that is in yo
 bookmarks. **Ctrl+G** goes to a page number.
 
 The menu below the panel, or a right-click on a page, rotates, moves and deletes pages or adds a
-blank one for notes. Ink moves along with its page, and undo works for all of it.
+blank one for notes. Ink moves along with its page, and undo
+works for all of it.
+
+## Links
+
+Tap a link in a PDF with a finger or with the hand tool to follow it. Links inside the PDF lead to their
+page, and **Back to page…** or **Alt+Left** returns to where you were. The same goes for jumps from
+the table of contents and **Ctrl+G**. Web links open in your browser after a question.
 
 ## Bookmarks
 

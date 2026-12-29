@@ -3478,4 +3478,19 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <translation>このデバイスでは音を再生できません。</translation>
     </message>
 </context>
+<context>
+    <name>BackBar</name>
+    <message>
+        <source>Back to page %1</source>
+        <translation>%1ページに戻る</translation>
+    </message>
+    <message>
+        <source>Back to where you jumped from (Alt+Left)</source>
+        <translation>ジャンプ前の位置に戻る（Alt+左）</translation>
+    </message>
+    <message>
+        <source>Stay here</source>
+        <translation>ここにとどまる</translation>
+    </message>
+</context>
 </TS>

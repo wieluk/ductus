@@ -20,6 +20,7 @@
 | Ctrl+F | Search this page |
 | Ctrl+K | Search all pages |
 | Ctrl+G | Go to a page of a PDF |
+| Alt+Left | Back to where you were before a link or jump in a PDF |
 | Ctrl+D | Add or remove a bookmark |
 
 ## Editing

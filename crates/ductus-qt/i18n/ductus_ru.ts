@@ -3496,4 +3496,19 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <translation>Не удаётся воспроизвести звук на этом устройстве.</translation>
     </message>
 </context>
+<context>
+    <name>BackBar</name>
+    <message>
+        <source>Back to page %1</source>
+        <translation>Назад к странице %1</translation>
+    </message>
+    <message>
+        <source>Back to where you jumped from (Alt+Left)</source>
+        <translation>Вернуться туда, откуда был переход (Alt+Влево)</translation>
+    </message>
+    <message>
+        <source>Stay here</source>
+        <translation>Остаться здесь</translation>
+    </message>
+</context>
 </TS>

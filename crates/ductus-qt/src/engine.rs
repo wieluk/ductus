@@ -11,6 +11,7 @@ use ductus_core::{
     ItemRef, Moment, Orientation, PageKind, PageSettings, PaperSize, PatternStyle, Rgba, Stroke,
     StrokeId, TextBox,
 };
+use ductus_render::LinkTarget;
 use kurbo::{Point, Rect, Vec2};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
@@ -234,6 +235,9 @@ impl CanvasEngine {
         commit_math() -> bool;
         cancel_math();
         focus_sheet(index: usize);
+        remember_view();
+        go_back();
+        forget_views();
         grab_text_selection(first: bool);
         select_sheet_text();
         clear_text_selection();
@@ -441,6 +445,23 @@ impl CanvasEngine {
                 pixels: p.take(),
             },
         }
+    }
+
+    pub fn pdf_link_at(&self, x: f64, y: f64) -> bool {
+        self.0.pdf_link_at(Point::new(x, y)).is_some()
+    }
+
+    pub fn follow_pdf_link(&mut self, x: f64, y: f64) -> String {
+        match self.0.pdf_link_at(Point::new(x, y)) {
+            Some(LinkTarget::Web(url)) => return url,
+            Some(LinkTarget::Sheet { sheet, at }) => self.0.follow_pdf_link(sheet, at),
+            None => {}
+        }
+        String::new()
+    }
+
+    pub fn sheet_before(&self) -> i32 {
+        self.0.sheet_before().map_or(-1, |s| s as i32)
     }
 
     pub fn contents(&self) -> Vec<ContentsRow> {

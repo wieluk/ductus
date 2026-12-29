@@ -294,13 +294,21 @@ void InkCanvas::setTool(Tool tool)
         m_engine->set_tool(engineTool(tool));
     else
         clearSelection();
-    setCursor(tool == Hand         ? QCursor(Qt::OpenHandCursor)
+    m_overLink = false;
+    showCursor();
+    Q_EMIT toolChanged();
+    Q_EMIT shownToolChanged();
+}
+
+void InkCanvas::showCursor()
+{
+    const Tool tool = this->tool();
+    setCursor(m_overLink           ? QCursor(Qt::PointingHandCursor)
+              : tool == Hand       ? QCursor(Qt::OpenHandCursor)
               : tool == Space      ? QCursor(Qt::SplitVCursor)
               : tool == SelectText ? QCursor(Qt::IBeamCursor)
               : tool == Laser      ? laserCursor()
                                    : QCursor(Qt::CrossCursor));
-    Q_EMIT toolChanged();
-    Q_EMIT shownToolChanged();
 }
 
 int TextBoxModel::rowCount(const QModelIndex &parent) const
@@ -458,6 +466,26 @@ void InkCanvas::focusSheet(int index)
         return;
     m_engine->focus_sheet(static_cast<std::size_t>(index));
     viewMoved();
+}
+
+void InkCanvas::jumpToSheet(int index)
+{
+    if (index < 0 || index >= m_sheetCount)
+        return;
+    m_engine->remember_view();
+    focusSheet(index);
+}
+
+void InkCanvas::goBack()
+{
+    m_engine->go_back();
+    viewMoved();
+}
+
+void InkCanvas::stayHere()
+{
+    m_engine->forget_views();
+    updateSheets();
 }
 
 void InkCanvas::turnPage(int step)
@@ -652,7 +680,8 @@ void InkCanvas::updateSheets()
         Q_EMIT fitChanged();
     const bool count = assign(m_sheetCount, static_cast<int>(m_engine->sheet_count()));
     const bool current = assign(m_currentSheet, m_engine->sheet_in_view());
-    if (count || current)
+    const bool before = assign(m_sheetBefore, m_engine->sheet_before());
+    if (count || current || before)
         Q_EMIT sheetsChanged();
 }
 
@@ -1444,12 +1473,12 @@ void InkCanvas::tabletPress(QPointF position, const PointerSample &sample, Tool 
         return;
     // Drawing ends typing in a text box.
     forceActiveFocus();
+    beginTap(position, penTool);
     if (penTool == SelectText) {
         m_tabletPanning = !beginTextSelection(position);
         m_lastPanPosition = position;
         return;
     }
-    beginTap(position, penTool == Hand);
     m_tabletPanning = !m_engine->pointer_down(eraserEnd ? 1 : 0, sample, engineTool(penTool));
     m_lastPanPosition = position;
     if (!m_tabletPanning)
@@ -1529,11 +1558,25 @@ void InkCanvas::tabletRelease(QPointF position, const PointerSample &sample)
     showPenTip(position);
 }
 
-void InkCanvas::beginTap(QPointF position, bool hand)
+void InkCanvas::beginTap(QPointF position, Tool tool)
 {
-    m_handTap = hand;
+    m_handTap = tool == Hand;
+    m_linkTap = tool == Hand || tool == SelectText;
     m_tapStart = position;
     m_tapTime.start();
+}
+
+/// Follows a link of the PDF.
+bool InkCanvas::tapLink(QPointF position)
+{
+    if (!m_engine->pdf_link_at(position.x(), position.y()))
+        return false;
+    const QString url = toQ(m_engine->follow_pdf_link(position.x(), position.y()));
+    if (url.isEmpty())
+        viewMoved();
+    else
+        Q_EMIT webLinkTapped(url);
+    return true;
 }
 
 bool InkCanvas::tapMoment(QPointF position)
@@ -1548,13 +1591,18 @@ bool InkCanvas::tapMoment(QPointF position)
 
 void InkCanvas::endTap(QPointF position)
 {
-    const bool tap = m_handTap && m_tapTime.elapsed() < kTapTime
-        && QLineF(position, m_tapStart).length() < kTapSlop / 2;
-    m_handTap = false;
-    if (!tap || tapMoment(position))
+    const bool tap = m_tapTime.elapsed() < kTapTime && QLineF(position, m_tapStart).length() < kTapSlop / 2;
+    const bool hand = std::exchange(m_handTap, false);
+    const bool link = std::exchange(m_linkTap, false);
+    if (!tap || (hand && tapMoment(position)))
         return;
-    if (const auto id = static_cast<qint64>(m_engine->text_at(position.x(), position.y())))
-        Q_EMIT textTapped(position, id);
+    const auto id = static_cast<qint64>(m_engine->text_at(position.x(), position.y()));
+    if (id != 0) {
+        if (hand)
+            Q_EMIT textTapped(position, id);
+    } else if (link) {
+        tapLink(position);
+    }
 }
 
 void InkCanvas::mousePressEvent(QMouseEvent *event)
@@ -1570,10 +1618,10 @@ void InkCanvas::mousePressEvent(QMouseEvent *event)
         m_mousePanning = true;
     } else if (event->button() == Qt::LeftButton && !requestBox(tool(), position)) {
         forceActiveFocus();
+        beginTap(position, tool());
         if (tool() == SelectText) {
             m_mousePanning = !beginTextSelection(position);
         } else {
-            beginTap(position, tool() == Hand);
             m_mousePanning = !m_engine->pointer_down(2, sampleAt(position, event->timestamp()), 255);
             if (!m_mousePanning)
                 trackHold(position);
@@ -1603,10 +1651,11 @@ void InkCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
     if (m_mousePanning && event->button() == m_panButton) {
         m_mousePanning = false;
-        if (m_replaying && event->button() == Qt::LeftButton)
+        if (event->button() == Qt::LeftButton)
             endTap(event->position());
     } else if (m_selectingText) {
         endTextSelection();
+        endTap(event->position());
     } else if (m_engine->is_drawing()) {
         finishStroke();
         endTap(event->position());
@@ -1617,6 +1666,9 @@ void InkCanvas::hoverMoveEvent(QHoverEvent *event)
 {
     if (isMouse(event) && (!m_penSeen.isValid() || m_penSeen.elapsed() > m_palmRejection))
         hidePenTip();
+    const bool reads = tool() == Hand || tool() == SelectText;
+    if (assign(m_overLink, reads && m_engine->pdf_link_at(event->position().x(), event->position().y())))
+        showCursor();
 }
 
 void InkCanvas::hoverLeaveEvent(QHoverEvent *)
@@ -1707,7 +1759,7 @@ void InkCanvas::moveOneFinger(const QEventPoint &point)
         if (m_touchDrawing)
             trackHold(point.position());
         m_lastTouchPosition = point.position();
-        m_tapCandidate = !m_touchDrawing && (m_itemTool >= 0 || tool() == Hand || m_replaying);
+        m_tapCandidate = !m_touchDrawing;
         m_tapStart = point.position();
         m_tapTime.start();
     } else if (m_touchDrawing) {
@@ -1736,13 +1788,18 @@ void InkCanvas::endTouch()
     const QPointF p = m_tapStart;
     if (requestBox(tool(), p) || tapMoment(p))
         return;
+    const auto id = static_cast<qint64>(m_engine->text_at(p.x(), p.y()));
+    // A finger that only scrolls follows links with any tool.
+    if (id == 0 && tapLink(p))
+        return;
     if (tool() == SelectText) {
         // Its handles take in more than the word.
         m_engine->select_word(p.x(), p.y());
         updateTextSelection();
         repaint();
-    } else if (const auto id = static_cast<qint64>(m_engine->text_at(p.x(), p.y())))
+    } else if (id != 0 && (tool() == Hand || m_replaying)) {
         Q_EMIT textTapped(p, id);
+    }
 }
 
 void InkCanvas::wheelEvent(QWheelEvent *event)

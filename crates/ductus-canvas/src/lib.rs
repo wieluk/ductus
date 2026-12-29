@@ -181,6 +181,10 @@ pub struct Canvas {
     painter: Option<Box<dyn SheetPainter>>,
     /// The text of the PDF's sheets, read when first needed.
     sheet_texts: RefCell<HashMap<usize, Rc<Vec<PageChar>>>>,
+    /// The links of the PDF's sheets, read when first needed.
+    sheet_links: RefCell<HashMap<usize, Rc<Vec<ductus_render::PageLink>>>>,
+    /// The views jumps started from, the latest last.
+    views_before: links::Views,
     text_selection: Option<pdftext::TextSelection>,
     /// Shown with light and dark swapped; the document stays as it is.
     dark_pages: bool,
@@ -266,6 +270,8 @@ impl Canvas {
             layout: PageLayout::for_document(&Document::new(), 1),
             painter: None,
             sheet_texts: RefCell::default(),
+            sheet_links: RefCell::default(),
+            views_before: Vec::new(),
             text_selection: None,
             dark_pages: false,
             backgrounds: HashMap::new(),
@@ -424,6 +430,8 @@ impl Canvas {
         self.asked_sheet = None;
         self.text_selection = None;
         self.sheet_texts.borrow_mut().clear();
+        self.sheet_links.borrow_mut().clear();
+        self.views_before.clear();
         self.clock = None;
         self.replay = None;
         self.doc = doc;
@@ -509,6 +517,8 @@ impl Canvas {
     pub fn set_sheet_painter(&mut self, painter: Option<Box<dyn SheetPainter>>) {
         self.painter = painter;
         self.sheet_texts.borrow_mut().clear();
+        self.sheet_links.borrow_mut().clear();
+        self.views_before.clear();
         self.repaint_backgrounds();
     }
 
@@ -1308,6 +1318,7 @@ fn tail_bounds(points: &[InkPoint], style: &StrokeStyle) -> Option<Rect> {
 mod bookmarks;
 mod convert;
 mod focus;
+mod links;
 mod math;
 mod pdftext;
 mod selection;
