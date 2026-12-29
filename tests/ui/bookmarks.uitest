@@ -61,3 +61,12 @@ key Return
 wait 1200
 shot endless
 expect-in-file My Notebook/First page.svg | dx:bookmark="Start"
+# Naming it isn't offered any more once it is undone.
+click-item tab_view
+key Ctrl+D
+key Ctrl+D
+wait 300
+expect-text toastAction Name it
+key Ctrl+Z
+wait 400
+expect-hidden toast

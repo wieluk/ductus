@@ -1971,28 +1971,23 @@ bool AppController::exportFolder(const QString &folder, const QString &fileOrUrl
         Q_EMIT errorOccurred(tr("There are no pages in “%1” to export.").arg(displayName(folder)));
         return false;
     }
-    // Each page goes through the canvas engine, like a single page export.
     const QTemporaryDir dir;
     if (!dir.isValid())
         return false;
-    const QString back = currentPage();
+    // Aside of the open page, which keeps its undo steps and place.
+    rust::Box<CanvasEngine> engine = new_canvas_engine();
     rust::Vec<rust::String> parts;
     bool ok = true;
     for (const rust::String &page : pages) {
         const QString part = dir.filePath(u"%1.pdf"_s.arg(parts.size()));
         ok = attempt([&] {
-            library().load_into(page, m_active.canvas->engine());
-            library().export_pdf(toStd(part), m_active.canvas->engine(), bytes(textForExport(m_active.canvas->engine())));
+            library().open_aside(page, *engine);
+            const auto back = qScopeGuard([this] { library().close_aside(); });
+            library().export_pdf(toStd(part), *engine, bytes(textForExport(*engine)));
         });
         if (!ok)
             break;
         parts.push_back(toStd(part));
-    }
-    if (!back.isEmpty()) {
-        openPage(back);
-    } else {
-        library().close_page();
-        unloadPage();
     }
     const QString target = PlatformFiles::writable(fileOrUrl);
     ok = ok && attempt([&] { merge_pdf_files(std::move(parts), toStd(target)); })

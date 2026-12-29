@@ -269,6 +269,7 @@ ApplicationWindow {
         target: window.offeredOn
         function onHistoryChanged() { toast.expire(window.undoPages) }
         function onDocumentOpened() { toast.expire(window.nameBookmark) }
+        function onBookmarksChanged() { toast.expire(window.nameBookmark) }
     }
 
     Connections {

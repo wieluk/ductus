@@ -27,6 +27,9 @@ Rectangle {
     function removeBookmark(index) { canvas.removeBookmark(index) }
 
     function nameBookmark(index) {
+        // Undone meanwhile.
+        if (index >= canvas.bookmarks.length)
+            return
         view = "bookmarks"
         renaming = index
         bookmarkField.text = canvas.bookmarks[index].title

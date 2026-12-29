@@ -1,0 +1,12 @@
+# Exporting a whole notebook leaves the open page alone: its undo steps and its place.
+size 1280 800
+pen p=0.6 500,300 700,340
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | dx:ink
+expect-prop canvas canUndo true
+export-folder My Notebook | notebook.pdf
+expect-pdf-pages notebook.pdf | 1
+expect-text pageTitle First page
+expect-prop canvas canUndo true
+key Ctrl+Z
+expect-prop canvas canUndo false
