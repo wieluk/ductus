@@ -341,7 +341,7 @@ impl LibraryHandle {
         self.saver.wait();
         let Some(OpenPage {
             path, kind, sheets, ..
-        }) = &mut self.open
+        }) = &self.open
         else {
             return Ok(());
         };
@@ -356,8 +356,10 @@ impl LibraryHandle {
                 (std::fs::read(self.library.page_file(&path))?, pdf.clone())
             }
         };
-        let mut history = std::mem::take(sheets);
+        // Taken only once nothing can go wrong: a full disk must not cost the undo steps.
         self.write_file(&path, &bytes)?;
+        let open = self.open.as_mut();
+        let mut history = open.map_or_else(Default::default, |o| std::mem::take(&mut o.sheets));
         let now = Step {
             file,
             pdf,
@@ -420,6 +422,28 @@ impl LibraryHandle {
 mod tests {
     use super::*;
     use ductus_core::{PageSettings, Stroke, StrokeId, StrokeStyle, with_blank_after};
+
+    #[test]
+    fn undo_steps_outlive_a_write_that_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let place = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let mut handle = crate::library::open_library(&place("Notes"), &place("data")).unwrap();
+        let mut canvas = crate::engine::new_canvas_engine();
+        let page = handle.create_page("", "Page", &canvas).unwrap();
+        handle.load_into(&page, &mut canvas).unwrap();
+        let before = std::fs::read(handle.page_file(&page)).unwrap();
+        let step = |file: &[u8]| Step {
+            file: file.to_vec(),
+            pdf: None,
+            page: None,
+        };
+        let sheets = &mut handle.open.as_mut().unwrap().sheets;
+        // Never written: it isn't a page.
+        sheets.undo = vec![step(&before), step(b"no page")];
+        assert!(handle.undo_sheets(false).is_err());
+        assert_eq!(handle.sheet_history().unwrap().undo.len(), 2);
+        assert_eq!(std::fs::read(handle.page_file(&page)).unwrap(), before);
+    }
 
     #[test]
     fn read_lines_move_with_their_sheet() {

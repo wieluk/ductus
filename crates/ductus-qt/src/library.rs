@@ -952,15 +952,24 @@ impl LibraryHandle {
         let sound = self.recording_folder().join(format!("{id}.ogg"));
         let note = sound.with_extension("txt");
         let mut page = std::fs::read_to_string(&note).unwrap_or_default();
-        if ductus_audio::Player::open(&sound, ductus_audio::RATE).is_ok() {
-            // The page was deleted meanwhile, maybe on another device: the sound gets its own.
-            if page.is_empty() || !self.library.exists(&page) {
-                page = self.create_page("", &self.unique_name("", name), like)?;
+        match ductus_audio::Player::open(&sound, ductus_audio::RATE) {
+            Ok(_) => {
+                // The page was deleted meanwhile, maybe on another device: the sound gets its own.
+                if page.is_empty() || !self.library.exists(&page) {
+                    page = self.create_page("", &self.unique_name("", name), like)?;
+                    // If the sound can't be moved there now, the next try finds this page.
+                    self.note_recording(&page, id)?;
+                }
+                self.library.add_recording(&page, id, &sound)?;
             }
-            self.library.add_recording(&page, id, &sound)?;
-        } else {
-            page.clear();
-            let _ = std::fs::remove_file(&sound);
+            // Not readable now, which says nothing about what is in it.
+            Err(ductus_audio::Error::Io(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(e.into());
+            }
+            Err(_) => {
+                page.clear();
+                let _ = std::fs::remove_file(&sound);
+            }
         }
         let _ = std::fs::remove_file(&note);
         Ok(page)
@@ -1482,6 +1491,35 @@ mod tests {
         let version = handle.versions(&page).unwrap()[0];
         handle.restore_version(&page, version).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), theirs);
+    }
+
+    #[test]
+    fn a_recording_that_cannot_be_moved_waits_for_the_next_try() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut handle, canvas, _) = with_page(dir.path());
+        let id = 20_261_229_094_500;
+        let file = handle.begin_recording("gone", id).unwrap();
+        let mut recorder = ductus_audio::Recorder::create(Path::new(&file), 48_000).unwrap();
+        recorder.push(&vec![0.1; 100_000]).unwrap();
+        recorder.finish().unwrap();
+        // A file is where its folder should be.
+        let folder = handle.library.recording_file("Recording", id);
+        let folder = folder.parent().unwrap();
+        std::fs::write(folder, "").unwrap();
+        for _ in 0..2 {
+            assert!(handle.keep_recording(id, "Recording", &canvas).is_err());
+        }
+        assert_eq!(handle.unfinished_recordings(), [id]);
+        std::fs::remove_file(folder).unwrap();
+        let kept = handle.keep_recording(id, "Recording", &canvas).unwrap();
+        assert_eq!(handle.recordings(&kept), [id]);
+        assert!(!handle.library.exists("Recording 2"));
+
+        // One that can't be read is left alone.
+        let unreadable = handle.recording_folder().join("20261229100000.ogg");
+        std::fs::create_dir(unreadable).unwrap();
+        let id = 20_261_229_100_000;
+        assert!(handle.keep_recording(id, "Recording", &canvas).is_err());
     }
 
     #[test]
