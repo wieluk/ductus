@@ -250,11 +250,11 @@ public:
     Q_INVOKABLE void sharePage(bool asPdf);
     /// Every page of a notebook, section or folder in one PDF.
     Q_INVOKABLE bool exportFolder(const QString &folder, const QString &fileOrUrl);
-    /// "pdf" for a PDF from outside the library: it needs the import choice.
     /// A file's name for the user, also of an Android content:// link.
     Q_INVOKABLE QString fileName(const QString &fileOrUrl) const;
     /// Windows' settings, where the user makes Ductus the program for PDFs; apps can't do that themselves.
     Q_INVOKABLE void openDefaultApps();
+    /// "pdf" for a PDF from outside the library: it needs the import choice.
     Q_INVOKABLE QString openFile(const QString &fileOrUrl);
     /// Programs and scripts are opened only once `confirmed`: a synced library may hold any file.
     Q_INVOKABLE void openExternally(const QString &path, bool confirmed = false);
@@ -358,9 +358,9 @@ private:
     bool isFolder(const QString &path) const;
     /// A local copy of the file to read, or "" after saying it can't be read.
     QString readableOrError(const QString &fileOrUrl);
-    /// Puts an exported PDF where the user asked, or says it couldn't.
     /// The exported pages from `first` to `last` as PNG files, named by `target`.
     bool writePictures(int first, int last, const std::function<QString(int)> &target);
+    /// Puts an exported PDF where the user asked, or says it couldn't.
     bool deliverPdf(const QString &written, const QString &fileOrUrl);
     void moveToSharedStorage();
     /// Among the notebooks of the Notebooks view, which have an order of their own.

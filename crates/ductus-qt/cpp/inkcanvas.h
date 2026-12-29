@@ -154,9 +154,9 @@ class InkCanvas : public QQuickItem
     Q_PROPERTY(int penButtonTool READ penButtonTool WRITE setPenButtonTool NOTIFY inputSettingsChanged)
     Q_PROPERTY(int penButton2Tool READ penButton2Tool WRITE setPenButton2Tool NOTIFY inputSettingsChanged)
     Q_PROPERTY(int eraserEndTool READ eraserEndTool WRITE setEraserEndTool NOTIFY inputSettingsChanged)
+    Q_PROPERTY(bool hasSecondPenButton READ hasSecondPenButton CONSTANT)
     /// A side button's click switches to its tool and the next click back, instead of standing in
     /// while held.
-    Q_PROPERTY(bool hasSecondPenButton READ hasSecondPenButton CONSTANT)
     Q_PROPERTY(bool penButtonsSwitch READ penButtonsSwitch WRITE setPenButtonsSwitch NOTIFY inputSettingsChanged)
     Q_PROPERTY(bool penTipVisible READ penTipVisible WRITE setPenTipVisible NOTIFY inputSettingsChanged)
     /// Radius of the pen-tip dot in logical pixels.
