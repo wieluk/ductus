@@ -429,6 +429,7 @@ mod tests {
                 text: text.into(),
                 rect: crate::library::place(line.rect),
                 lang: None,
+                ink: Vec::new(),
             })
             .collect();
         assert_eq!(recognized.len(), 2);

@@ -7,7 +7,7 @@ use super::{BASE64, DX_NS, FORMAT_VERSION, PNG_DATA, PageFile, SVG_NS};
 use base64::Engine as _;
 use ductus_core::{
     Document, Image, InkPoint, ItemRef, LinePattern, MathBox, Moment, Orientation, PageBackground,
-    PageKind, PatternStyle, STAFF_PERIOD, Stroke, TextBox, Tool, UNITS_PER_MM,
+    PageKind, PatternStyle, STAFF_PERIOD, Stroke, TextBox, Tool, UNITS_PER_MM, fingerprints,
 };
 use ductus_ink::item_box;
 use kurbo::Rect;
@@ -370,6 +370,9 @@ fn push_recognized(svg: &mut String, page: &PageFile) -> fmt::Result {
         )?;
         if let Some(lang) = &line.lang {
             write!(svg, r#" dx:lang="{}""#, escape(lang))?;
+        }
+        if !line.ink.is_empty() {
+            write!(svg, r#" dx:strokes="{}""#, fingerprints(&line.ink))?;
         }
         write!(svg, ">{}</text>", escape(&line.text).replace('>', "&gt;"))?;
     }

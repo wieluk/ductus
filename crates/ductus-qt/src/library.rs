@@ -1132,6 +1132,7 @@ impl LibraryHandle {
             text: text.into(),
             rect: (x, y, w, h),
             lang: (!lang.is_empty() && lang != "auto").then(|| lang.to_owned()),
+            ink: Vec::new(),
         };
         if let Some(open) = self.open.as_mut().filter(|o| o.path == page) {
             open.readings.add(line);
@@ -1530,11 +1531,80 @@ mod tests {
         assert!(stored(handle, page).is_empty());
     }
 
+    /// A small mark is drawn into a word and erased again after the page was closed in between.
+    fn stored_text_outlives_a_mark_in_it(handle: &mut LibraryHandle, page: &str) {
+        let mut canvas = *crate::engine::new_canvas_engine();
+        handle.load_into(page, &mut canvas).unwrap();
+        let ink = canvas.canvas().document().strokes();
+        let first = ink.iter().find(|s| s.points.len() == 6).unwrap().points[0];
+        let mark = Stroke {
+            id: ductus_core::StrokeId(0),
+            style: ductus_core::StrokeStyle::default(),
+            points: [8.0, 12.0]
+                .map(|d| ductus_core::InkPoint::at(first.x + 12.0, first.y + d))
+                .to_vec(),
+        };
+        let mark = Document::with_contents(PageSettings::default(), [mark]);
+        assert_eq!(canvas.canvas_mut().combine(&mark), 1);
+        save(handle, &canvas);
+        assert_eq!(stored(handle, page), ["one"]);
+        for _ in 0..2 {
+            handle.load_into(page, &mut canvas).unwrap();
+            save(handle, &canvas);
+            assert_eq!(stored(handle, page), ["one"]);
+        }
+        let ink = canvas.canvas().document().strokes();
+        let mark = ink.iter().find(|s| s.points.len() == 2).unwrap().id;
+        canvas.canvas_mut().select_all();
+        let erased = canvas.canvas_mut().replace_ink("x", false, &[mark]);
+        assert!(erased.is_some());
+        save(handle, &canvas);
+        assert_eq!(stored(handle, page), ["one"]);
+    }
+
     #[test]
     fn stored_text_stays_while_its_ink_does() {
         let dir = tempfile::tempdir().unwrap();
         let (mut handle, _, page) = with_page(dir.path());
         stored_text_outlives_other_edits(&mut handle, &page);
+    }
+
+    #[test]
+    fn a_mark_in_a_word_comes_and_goes_without_its_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut handle, mut canvas, page) = with_page(dir.path());
+        write_word(&mut canvas, 50.0, 50.0);
+        read_all(&mut handle, &canvas, &page, "one");
+        save(&mut handle, &canvas);
+        // As an earlier version left it: another key, and nothing about the strokes.
+        let file = handle.page_file(&page);
+        let svg = std::fs::read_to_string(&file).unwrap();
+        let mut old = ductus_format::read_page(&svg).unwrap();
+        old.recognized[0].key = "0123456789abcdef".into();
+        assert_eq!(std::mem::take(&mut old.recognized[0].ink).len(), 3);
+        std::fs::write(&file, ductus_format::write_page(&old)).unwrap();
+        stored_text_outlives_a_mark_in_it(&mut handle, &page);
+    }
+
+    #[test]
+    fn a_mark_in_a_word_of_a_pdf_comes_and_goes_without_its_text() {
+        if !pdf_support_problem().is_empty() {
+            eprintln!("skipped: pdfium isn't here");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut handle = library(dir.path());
+        let lecture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/lecture.pdf"
+        );
+        let page = handle.import_pdf("", lecture, true).unwrap();
+        let mut canvas = *crate::engine::new_canvas_engine();
+        handle.load_into(&page, &mut canvas).unwrap();
+        write_word(&mut canvas, 50.0, 50.0);
+        read_all(&mut handle, &canvas, &page, "one");
+        save(&mut handle, &canvas);
+        stored_text_outlives_a_mark_in_it(&mut handle, &page);
     }
 
     #[test]

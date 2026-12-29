@@ -30,6 +30,7 @@ fn write_page(lib: &mut Library, rel: &str, text: &str, recognized: &str) {
         text: recognized.into(),
         rect: (10.0, 300.0, 250.0, 30.0),
         lang: Some("de".into()),
+        ink: Vec::new(),
     }];
     lib.save_page(&path, &page).unwrap();
 }

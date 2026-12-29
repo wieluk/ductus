@@ -9,6 +9,7 @@ use base64::Engine as _;
 use ductus_core::{
     Bookmark, Document, Image, InkPoint, Item, LinePattern, MathBox, Moment, Orientation, PageKind,
     PageSettings, PaperSize, PatternStyle, Png, Rgba, Stroke, StrokeId, StrokeStyle, TextBox, Tool,
+    parse_fingerprints,
 };
 use quick_xml::NsReader;
 use quick_xml::events::{BytesStart, Event};
@@ -263,6 +264,10 @@ pub fn read_page(svg: &str) -> Result<PageFile, Error> {
                     text: quick_xml::escape::unescape(&raw)?.into_owned(),
                     rect: (x, y, w, h),
                     lang: dx.take("lang"),
+                    ink: dx
+                        .get("strokes")
+                        .map(parse_fingerprints)
+                        .unwrap_or_default(),
                 });
             }
             "g" => {

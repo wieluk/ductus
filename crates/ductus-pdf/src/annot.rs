@@ -17,6 +17,8 @@ use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId, Stream,
 /// How far a highlight over text reaches past its points, by its width.
 const TEXT_HIGHLIGHT_REACH: f64 = 0.35;
 const KEY_INK: &[u8] = b"DuctusInk";
+/// It keeps places in steps of a thousandth of a unit.
+pub const INK_STEPS: f64 = 1000.0;
 const KEY_TILT: &[u8] = b"DuctusTilt";
 const KEY_TOOL: &[u8] = b"DuctusTool";
 const KEY_WIDTH: &[u8] = b"DuctusWidth";
@@ -79,10 +81,12 @@ fn color_object(c: Rgba) -> Vec<Object> {
 /// "x,y,pressure,time" per point.
 fn ink_string(points: &[InkPoint]) -> String {
     let t0 = points.first().map_or(0, |p| p.t);
+    // Halves away from zero, as fingerprints of strokes round them.
+    let place = |v: f64| (v * INK_STEPS).round() / INK_STEPS;
     let point = |p: &InkPoint| {
         let values = [
-            p.x,
-            p.y,
+            place(p.x),
+            place(p.y),
             f64::from(p.pressure),
             f64::from(p.t.wrapping_sub(t0)),
         ];

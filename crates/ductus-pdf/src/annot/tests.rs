@@ -577,6 +577,7 @@ fn text_read_from_ink_stays_with_its_page() {
         points: 42,
         text: "Grenzwert \u{3b5} (für) x".into(),
         lang: Some("de".into()),
+        ink: vec![0, 0x1f, u64::MAX],
     };
     assert_eq!(read(&pdf).lines, []);
     let lines = std::slice::from_ref(&line);

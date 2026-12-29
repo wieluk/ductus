@@ -14,8 +14,8 @@ mod testpdf;
 mod tree;
 
 pub use annot::{
-    Additions, PageBookmark, PageInk, PlacedObject, ReadLine, Saved, add_bookmarks, flatten,
-    read_notes, read_saved, write_annotations,
+    Additions, INK_STEPS, PageBookmark, PageInk, PlacedObject, ReadLine, Saved, add_bookmarks,
+    flatten, read_notes, read_saved, write_annotations,
 };
 pub use arrange::{append_pages, arrange_pages};
 pub use engine::{engine, pdfium_status};

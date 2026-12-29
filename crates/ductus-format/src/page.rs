@@ -37,6 +37,8 @@ pub struct RecognizedLine {
     pub text: String,
     pub rect: (f64, f64, f64, f64),
     pub lang: Option<String>,
+    /// A fingerprint of each stroke it was read from. Empty in files of earlier versions.
+    pub ink: Vec<u64>,
 }
 
 /// A name for a file in a page's folder, not a path into other folders.

@@ -251,9 +251,13 @@ pub fn key_of(strokes: &[Stroke], indices: &[usize]) -> String {
     line_key(strokes, &indices)
 }
 
-/// The same for a stroke as long as it isn't changed, also after saving.
-pub fn stroke_key(stroke: &Stroke) -> u64 {
-    ductus_core::fnv1a(rounded(stroke).flat_map(i64::to_le_bytes))
+/// The same for a stroke, seen from `origin`, as long as it isn't changed. Also after saving in a
+/// file that keeps `steps` per unit.
+pub fn stroke_key(stroke: &Stroke, origin: (f64, f64), steps: f64) -> u64 {
+    let points = stroke.points.iter();
+    let values = points.flat_map(|p| [p.x - origin.0, p.y - origin.1]);
+    let values = values.map(|v| (v * steps).round() as i64);
+    ductus_core::fnv1a(values.flat_map(i64::to_le_bytes))
 }
 
 /// In halves of a unit. Files keep hundredths, so those come first: 1.249 is saved as 1.25, which
@@ -388,15 +392,17 @@ mod tests {
             letter(50.2487, 100.7461, 20.0),
             letter(80.7499, 100.0, 21.3),
         ];
-        let (key, first) = (find_lines(&ink)[0].key.clone(), stroke_key(&ink[0]));
+        let origin = (0.0, -12.5);
+        let of = |stroke: &Stroke| stroke_key(stroke, origin, 100.0);
+        let (key, first) = (find_lines(&ink)[0].key.clone(), of(&ink[0]));
         assert_eq!(key_of(&ink, &[1, 0]), key);
         for p in ink.iter_mut().flat_map(|s| &mut s.points) {
             (p.x, p.y) = ((p.x * 100.0).round() / 100.0, (p.y * 100.0).round() / 100.0);
         }
         assert_eq!(find_lines(&ink)[0].key, key);
-        assert_eq!(stroke_key(&ink[0]), first);
-        ink[0].points[2].x += 1.0;
-        assert_ne!(stroke_key(&ink[0]), first);
+        assert_eq!(of(&ink[0]), first);
+        ink[0].points[2].x += 0.1;
+        assert_ne!(of(&ink[0]), first);
     }
 
     #[test]

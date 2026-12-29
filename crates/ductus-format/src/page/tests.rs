@@ -520,6 +520,7 @@ fn recognized_handwriting_round_trips_as_invisible_text() {
         text: "Grenzwert <x> & Folgen".into(),
         rect: (40.0, 100.0, 300.0, 30.0),
         lang: Some("de".into()),
+        ink: vec![0, 0x1f, u64::MAX],
     }];
     let svg = write_page(&page);
     assert!(svg.contains(r#"fill-opacity="0""#));
