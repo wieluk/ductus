@@ -46,6 +46,9 @@ shot unmoved
 key Ctrl+Z
 wait 900
 shot unturned
+# What was written before the pages changed comes after them.
+expect-prop canvas canUndo true
+key Ctrl+Z
 expect-prop canvas canUndo false
 click-item arrangePages
 wait 300
@@ -68,6 +71,8 @@ shot notes
 key Ctrl+Z
 wait 900
 shot notes-back
+expect-prop canvas canUndo true
+key Ctrl+Z
 expect-prop canvas canUndo false
 # Several at once; the offer to undo it goes once it was undone.
 ctrl-click-item sheet_2

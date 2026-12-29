@@ -477,7 +477,7 @@ private:
     void queueSave();
     /// Saves the page and waits; false, with `saveBlocked`, when it can't be saved.
     bool flushPage();
-    bool changePages(const std::function<void()> &change);
+    bool changePages(const std::function<void()> &change, bool stepped = false);
     void stepPages(InkCanvas *canvas, bool redo);
     void updatePageSteps();
     QTimer m_retryTimer;

@@ -218,7 +218,7 @@ fn write_pdf(
 }
 
 mod sheets;
-use sheets::SheetHistory;
+use sheets::{NextSheets, SheetHistory};
 
 struct OpenPage {
     disk: DiskVersion,
@@ -261,7 +261,7 @@ pub struct LibraryHandle {
     /// The open page while `open_aside` has another in its place.
     aside: Option<OpenPage>,
     /// For the page about to be loaded again after its sheets changed.
-    next_sheets: SheetHistory,
+    next_sheets: Option<NextSheets>,
 }
 
 type Result<T> = std::result::Result<T, Error>;
@@ -278,7 +278,7 @@ pub fn open_library(root: &str, data_dir: &str) -> Result<Box<LibraryHandle>> {
         open: None,
         parked: None,
         aside: None,
-        next_sheets: SheetHistory::default(),
+        next_sheets: None,
     }))
 }
 
@@ -1002,17 +1002,19 @@ impl LibraryHandle {
     pub fn load_into(&mut self, path: &str, canvas: &mut CanvasEngine) -> Result<()> {
         // Opening another page needn't wait for the one just left to be written.
         self.saver.wait_for(path);
-        let sheets = std::mem::take(&mut self.next_sheets);
+        let next = self.next_sheets.take();
         let (mut open, doc, pdf) = if is_pdf_path(path) {
             self.read_pdf(path, canvas.canvas_mut())?
         } else {
             self.read_page(path, canvas.canvas_mut())?
         };
-        open.sheets = sheets;
-        self.open = Some(open);
         let c = canvas.canvas_mut();
         c.set_sheet_painter(pdf.map(|file| Box::new(PdfPainter(file)) as _));
-        c.load_document(doc);
+        match next {
+            Some(next) => open.sheets = next.load(path, c, doc),
+            None => c.load_document(doc),
+        }
+        self.open = Some(open);
         // Parsing the page and dropping the previous one freed a lot.
         release_freed_memory();
         Ok(())
@@ -1546,6 +1548,98 @@ mod tests {
         handle.save_from(&canvas, &[], true).unwrap();
         assert_eq!(saved(&handle), [""]);
         assert_eq!(saved_ink(), (3, vec![2]));
+    }
+
+    #[test]
+    fn undo_goes_back_through_page_changes_and_writing_alike() {
+        if ductus_pdf::engine().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut handle = library(dir.path());
+        let mut canvas = crate::engine::new_canvas_engine();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+        let bytes = std::fs::read(fixtures.join("lecture.pdf")).unwrap();
+        let pdf = handle.library.add_pdf("", "Lecture", &bytes).unwrap();
+        handle.load_into(&pdf, &mut canvas).unwrap();
+        // What the controller does: saved before, loaded again after.
+        let change =
+            |handle: &mut LibraryHandle,
+             canvas: &mut CanvasEngine,
+             step: &dyn Fn(&mut LibraryHandle, &CanvasEngine) -> Result<()>| {
+                handle.save_from(canvas, &[], true).unwrap();
+                assert_eq!(saved(handle), [""]);
+                step(handle, canvas).unwrap();
+                handle.load_into(&pdf, canvas).unwrap();
+            };
+        let keep = |pages: &[(u32, u8)]| {
+            let sheet = |&(from, turns)| crate::ffi::qobject::SheetMove {
+                from,
+                turns,
+                blank: false,
+            };
+            pages.iter().map(sheet).collect::<Vec<_>>()
+        };
+        let shown = |canvas: &CanvasEngine| {
+            let doc = canvas.canvas().document();
+            let texts = doc.texts().iter().map(|t| t.markdown.clone()).collect();
+            (doc.pdf_sheets().len(), texts)
+        };
+        let is = |pages: usize, texts: &[&str]| {
+            let texts: Vec<String> = texts.iter().map(|&t| t.to_owned()).collect();
+            (pages, texts)
+        };
+        let back = |h: &mut LibraryHandle, _: &CanvasEngine| h.undo_sheets(false);
+        let forward = |h: &mut LibraryHandle, _: &CanvasEngine| h.undo_sheets(true);
+
+        canvas.add_text(50.0, 50.0, 100.0, 20.0, "one");
+        change(&mut handle, &mut canvas, &|h, c| {
+            h.arrange_sheets(c, keep(&[(0, 0), (1, 0)]))
+        });
+        canvas.add_text(50.0, 90.0, 100.0, 20.0, "two");
+        canvas.add_text(50.0, 130.0, 100.0, 20.0, "three");
+        change(&mut handle, &mut canvas, &|h, c| {
+            h.arrange_sheets(c, keep(&[(0, 0), (1, 1)]))
+        });
+        assert!(!canvas.can_undo());
+        assert_eq!(shown(&canvas), is(2, &["one", "two", "three"]));
+
+        change(&mut handle, &mut canvas, &back);
+        assert_eq!(shown(&canvas), is(2, &["one", "two", "three"]));
+        canvas.undo();
+        assert_eq!(shown(&canvas), is(2, &["one", "two"]));
+        canvas.undo();
+        assert_eq!(shown(&canvas), is(2, &["one"]));
+        // Only undoing: the pages can still be changed again.
+        handle.drop_sheet_redo(&canvas);
+        assert!(!canvas.can_undo() && handle.can_undo_sheets() && handle.can_redo_sheets());
+        change(&mut handle, &mut canvas, &back);
+        assert_eq!(shown(&canvas), is(3, &["one"]));
+        canvas.undo();
+        assert_eq!(shown(&canvas), is(3, &[]));
+        assert!(!canvas.can_undo() && !handle.can_undo_sheets());
+
+        canvas.redo();
+        assert!(!canvas.can_redo());
+        change(&mut handle, &mut canvas, &forward);
+        assert_eq!(shown(&canvas), is(2, &["one"]));
+        canvas.redo();
+        canvas.redo();
+        change(&mut handle, &mut canvas, &forward);
+        assert_eq!(shown(&canvas), is(2, &["one", "two", "three"]));
+        assert!(!canvas.can_redo() && !handle.can_redo_sheets());
+
+        // The file holds what is shown, and writing on leaves nothing to redo.
+        change(&mut handle, &mut canvas, &back);
+        canvas.undo();
+        canvas.add_text(50.0, 170.0, 100.0, 20.0, "four");
+        handle.drop_sheet_redo(&canvas);
+        assert!(!canvas.can_redo() && !handle.can_redo_sheets());
+        handle.save_from(&canvas, &[], true).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        let mut again = crate::engine::new_canvas_engine();
+        handle.load_into(&pdf, &mut again).unwrap();
+        assert_eq!(shown(&again), is(2, &["one", "two", "four"]));
     }
 
     #[test]

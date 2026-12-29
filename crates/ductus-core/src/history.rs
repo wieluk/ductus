@@ -174,6 +174,8 @@ pub struct History {
     redo: Vec<Command>,
     /// Tells callers whether the page changed since it was saved.
     revision: u64,
+    /// New steps only: unlike the revision, undoing and redoing leave it.
+    recorded: u64,
 }
 
 impl History {
@@ -195,6 +197,7 @@ impl History {
         }
         self.redo.clear();
         self.revision += 1;
+        self.recorded += 1;
     }
 
     pub fn undo(&mut self, doc: &mut Document) -> bool {
@@ -241,6 +244,15 @@ impl History {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub fn recorded(&self) -> u64 {
+        self.recorded
+    }
+
+    /// Something was done outside this history that can be redone itself.
+    pub fn forget_redo(&mut self) {
+        self.redo.clear();
     }
 }
 

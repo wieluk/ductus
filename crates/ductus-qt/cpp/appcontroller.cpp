@@ -763,11 +763,11 @@ void AppController::stepPages(InkCanvas *canvas, bool redo)
 {
     activate(canvas);
     if (canvas == m_active.canvas)
-        changePages([&] { library().undo_sheets(redo); });
+        changePages([&] { library().undo_sheets(redo); }, true);
 }
 
 /// Around a change to the open page's file: saved before, loaded again after.
-bool AppController::changePages(const std::function<void()> &change)
+bool AppController::changePages(const std::function<void()> &change, bool stepped)
 {
     const QString page = currentPage();
     if (!m_library || !m_active.canvas || page.isEmpty())
@@ -783,8 +783,9 @@ bool AppController::changePages(const std::function<void()> &change)
     if (!attempt(change))
         return false;
     openPage(page);
-    // Text boxes of a PDF are laid out by the canvas, for other readers.
-    if (isPdf(page) && !textOverlay().isEmpty()) {
+    // Text boxes of a PDF are laid out by the canvas, for other readers. An earlier state may have
+    // links that followed a page since.
+    if (stepped || (isPdf(page) && !textOverlay().isEmpty())) {
         setDirty(true);
         queueSave();
     }
@@ -1539,7 +1540,7 @@ void AppController::onCanvasEdited()
         return;
     setDirty(true);
     if (m_library && library().can_redo_sheets()) {
-        library().drop_sheet_redo();
+        library().drop_sheet_redo(m_active.canvas->engine());
         updatePageSteps();
     }
     // Writing on a preview keeps its tab.
@@ -2393,12 +2394,14 @@ void AppController::relinkPages(const rust::Vec<rust::String> &pages, const QStr
         const QString page = moved(before, from, to);
         attempt([&] {
             if (page == currentPage()) {
+                library().relink_sheets(toStd(before), toStd(page), toStd(from), toStd(to));
                 relink(m_active.canvas->engine(), before, page);
                 m_active.canvas->textsRewritten();
                 m_active.savedRevision = m_active.canvas->revision();
             } else if (page == otherPage()) {
                 library().swap_open();
                 const auto back = qScopeGuard([this] { library().swap_open(); });
+                library().relink_sheets(toStd(before), toStd(page), toStd(from), toStd(to));
                 relink(m_other.canvas->engine(), before, page);
                 m_other.canvas->textsRewritten();
                 m_other.savedRevision = m_other.canvas->revision();

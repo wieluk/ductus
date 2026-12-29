@@ -3,7 +3,8 @@
 use super::{LibraryHandle, OpenKind, OpenPage, Result, is_pdf_path, pdf_error, place, write_pdf};
 use crate::engine::CanvasEngine;
 use crate::ffi::qobject::SheetMove;
-use ductus_core::{Document, SheetEdit};
+use ductus_canvas::{Canvas, KeptPage};
+use ductus_core::{Document, InkPoint, SheetEdit};
 use ductus_format::{Error, RecognizedLine};
 use std::collections::{HashMap, HashSet};
 
@@ -15,19 +16,75 @@ struct Step {
     file: Vec<u8>,
     /// The PDF a notes page was written over then, which has to stay on disk.
     pdf: Option<String>,
+    /// The same page with its own undo steps, so undoing goes on where it was then.
+    page: Option<KeptPage>,
+}
+
+impl Step {
+    /// Roughly the memory it takes.
+    fn size(&self) -> usize {
+        let strokes = self.page.iter().flat_map(|p| p.document().strokes());
+        let points: usize = strokes.map(|s| s.points.len()).sum();
+        self.file.len() + points * size_of::<InkPoint>()
+    }
 }
 
 #[derive(Default)]
 pub(super) struct SheetHistory {
     undo: Vec<Step>,
     redo: Vec<Step>,
+    /// What was recorded on the canvas when the page was loaded.
+    recorded: u64,
+}
+
+/// What is about to be loaded again, and how it came about.
+pub(super) struct NextSheets {
+    path: String,
+    history: SheetHistory,
+    change: Change,
+}
+
+enum Change {
+    Arranged,
+    Undone(Option<KeptPage>),
+    Redone(Option<KeptPage>),
+}
+
+impl NextSheets {
+    /// Takes the page the canvas still shows into the history and loads its successor.
+    pub fn load(self, path: &str, canvas: &mut Canvas, doc: Document) -> SheetHistory {
+        if self.path != path {
+            canvas.load_document(doc);
+            return SheetHistory::default();
+        }
+        let mut history = self.history;
+        let mut left = canvas.take_page();
+        let (stack, next) = match self.change {
+            Change::Arranged => {
+                left.forget_redo();
+                (&mut history.undo, None)
+            }
+            Change::Undone(page) => (&mut history.redo, page),
+            Change::Redone(page) => (&mut history.undo, page),
+        };
+        if let Some(step) = stack.last_mut() {
+            step.page = Some(left);
+        }
+        match next {
+            Some(page) => canvas.load_kept(page),
+            None => canvas.load_document(doc),
+        }
+        history.recorded = canvas.recorded();
+        history.trim();
+        history
+    }
 }
 
 impl SheetHistory {
     fn trim(&mut self) {
         let mut kept = 0;
         let mut fits = |step: &Step| {
-            kept += step.file.len();
+            kept += step.size();
             kept <= MAX_KEPT
         };
         let count = self.undo.iter().rev().take_while(|s| fits(s)).count();
@@ -101,9 +158,20 @@ impl LibraryHandle {
         if edits.iter().any(|e| e.from >= count) || kept.is_empty() {
             return Err(Error::Invalid("The PDF doesn't have these pages.".into()));
         }
-        let (step, updated) = self.arranged(canvas, &edits)?;
         // Deleted pages can always be found among the versions.
-        if kept.len() < count {
+        self.rearrange(&path, canvas, &edits, kept.len() < count)
+    }
+
+    fn rearrange(
+        &mut self,
+        path: &str,
+        canvas: &CanvasEngine,
+        edits: &[SheetEdit],
+        keep_version: bool,
+    ) -> Result<()> {
+        let path = path.to_owned();
+        let (step, updated) = self.arranged(canvas, edits)?;
+        if keep_version {
             self.library.keep_version(&path)?;
         }
         self.write_file(&path, &updated)?;
@@ -113,7 +181,11 @@ impl LibraryHandle {
         history.redo.clear();
         history.trim();
         self.tidy_pdfs(&path, &history);
-        self.next_sheets = history;
+        self.next_sheets = Some(NextSheets {
+            path,
+            history,
+            change: Change::Arranged,
+        });
         Ok(())
     }
 
@@ -134,7 +206,12 @@ impl LibraryHandle {
                     .and_then(|(_, plain)| ductus_pdf::arrange_pages(&plain, edits))
                     .map_err(pdf_error)?;
                 let updated = write_pdf(&arranged, &after, &recognized, &picture, &[])?;
-                Ok((Step { file, pdf: None }, updated))
+                let step = Step {
+                    file,
+                    pdf: None,
+                    page: None,
+                };
+                Ok((step, updated))
             }
             OpenKind::Svg {
                 pdf: Some(name), ..
@@ -151,6 +228,7 @@ impl LibraryHandle {
                 let step = Step {
                     file,
                     pdf: Some(name.clone()),
+                    page: None,
                 };
                 Ok((step, ductus_format::write_page(&page).into_bytes()))
             }
@@ -196,15 +274,25 @@ impl LibraryHandle {
         };
         let mut history = std::mem::take(sheets);
         self.write_file(&path, &bytes)?;
-        let now = Step { file, pdf };
-        if redo {
-            history.redo.pop();
+        let now = Step {
+            file,
+            pdf,
+            page: None,
+        };
+        let change = if redo {
+            let page = history.redo.pop().and_then(|step| step.page);
             history.undo.push(now);
+            Change::Redone(page)
         } else {
-            history.undo.pop();
+            let page = history.undo.pop().and_then(|step| step.page);
             history.redo.push(now);
-        }
-        self.next_sheets = history;
+            Change::Undone(page)
+        };
+        self.next_sheets = Some(NextSheets {
+            path,
+            history,
+            change,
+        });
         Ok(())
     }
 
@@ -220,10 +308,26 @@ impl LibraryHandle {
         self.sheet_history().is_some_and(|h| !h.redo.is_empty())
     }
 
-    /// Once the page is written on, going forward again would lose that.
-    pub fn drop_sheet_redo(&mut self) {
-        if let Some(open) = &mut self.open {
+    /// Once the page is written on, going forward again would lose that. Undoing and redoing
+    /// ink on the way is no reason.
+    pub fn drop_sheet_redo(&mut self, canvas: &CanvasEngine) {
+        if let Some(open) = &mut self.open
+            && open.sheets.recorded != canvas.canvas().recorded()
+        {
             open.sheets.redo.clear();
+        }
+    }
+
+    /// Links in the open page's earlier states follow a page that moved.
+    pub fn relink_sheets(&mut self, before: &str, page: &str, from: &str, to: &str) {
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        let steps = open.sheets.undo.iter_mut().chain(&mut open.sheets.redo);
+        for kept in steps.filter_map(|s| s.page.as_mut()) {
+            kept.rewrite_texts(&|markdown| {
+                ductus_format::links::follow_move(markdown, before, page, from, to)
+            });
         }
     }
 }
@@ -231,7 +335,7 @@ impl LibraryHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ductus_core::{InkPoint, PageSettings, Stroke, StrokeId, StrokeStyle, with_blank_after};
+    use ductus_core::{PageSettings, Stroke, StrokeId, StrokeStyle, with_blank_after};
 
     #[test]
     fn read_lines_move_with_their_sheet() {

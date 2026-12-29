@@ -30,6 +30,10 @@ pub(crate) struct PictureData {
 }
 
 impl PictureData {
+    pub(crate) fn bytes(&self) -> Png {
+        self.bytes.clone()
+    }
+
     fn picture(&self, dark: bool) -> Option<&Picture> {
         let picture = self
             .picture

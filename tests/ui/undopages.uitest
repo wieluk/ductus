@@ -1,0 +1,72 @@
+# Undo goes back through changed pages and what was written between them, one by one, and redo
+# forward again; the saved file follows.
+size 1300 900
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 500
+click-item tab_view
+click-item pagesPanelToggle
+wait 600
+right-click-item sheet_2
+wait 300
+click-item sheetDelete
+wait 800
+expect-pdf-pages My Notebook/lecture.pdf | 2
+click-item sheet_0
+wait 300
+pen p=0.8 500,300 700,420
+pen p=0.8 510,500 710,620
+key Ctrl+A
+expect-prop canvas selectionCount 2
+key Escape
+right-click-item sheet_1
+wait 300
+click-item sheetTurnRight
+wait 800
+# The turned page, then each stroke, then the deleted page.
+key Ctrl+Z
+wait 800
+key Ctrl+A
+expect-prop canvas selectionCount 2
+key Escape
+key Ctrl+Z
+key Ctrl+A
+expect-prop canvas selectionCount 1
+key Escape
+expect-text pageCount / 2
+key Ctrl+Z
+key Ctrl+A
+expect-prop canvas selectionCount 0
+expect-text pageCount / 2
+key Ctrl+Z
+wait 800
+expect-text pageCount / 3
+expect-pdf-pages My Notebook/lecture.pdf | 3
+expect-prop canvas canUndo false
+# All the way forward.
+key Ctrl+Y
+wait 800
+expect-text pageCount / 2
+key Ctrl+Y
+key Ctrl+Y
+key Ctrl+A
+expect-prop canvas selectionCount 2
+key Escape
+expect-prop canvas canRedo true
+key Ctrl+Y
+wait 800
+expect-prop canvas canRedo false
+key Ctrl+A
+expect-prop canvas selectionCount 2
+key Escape
+# Opened again, the file holds the same.
+key Ctrl+Z
+wait 800
+key Ctrl+Z
+wait 1500
+click-item row_My Notebook/First page
+wait 500
+click-item row_My Notebook/lecture.pdf
+wait 500
+expect-text pageTitle lecture
+key Ctrl+A
+expect-prop canvas selectionCount 1

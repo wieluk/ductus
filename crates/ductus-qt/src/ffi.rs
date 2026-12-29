@@ -521,7 +521,9 @@ pub mod qobject {
         fn undo_sheets(self: &mut LibraryHandle, redo: bool) -> Result<()>;
         fn can_undo_sheets(self: &LibraryHandle) -> bool;
         fn can_redo_sheets(self: &LibraryHandle) -> bool;
-        fn drop_sheet_redo(self: &mut LibraryHandle);
+        /// After an edit; does nothing if that was only undone or redone.
+        fn drop_sheet_redo(self: &mut LibraryHandle, canvas: &CanvasEngine);
+        fn relink_sheets(self: &mut LibraryHandle, before: &str, page: &str, from: &str, to: &str);
         /// Queues the open page's unread lines; their images are drawn on the recognizer's thread.
         fn queue_recognition(
             self: &LibraryHandle,

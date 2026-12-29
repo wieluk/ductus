@@ -14,7 +14,8 @@ pub use tiles::{TILE_SIZE, TileKey, TileLayer};
 pub use view::{MAX_ZOOM, MIN_ZOOM, View};
 
 use ductus_core::{
-    Command, Document, History, InkPoint, PageSettings, Rgba, Stroke, StrokeId, StrokeStyle, Tool,
+    Command, Document, History, InkPoint, PageSettings, Png, Rgba, Stroke, StrokeId, StrokeStyle,
+    Tool,
 };
 pub use ductus_ink::Sample;
 use ductus_ink::{PressureCurve, Shape, Smoothing, StrokeBuilder, points_bounds};
@@ -206,6 +207,28 @@ pub struct Canvas {
     outlined: Option<(Rect, u64, bool)>,
 }
 
+/// A page as it was, with its undo steps.
+pub struct KeptPage {
+    doc: Document,
+    history: History,
+    pictures: Vec<(String, Png)>,
+}
+
+impl KeptPage {
+    pub fn document(&self) -> &Document {
+        &self.doc
+    }
+
+    pub fn forget_redo(&mut self) {
+        self.history.forget_redo();
+    }
+
+    /// Links in the page and in every step follow a page that moved.
+    pub fn rewrite_texts(&mut self, rewrite: &dyn Fn(&str) -> Option<String>) {
+        self.history.rewrite_texts(&mut self.doc, rewrite);
+    }
+}
+
 impl Default for Canvas {
     fn default() -> Self {
         Self::new()
@@ -363,6 +386,33 @@ impl Canvas {
 
     pub fn document(&self) -> &Document {
         &self.doc
+    }
+
+    /// The page with everything that can be undone on it, to be loaded again later.
+    /// The canvas is left empty.
+    pub fn take_page(&mut self) -> KeptPage {
+        self.pointer_cancel();
+        self.cancel_math();
+        self.clear_selection();
+        let pictures = self.pictures.iter();
+        KeptPage {
+            pictures: pictures
+                .map(|(name, p)| (name.clone(), p.bytes()))
+                .collect(),
+            doc: std::mem::take(&mut self.doc),
+            history: std::mem::take(&mut self.history),
+        }
+    }
+
+    pub fn load_kept(&mut self, page: KeptPage) {
+        self.load_document(page.doc);
+        self.history = page.history;
+        // Undoing may need pictures that aren't on the page now.
+        for (name, bytes) in page.pictures {
+            if !self.pictures.contains_key(&name) {
+                self.add_picture(&name, bytes);
+            }
+        }
     }
 
     pub fn load_document(&mut self, doc: Document) {
@@ -922,6 +972,11 @@ impl Canvas {
 
     pub fn revision(&self) -> u64 {
         self.history.revision()
+    }
+
+    /// Changes with every new step, but not with undoing and redoing.
+    pub fn recorded(&self) -> u64 {
+        self.history.recorded()
     }
 
     /// A partial erase previews split strokes in place until the pointer lifts.
