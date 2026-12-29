@@ -112,10 +112,6 @@
         <translation>%1 konnte nicht gespeichert werden: %2</translation>
     </message>
     <message>
-        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
-        <translation>Ein anderes Gerät hat diese Seite geändert. Seine Version wurde als Konfliktkopie behalten.</translation>
-    </message>
-    <message>
         <source>Imported “%1” into %2.</source>
         <translation>„%1“ nach %2 importiert.</translation>
     </message>
@@ -240,6 +236,22 @@
     <message>
         <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
         <translation>Drucken ist hier nicht verfügbar. Exportiere die Seite als PDF und drucke sie aus einer anderen App.</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
+        <translation>Ein anderes Gerät hat diese Seite geändert. Dessen Version liegt daneben: Das Menü dieser Kopie vergleicht beide oder führt sie zusammen.</translation>
+    </message>
+    <message>
+        <source>This version is the page now. The other one is among its earlier versions.</source>
+        <translation>Diese Version ist jetzt die Seite. Die andere steht bei ihren früheren Versionen.</translation>
+    </message>
+    <message>
+        <source>Both versions are on the page now. The copy is in the trash.</source>
+        <translation>Beide Versionen sind jetzt auf der Seite. Die Kopie ist im Papierkorb.</translation>
+    </message>
+    <message>
+        <source>The page already had everything. The copy is in the trash.</source>
+        <translation>Die Seite hatte schon alles. Die Kopie ist im Papierkorb.</translation>
     </message>
 </context>
 <context>
@@ -744,10 +756,6 @@
         <translation>Seine Seiten werden Bilder auf der offenen Seite, die du wie jedes Bild verschieben und in der Größe ändern kannst.</translation>
     </message>
     <message>
-        <source>The original file is only read, never changed.</source>
-        <translation>Die Originaldatei wird nur gelesen, nie verändert.</translation>
-    </message>
-    <message>
         <source>“%1” couldn&apos;t be saved</source>
         <translation>„%1“ konnte nicht gespeichert werden</translation>
     </message>
@@ -838,6 +846,10 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
     <message>
         <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
         <translation>Ductus kennt diese Art von Datei nicht. Sie kann ein Programm sein: Öffne sie nur, wenn du ihrer Herkunft vertraust.</translation>
+    </message>
+    <message>
+        <source>%1 is only read, never changed.</source>
+        <translation>%1 wird nur gelesen, nie verändert.</translation>
     </message>
 </context>
 <context>
@@ -1130,10 +1142,6 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
         <translation>Notizbuch „%1“</translation>
     </message>
     <message>
-        <source>Sync conflict copy</source>
-        <translation>Kopie aus Sync-Konflikt</translation>
-    </message>
-    <message>
         <source>Show only this folder</source>
         <translation>Nur diesen Ordner anzeigen</translation>
     </message>
@@ -1246,6 +1254,26 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Open library folder…</source>
         <translation>Bibliotheksordner öffnen…</translation>
+    </message>
+    <message>
+        <source>Sync conflict copy: its menu compares or combines the two</source>
+        <translation>Kopie aus einem Sync-Konflikt: Ihr Menü vergleicht die beiden oder führt sie zusammen</translation>
+    </message>
+    <message>
+        <source>Compare with the original</source>
+        <translation>Mit dem Original vergleichen</translation>
+    </message>
+    <message>
+        <source>Combine both</source>
+        <translation>Beide zusammenführen</translation>
+    </message>
+    <message>
+        <source>Keep this version</source>
+        <translation>Diese Version behalten</translation>
+    </message>
+    <message>
+        <source>Keep the original</source>
+        <translation>Das Original behalten</translation>
     </message>
 </context>
 <context>

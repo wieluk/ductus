@@ -1,0 +1,45 @@
+# A sync tool's second copy of a page: combine the two, or keep either.
+size 1280 800
+pen p=0.6 400,300 600,300
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | dx:ink
+copy-file My Notebook/First page.svg | My Notebook/First page.sync-conflict-20261113-101010-ABC.svg
+pen p=0.6 400,400 600,400
+key Ctrl+S
+wait 900
+# The copy has nothing the page lacks.
+right-click-item row_My Notebook/First page.sync-conflict-20261113-101010-ABC
+shot menu
+click-item menuCombine
+expect-no-file My Notebook/First page.sync-conflict-20261113-101010-ABC.svg
+key Ctrl+A
+expect-prop canvas selectionCount 2
+key Escape
+# Another device's page has one stroke more.
+copy-file My Notebook/First page.svg | My Notebook/First page (conflicted copy 2026-11-13).svg
+key Ctrl+Z
+key Ctrl+S
+wait 900
+right-click-item row_My Notebook/First page (conflicted copy 2026-11-13)
+click-item menuCompare
+wait 500
+shot compare
+right-click-item row_My Notebook/First page (conflicted copy 2026-11-13)
+click-item menuCombine
+expect-no-file My Notebook/First page (conflicted copy 2026-11-13).svg
+expect-text pageTitle First page
+key Ctrl+A
+expect-prop canvas selectionCount 2
+key Escape
+# This version instead of the other.
+copy-file My Notebook/First page.svg | My Notebook/First page.sync-conflict-20261114-101010-ABC.svg
+key Ctrl+A
+key Delete
+key Ctrl+S
+wait 900
+right-click-item row_My Notebook/First page.sync-conflict-20261114-101010-ABC
+click-item menuKeepCopy
+expect-no-file My Notebook/First page.sync-conflict-20261114-101010-ABC.svg
+wait 500
+key Ctrl+A
+expect-prop canvas selectionCount 2

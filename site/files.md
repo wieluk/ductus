@@ -18,8 +18,13 @@ devices. Ductus has no cloud of its own.
 
 Let the sync finish before you open the same page on another device. If a page changed on two
 devices at once, the sync tool keeps a second copy, and the sidebar marks it as a
-**Sync conflict copy**. Compare the two, for example side by side, and delete the one you don't
-need.
+**Sync conflict copy**. The **•••** menu of that copy settles it:
+
+- **Compare with the original** shows the two side by side.
+- **Combine both** adds to the original what only the copy has. This also brings back what one of the
+  two had deleted. **Undo** takes it back.
+- **Keep this version** puts the copy in the original's place. What was there stays in **Versions**.
+- **Keep the original** moves the copy to the trash.
 
 ## Saving
 

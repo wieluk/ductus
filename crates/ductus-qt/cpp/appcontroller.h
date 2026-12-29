@@ -177,6 +177,14 @@ public:
     Q_INVOKABLE QString moveTo(const QString &path, const QString &parent);
     /// `trashed` follows, for Undo.
     Q_INVOKABLE void remove(const QString &path);
+    /// What `path` is a sync tool's conflict copy of, or "" if that is gone.
+    Q_INVOKABLE QString conflictOriginal(const QString &path) const;
+    /// Opens the original and its conflict copy side by side.
+    Q_INVOKABLE void compareConflict(const QString &copy);
+    /// The copy takes the original's place, which stays among its versions.
+    Q_INVOKABLE bool keepConflictCopy(const QString &copy);
+    /// The original gets what only the copy has; the copy goes to the trash.
+    Q_INVOKABLE bool combineConflict(const QString &copy);
     /// Newest first: id, name, location, kind, deleted (a date).
     Q_INVOKABLE QVariantList trashRows();
     Q_INVOKABLE QString restoreFromTrash(const QString &id);

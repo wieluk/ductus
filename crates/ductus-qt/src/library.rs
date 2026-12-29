@@ -847,6 +847,40 @@ impl LibraryHandle {
         self.lib_mut().restore_version(path, saved)
     }
 
+    /// What `path` is a sync tool's conflict copy of, if that is still there.
+    pub fn conflict_original(&self, path: &str) -> String {
+        let (folder, name) = split(path);
+        let original = ductus_format::library::conflict_original(name).map(|name| match folder {
+            "" => name,
+            _ => format!("{folder}/{name}"),
+        });
+        original
+            .filter(|o| self.library.exists(o))
+            .unwrap_or_default()
+    }
+
+    /// The original gets the contents of its conflict copy.
+    pub fn keep_conflict_copy(&mut self, original: &str, copy: &str) -> Result<()> {
+        self.lib_mut().replace_with_conflict_copy(original, copy)
+    }
+
+    /// Adds to the open page what `copy` has and it lacks; gives how many items that were.
+    pub fn combine_with(&self, copy: &str, canvas: &mut CanvasEngine) -> Result<usize> {
+        self.saver.wait_for(copy);
+        let canvas = canvas.canvas_mut();
+        let (_, theirs, _) = if is_pdf_path(copy) {
+            self.read_pdf(copy, canvas)?
+        } else {
+            self.read_page(copy, canvas)?
+        };
+        if theirs.pdf_sheets() != canvas.document().pdf_sheets() {
+            return Err(Error::Invalid(
+                "The two have different pages, so they can't be combined. Compare them side by side.".into(),
+            ));
+        }
+        Ok(canvas.combine(&theirs))
+    }
+
     pub fn copy_version(&self, path: &str, saved: u64, name: &str) -> Result<String> {
         self.lib().copy_version(path, saved, name)
     }
@@ -1334,6 +1368,40 @@ mod tests {
         handle.save_from(&canvas, &[], true).unwrap();
         assert_eq!(saved(&handle), [""]);
         assert_eq!(conflict_copies(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn conflict_copies_are_combined_or_take_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut handle, mut canvas, page) = with_page(dir.path());
+        canvas.add_text(10.0, 10.0, 100.0, 20.0, "shared");
+        handle.save_from(&canvas, &[], true).unwrap();
+        assert_eq!(saved(&handle), [""]);
+        let file = handle.page_file(&page);
+        let copy = "Page.sync-conflict-20261113-101010-ABC";
+        let theirs = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(handle.page_file(copy), theirs.replace("shared", "changed")).unwrap();
+        assert_eq!(handle.conflict_original(copy), page);
+        assert_eq!(handle.conflict_original(&page), "");
+        assert_eq!(handle.conflict_original("Gone.sync-conflict-1"), "");
+
+        let texts = |canvas: &CanvasEngine| -> Vec<(String, f64)> {
+            let items = canvas.canvas().document().texts().iter();
+            items.map(|t| (t.markdown.clone(), t.x)).collect()
+        };
+        assert_eq!(handle.combine_with(copy, &mut canvas).unwrap(), 1);
+        assert_eq!(texts(&canvas), [("shared".into(), 10.0), ("changed".into(), 34.0)]);
+        canvas.canvas_mut().undo();
+        assert_eq!(texts(&canvas).len(), 1);
+        std::fs::write(handle.page_file(copy), &theirs).unwrap();
+        assert_eq!(handle.combine_with(copy, &mut canvas).unwrap(), 0);
+
+        std::fs::write(handle.page_file(copy), theirs.replace("shared", "changed")).unwrap();
+        handle.keep_conflict_copy(&page, copy).unwrap();
+        assert!(std::fs::read_to_string(&file).unwrap().contains("changed"));
+        let version = handle.versions(&page).unwrap()[0];
+        handle.restore_version(&page, version).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), theirs);
     }
 
     #[test]

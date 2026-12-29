@@ -112,10 +112,6 @@
         <translation>无法保存 %1：%2</translation>
     </message>
     <message>
-        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
-        <translation>另一台设备更改了此页面。其版本已保留为冲突副本。</translation>
-    </message>
-    <message>
         <source>Imported “%1” into %2.</source>
         <translation>已将“%1”导入到 %2。</translation>
     </message>
@@ -238,6 +234,22 @@
     <message>
         <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
         <translation>此处无法打印。请把页面导出为 PDF，然后从其他应用打印。</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
+        <translation>另一台设备更改了此页面。其版本已保留在旁边：可通过该副本的菜单比较或合并。</translation>
+    </message>
+    <message>
+        <source>This version is the page now. The other one is among its earlier versions.</source>
+        <translation>此版本现在是该页面。另一个在其早期版本中。</translation>
+    </message>
+    <message>
+        <source>Both versions are on the page now. The copy is in the trash.</source>
+        <translation>两个版本现在都在页面上。副本在回收站中。</translation>
+    </message>
+    <message>
+        <source>The page already had everything. The copy is in the trash.</source>
+        <translation>页面已包含全部内容。副本在回收站中。</translation>
     </message>
 </context>
 <context>
@@ -738,10 +750,6 @@
         <translation>它的各页会成为当前页面上的图片，可像其他图片一样移动和缩放。</translation>
     </message>
     <message>
-        <source>The original file is only read, never changed.</source>
-        <translation>只读取原始文件，绝不修改它。</translation>
-    </message>
-    <message>
         <source>“%1” couldn&apos;t be saved</source>
         <translation>无法保存“%1”</translation>
     </message>
@@ -832,6 +840,10 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
         <translation>Ductus 不认识这种文件。它可能是程序：仅在信任其来源时打开。</translation>
+    </message>
+    <message>
+        <source>%1 is only read, never changed.</source>
+        <translation>只读取 %1，绝不更改。</translation>
     </message>
 </context>
 <context>
@@ -1124,10 +1136,6 @@ Your changes are still on the open page. Check that the folder is there and can 
         <translation>笔记本“%1”</translation>
     </message>
     <message>
-        <source>Sync conflict copy</source>
-        <translation>同步冲突副本</translation>
-    </message>
-    <message>
         <source>Show only this folder</source>
         <translation>只显示此文件夹</translation>
     </message>
@@ -1240,6 +1248,26 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Open library folder…</source>
         <translation>打开资料库文件夹…</translation>
+    </message>
+    <message>
+        <source>Sync conflict copy: its menu compares or combines the two</source>
+        <translation>同步冲突副本：可通过其菜单比较或合并两者</translation>
+    </message>
+    <message>
+        <source>Compare with the original</source>
+        <translation>与原件比较</translation>
+    </message>
+    <message>
+        <source>Combine both</source>
+        <translation>合并两者</translation>
+    </message>
+    <message>
+        <source>Keep this version</source>
+        <translation>保留此版本</translation>
+    </message>
+    <message>
+        <source>Keep the original</source>
+        <translation>保留原件</translation>
     </message>
 </context>
 <context>

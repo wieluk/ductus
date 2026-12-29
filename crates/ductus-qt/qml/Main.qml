@@ -140,6 +140,8 @@ ApplicationWindow {
             waitingPdfs.push(fileOrUrl)
             return
         }
+        pdfModeDialog.file = fileOrUrl
+        pdfModeDialog.open()
     }
 
     function takeScreenshot() {
@@ -886,8 +888,9 @@ ApplicationWindow {
                 width: pdfModeDialog.availableWidth
             }
             Note {
+                objectName: "pdfModeFile"
                 width: pdfModeDialog.availableWidth
-                text: qsTr("The original file is only read, never changed.")
+                text: qsTr("%1 is only read, never changed.").arg(AppController.fileName(pdfModeDialog.file))
                 font.pixelSize: 11
             }
         }

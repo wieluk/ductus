@@ -112,10 +112,6 @@
         <translation>%1を保存できませんでした: %2</translation>
     </message>
     <message>
-        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
-        <translation>別のデバイスがこのページを変更しました。その版は競合コピーとして残されています。</translation>
-    </message>
-    <message>
         <source>Imported “%1” into %2.</source>
         <translation>「%1」を %2 に取り込みました。</translation>
     </message>
@@ -238,6 +234,22 @@
     <message>
         <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
         <translation>ここでは印刷できません。ページを PDF としてエクスポートし、ほかのアプリから印刷してください。</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
+        <translation>別のデバイスがこのページを変更しました。その版は隣に残してあります。コピーのメニューから比較または統合できます。</translation>
+    </message>
+    <message>
+        <source>This version is the page now. The other one is among its earlier versions.</source>
+        <translation>この版がページになりました。もう一方は以前のバージョンにあります。</translation>
+    </message>
+    <message>
+        <source>Both versions are on the page now. The copy is in the trash.</source>
+        <translation>両方の版がページに入りました。コピーはゴミ箱にあります。</translation>
+    </message>
+    <message>
+        <source>The page already had everything. The copy is in the trash.</source>
+        <translation>ページにはすでにすべてありました。コピーはゴミ箱にあります。</translation>
     </message>
 </context>
 <context>
@@ -738,10 +750,6 @@
         <translation>PDF の各ページが開いているページ上の画像になり、ほかの画像と同じように移動やサイズ変更ができます。</translation>
     </message>
     <message>
-        <source>The original file is only read, never changed.</source>
-        <translation>元のファイルは読み取るだけで、変更しません。</translation>
-    </message>
-    <message>
         <source>“%1” couldn&apos;t be saved</source>
         <translation>「%1」を保存できませんでした</translation>
     </message>
@@ -832,6 +840,10 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
         <translation>この種類のファイルはDuctusには不明です。プログラムの可能性があります。出所を信頼できる場合だけ開いてください。</translation>
+    </message>
+    <message>
+        <source>%1 is only read, never changed.</source>
+        <translation>%1 は読み取るだけで、変更されることはありません。</translation>
     </message>
 </context>
 <context>
@@ -1124,10 +1136,6 @@ Your changes are still on the open page. Check that the folder is there and can 
         <translation>ノート「%1」</translation>
     </message>
     <message>
-        <source>Sync conflict copy</source>
-        <translation>同期の競合コピー</translation>
-    </message>
-    <message>
         <source>Show only this folder</source>
         <translation>このフォルダーだけを表示</translation>
     </message>
@@ -1240,6 +1248,26 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Open library folder…</source>
         <translation>ライブラリフォルダーを開く…</translation>
+    </message>
+    <message>
+        <source>Sync conflict copy: its menu compares or combines the two</source>
+        <translation>同期の競合コピー：メニューから2つを比較または統合できます</translation>
+    </message>
+    <message>
+        <source>Compare with the original</source>
+        <translation>元のページと比較</translation>
+    </message>
+    <message>
+        <source>Combine both</source>
+        <translation>両方を統合</translation>
+    </message>
+    <message>
+        <source>Keep this version</source>
+        <translation>この版を残す</translation>
+    </message>
+    <message>
+        <source>Keep the original</source>
+        <translation>元のページを残す</translation>
     </message>
 </context>
 <context>

@@ -273,6 +273,8 @@ public:
     CanvasEngine &engine() { return *m_engine; }
     quint64 revision() const;
     void documentReplaced();
+    /// The controller added items through the engine.
+    void itemsAdded() { afterEdit(); }
     quint64 documentGeneration() const { return m_documentGeneration; }
 
     Q_INVOKABLE void undo();

@@ -662,7 +662,7 @@ Rectangle {
                         color: "#e08a00"
                         HoverHandler { id: conflictHover }
                         ToolTip.visible: conflictHover.hovered
-                        ToolTip.text: qsTr("Sync conflict copy")
+                        ToolTip.text: qsTr("Sync conflict copy: its menu compares or combines the two")
                     }
                     RibbonButton {
                         objectName: "focus_" + row.path
@@ -693,7 +693,9 @@ Rectangle {
                         objectName: "rowMenu"
 
                         property int moves: 0
+                        property string original
                         onAboutToShow: {
+                            original = row.conflict ? AppController.conflictOriginal(row.path) : ""
                             moves = AppController.moveOptions(row.path)
                             sidebar.openMenus++
                         }
@@ -712,6 +714,32 @@ Rectangle {
                             objectName: "menuOpenBeside"
                             onTriggered: AppController.openBeside(row.path)
                         }
+                        AppMenuSeparator { visible: rowMenu.original.length > 0 }
+                        AppMenuItem {
+                            visible: rowMenu.original.length > 0
+                            text: qsTr("Compare with the original")
+                            objectName: "menuCompare"
+                            onTriggered: AppController.compareConflict(row.path)
+                        }
+                        AppMenuItem {
+                            visible: rowMenu.original.length > 0
+                            text: qsTr("Combine both")
+                            objectName: "menuCombine"
+                            onTriggered: AppController.combineConflict(row.path)
+                        }
+                        AppMenuItem {
+                            visible: rowMenu.original.length > 0
+                            text: qsTr("Keep this version")
+                            objectName: "menuKeepCopy"
+                            onTriggered: AppController.keepConflictCopy(row.path)
+                        }
+                        AppMenuItem {
+                            visible: rowMenu.original.length > 0
+                            text: qsTr("Keep the original")
+                            objectName: "menuKeepOriginal"
+                            onTriggered: AppController.remove(row.path)
+                        }
+                        AppMenuSeparator { visible: rowMenu.original.length > 0 }
                         AppMenuItem {
                             visible: row.isFile
                             text: qsTr("Open with its program")

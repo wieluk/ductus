@@ -1385,6 +1385,62 @@ bool AppController::restoreVersion(const QString &path, double saved)
     return true;
 }
 
+QString AppController::conflictOriginal(const QString &path) const
+{
+    return m_library ? toQ(library().conflict_original(toStd(path))) : QString();
+}
+
+void AppController::compareConflict(const QString &copy)
+{
+    const QString original = conflictOriginal(copy);
+    if (original.isEmpty())
+        return;
+    openPage(original);
+    openBeside(copy);
+}
+
+bool AppController::keepConflictCopy(const QString &copy)
+{
+    const QString original = conflictOriginal(copy);
+    if (original.isEmpty() || !prepareClose())
+        return false;
+    finishSaves();
+    if (!attempt([&] { library().keep_conflict_copy(toStd(original), toStd(copy)); }))
+        return false;
+    // Only now that its contents are in place.
+    remove(copy);
+    if (original == currentPage())
+        openPage(original);
+    Q_EMIT notice(tr("This version is the page now. The other one is among its earlier versions."));
+    return true;
+}
+
+bool AppController::combineConflict(const QString &copy)
+{
+    const QString original = conflictOriginal(copy);
+    if (original.isEmpty() || !prepareClose())
+        return false;
+    openPage(original);
+    if (currentPage() != original)
+        return false;
+    std::size_t added = 0;
+    if (!attempt([&] { added = library().combine_with(toStd(copy), m_active.canvas->engine()); }))
+        return false;
+    if (added > 0) {
+        m_active.canvas->itemsAdded();
+        // The copy goes only once the page holds its contents.
+        if (!flushPage())
+            return false;
+        finishSaves();
+        if (m_active.dirty)
+            return false;
+    }
+    remove(copy);
+    Q_EMIT notice(added > 0 ? tr("Both versions are on the page now. The copy is in the trash.")
+                            : tr("The page already had everything. The copy is in the trash."));
+    return true;
+}
+
 QString AppController::copyVersion(const QString &path, double saved)
 {
     if (!m_library)
@@ -1620,7 +1676,7 @@ void AppController::pollSaves()
         else if (s.edited && page == otherPage())
             m_other.dirty = false;
         if (library().take_conflict())
-            Q_EMIT notice(tr("Another device changed this page. Its version was kept as a conflict copy."));
+            Q_EMIT notice(tr("Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them."));
         if (m_search) {
             (*m_search)->reindex(s.path);
             m_indexTimer.start();

@@ -112,10 +112,6 @@
         <translation>Не удалось сохранить %1: %2</translation>
     </message>
     <message>
-        <source>Another device changed this page. Its version was kept as a conflict copy.</source>
-        <translation>Эта страница изменена на другом устройстве. Та версия сохранена как конфликтная копия.</translation>
-    </message>
-    <message>
         <source>Imported “%1” into %2.</source>
         <translation>«%1» импортировано в %2.</translation>
     </message>
@@ -242,6 +238,22 @@
     <message>
         <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
         <translation>Печать здесь недоступна. Экспортируйте страницу в PDF и напечатайте её из другого приложения.</translation>
+    </message>
+    <message>
+        <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
+        <translation>Другое устройство изменило эту страницу. Его версия сохранена рядом: меню этой копии сравнит или объединит их.</translation>
+    </message>
+    <message>
+        <source>This version is the page now. The other one is among its earlier versions.</source>
+        <translation>Теперь страница — эта версия. Другая находится среди её прежних версий.</translation>
+    </message>
+    <message>
+        <source>Both versions are on the page now. The copy is in the trash.</source>
+        <translation>Теперь обе версии на странице. Копия в корзине.</translation>
+    </message>
+    <message>
+        <source>The page already had everything. The copy is in the trash.</source>
+        <translation>На странице уже было всё. Копия в корзине.</translation>
     </message>
 </context>
 <context>
@@ -750,10 +762,6 @@
         <translation>Его страницы становятся картинками на открытой странице: их можно перемещать и менять размер, как любую картинку.</translation>
     </message>
     <message>
-        <source>The original file is only read, never changed.</source>
-        <translation>Исходный файл только читается и никогда не меняется.</translation>
-    </message>
-    <message>
         <source>“%1” couldn&apos;t be saved</source>
         <translation>Не удалось сохранить «%1»</translation>
     </message>
@@ -844,6 +852,10 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Ductus doesn&apos;t know this kind of file. It may be a program: open it only if you trust where it came from.</source>
         <translation>Ductus не знает такой тип файлов. Это может быть программа: открывайте её, только если доверяете источнику.</translation>
+    </message>
+    <message>
+        <source>%1 is only read, never changed.</source>
+        <translation>%1 только читается и никогда не изменяется.</translation>
     </message>
 </context>
 <context>
@@ -1136,10 +1148,6 @@ Your changes are still on the open page. Check that the folder is there and can 
         <translation>Блокнот «%1»</translation>
     </message>
     <message>
-        <source>Sync conflict copy</source>
-        <translation>Копия из-за конфликта синхронизации</translation>
-    </message>
-    <message>
         <source>Show only this folder</source>
         <translation>Показывать только эту папку</translation>
     </message>
@@ -1252,6 +1260,26 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Open library folder…</source>
         <translation>Открыть папку библиотеки…</translation>
+    </message>
+    <message>
+        <source>Sync conflict copy: its menu compares or combines the two</source>
+        <translation>Копия из-за конфликта синхронизации: её меню сравнит или объединит обе</translation>
+    </message>
+    <message>
+        <source>Compare with the original</source>
+        <translation>Сравнить с оригиналом</translation>
+    </message>
+    <message>
+        <source>Combine both</source>
+        <translation>Объединить обе</translation>
+    </message>
+    <message>
+        <source>Keep this version</source>
+        <translation>Оставить эту версию</translation>
+    </message>
+    <message>
+        <source>Keep the original</source>
+        <translation>Оставить оригинал</translation>
     </message>
 </context>
 <context>

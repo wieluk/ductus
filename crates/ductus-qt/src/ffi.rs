@@ -435,6 +435,12 @@ pub mod qobject {
         /// Earlier versions of a page or PDF, newest first, in milliseconds since the epoch.
         fn versions(self: &LibraryHandle, path: &str) -> Result<Vec<u64>>;
         fn restore_version(self: &mut LibraryHandle, path: &str, saved: u64) -> Result<()>;
+        /// What `path` is a sync tool's conflict copy of, or "".
+        fn conflict_original(self: &LibraryHandle, path: &str) -> String;
+        /// The original gets the copy's contents; what it held becomes a version.
+        fn keep_conflict_copy(self: &mut LibraryHandle, original: &str, copy: &str) -> Result<()>;
+        /// Adds to the open page what `copy` has and it lacks; gives how many items that were.
+        fn combine_with(self: &LibraryHandle, copy: &str, canvas: &mut CanvasEngine) -> Result<usize>;
         fn copy_version(self: &LibraryHandle, path: &str, saved: u64, name: &str)
         -> Result<String>;
         fn set_color(self: &LibraryHandle, path: &str, color: &str) -> Result<()>;

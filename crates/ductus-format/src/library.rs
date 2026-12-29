@@ -174,7 +174,23 @@ pub fn is_page(file: &Path) -> bool {
 }
 
 fn is_conflict_copy(name: &str) -> bool {
-    name.contains(".sync-conflict-") || name.to_lowercase().contains("conflicted copy")
+    conflict_original(name).is_some()
+}
+
+/// The entry a sync tool's conflict copy was made of: "Week 2.sync-conflict-20261113-…"
+/// (Syncthing, Ductus) and "Week 2 (Ann's conflicted copy 2026-11-13)" (Nextcloud, Dropbox) are
+/// copies of "Week 2".
+pub fn conflict_original(name: &str) -> Option<String> {
+    let (stem, extension) = match pdf_stem(name) {
+        Some(stem) => (stem, &name[stem.len()..]),
+        None => (name, ""),
+    };
+    let end = stem.find(".sync-conflict-").or_else(|| {
+        let mark = stem.to_ascii_lowercase().find("conflicted copy")?;
+        stem[..mark].rfind('(')
+    })?;
+    let original = stem[..end].trim_end();
+    (!original.is_empty()).then(|| format!("{original}{extension}"))
 }
 
 /// Temp file, flush, rename: readers never see a partial file.

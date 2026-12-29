@@ -75,6 +75,38 @@ impl Library {
         Ok(())
     }
 
+    /// `rel` gets the contents of `copy`, a sync tool's second version of it; what was there
+    /// becomes a version.
+    pub fn replace_with_conflict_copy(&mut self, rel: &str, copy: &str) -> Result<(), Error> {
+        let (_, kind) = self.history_key(rel)?;
+        let (_, copy_kind) = self.history_key(copy)?;
+        if kind != copy_kind {
+            return Err(Error::Invalid(
+                "These two aren't the same kind of page.".into(),
+            ));
+        }
+        let (current, _) = self.entry_path(rel)?;
+        let mut bytes = fs::read(self.entry_path(copy)?.0)?;
+        if kind == NodeKind::Page {
+            let mut page = read_page(&String::from_utf8_lossy(&bytes))?;
+            if let Some(pdf) = &page.pdf {
+                let to = self.assets_dir(rel);
+                if !to.join(pdf).is_file() {
+                    fs::create_dir_all(&to)?;
+                    fs::copy(self.assets_dir(copy).join(pdf), to.join(pdf))?;
+                }
+            }
+            // The versions belong to the id.
+            let id = self.load_page(rel)?.id;
+            if page.id != id {
+                page.id = id;
+                bytes = super::write_page(&page).into_bytes();
+            }
+        }
+        self.keep_version(rel)?;
+        super::write_atomic(&current, &bytes)
+    }
+
     /// An earlier version as a new page or PDF next to the original; returns its path.
     pub fn copy_version(&self, rel: &str, saved: u64, name: &str) -> Result<String, Error> {
         let (_, kind, file) = self.version(rel, saved)?;
