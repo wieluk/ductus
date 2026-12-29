@@ -95,6 +95,16 @@ pub mod qobject {
         pixels: Vec<u8>,
     }
 
+    /// The selection without its text boxes; its corner in document units.
+    #[derive(Debug, Default)]
+    struct SelectionPicture {
+        picture: SheetPicture,
+        x: f64,
+        y: f64,
+        /// Pixels per document unit.
+        scale: f64,
+    }
+
     /// Where a link leads: `kind` "page", "missing" (with `trash_id`, if it is there), "web"
     /// (`path` is the address) or "" for nowhere; `sheet` -1: no page of a PDF named.
     #[derive(Debug, Default)]
@@ -440,7 +450,11 @@ pub mod qobject {
         /// The original gets the copy's contents; what it held becomes a version.
         fn keep_conflict_copy(self: &mut LibraryHandle, original: &str, copy: &str) -> Result<()>;
         /// Adds to the open page what `copy` has and it lacks; gives how many items that were.
-        fn combine_with(self: &LibraryHandle, copy: &str, canvas: &mut CanvasEngine) -> Result<usize>;
+        fn combine_with(
+            self: &LibraryHandle,
+            copy: &str,
+            canvas: &mut CanvasEngine,
+        ) -> Result<usize>;
         fn copy_version(self: &LibraryHandle, path: &str, saved: u64, name: &str)
         -> Result<String>;
         fn set_color(self: &LibraryHandle, path: &str, color: &str) -> Result<()>;
@@ -588,6 +602,8 @@ pub mod qobject {
         fn sheet_state(self: &CanvasEngine, index: usize) -> u64;
         /// Without the text boxes, which Qt draws.
         fn sheet_picture(self: &CanvasEngine, index: usize, width: u32) -> SheetPicture;
+        fn is_selected(self: &CanvasEngine, id: u64) -> bool;
+        fn selection_picture(self: &CanvasEngine, scale: f64) -> SelectionPicture;
         fn contents(self: &CanvasEngine) -> Vec<ContentsRow>;
         /// The straightedge in item coordinates; a `length` of 0 puts it away.
         fn set_ruler(

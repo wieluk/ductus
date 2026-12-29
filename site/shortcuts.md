@@ -30,6 +30,7 @@
 | Ctrl+Shift+Z, Ctrl+Y | Redo |
 | Ctrl+A | Select everything |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut, paste |
+| Ctrl+Shift+C | Copy the selection as a picture |
 | Delete | Delete the selection |
 | Esc | Clear the selection |
 

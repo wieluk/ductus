@@ -48,6 +48,12 @@ PopupFrame {
                 onClicked: bar.canvas.copySelection()
             }
             RibbonButton {
+                objectName: "selectionCopyPicture"
+                iconName: "image"
+                tip: qsTr("Copy as a picture (Ctrl+Shift+C)")
+                onClicked: bar.canvas.copySelectionAsPicture()
+            }
+            RibbonButton {
                 objectName: "selectionDuplicate"
                 iconName: "paste"
                 tip: qsTr("Duplicate")

@@ -321,6 +321,10 @@ impl Canvas {
         }
     }
 
+    pub fn is_selected(&self, id: StrokeId) -> bool {
+        self.selection.contains(&id)
+    }
+
     pub fn select_all(&mut self) {
         self.selection = self.doc.unordered().map(|i| i.id()).collect();
         self.redraw_overlay();

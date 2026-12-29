@@ -232,10 +232,6 @@
         <translation>プリンターに送信しました。</translation>
     </message>
     <message>
-        <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
-        <translation>ここでは印刷できません。ページを PDF としてエクスポートし、ほかのアプリから印刷してください。</translation>
-    </message>
-    <message>
         <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
         <translation>別のデバイスがこのページを変更しました。その版は隣に残してあります。コピーのメニューから比較または統合できます。</translation>
     </message>
@@ -250,6 +246,28 @@
     <message>
         <source>The page already had everything. The copy is in the trash.</source>
         <translation>ページにはすでにすべてありました。コピーはゴミ箱にあります。</translation>
+    </message>
+    <message>
+        <source>Printing isn&apos;t available here. Share or export the page as a PDF and print it from another app.</source>
+        <translation>ここでは印刷できません。ページをPDFで共有または書き出し、別のアプリから印刷してください。</translation>
+    </message>
+    <message>
+        <source>The picture couldn&apos;t be saved there.</source>
+        <translation>そこに画像を保存できませんでした。</translation>
+    </message>
+    <message>
+        <source>%1 is there already. Choose another name.</source>
+        <translation>%1 はすでにあります。別の名前を選んでください。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n picture(s).</source>
+        <translation>
+            <numerusform>%n枚の画像を書き出しました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The page couldn&apos;t be shared.</source>
+        <translation>ページを共有できませんでした。</translation>
     </message>
 </context>
 <context>
@@ -402,6 +420,10 @@
     <message>
         <source>The first %1 of %2 pages are in. For the whole PDF, import it as note pages.</source>
         <translation>%2 ページのうち最初の %1 ページを挿入しました。PDF 全体はノートページとして取り込んでください。</translation>
+    </message>
+    <message>
+        <source>Copied as a picture.</source>
+        <translation>画像としてコピーしました。</translation>
     </message>
 </context>
 <context>
@@ -844,6 +866,14 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>%1 is only read, never changed.</source>
         <translation>%1 は読み取るだけで、変更されることはありません。</translation>
+    </message>
+    <message>
+        <source>Export as a picture</source>
+        <translation>画像として書き出す</translation>
+    </message>
+    <message>
+        <source>Pictures (*.png)</source>
+        <translation>画像 (*.png)</translation>
     </message>
 </context>
 <context>
@@ -1906,10 +1936,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>削除したページとノート（復元用）</translation>
     </message>
     <message>
-        <source>Export PDF…</source>
-        <translation>PDF をエクスポート…</translation>
-    </message>
-    <message>
         <source>Print…</source>
         <translation>印刷…</translation>
     </message>
@@ -2105,6 +2131,40 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Dark mode</source>
         <translation>ダークモード</translation>
     </message>
+    <message>
+        <source>As PDF</source>
+        <translation>PDFとして</translation>
+    </message>
+    <message>
+        <source>Page in view as a picture</source>
+        <translation>表示中のページを画像として</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>共有</translation>
+    </message>
+    <message>
+        <source>Send the page to another app</source>
+        <translation>ページを別のアプリに送る</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>エクスポート…</translation>
+    </message>
+    <message>
+        <source>Save the page as a PDF or as pictures</source>
+        <translation>ページをPDFまたは画像として保存</translation>
+    </message>
+    <message>
+        <source>Picture of the page in view…</source>
+        <translation>表示中のページの画像…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Pictures of all %n page(s)…</source>
+        <translation>
+            <numerusform>全%nページの画像…</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Ruler</name>
@@ -2256,6 +2316,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Send to back</source>
         <translation>最背面へ移動</translation>
+    </message>
+    <message>
+        <source>Copy as a picture (Ctrl+Shift+C)</source>
+        <translation>画像としてコピー (Ctrl+Shift+C)</translation>
     </message>
 </context>
 <context>

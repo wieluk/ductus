@@ -234,10 +234,6 @@
         <translation>Enviado a la impresora.</translation>
     </message>
     <message>
-        <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
-        <translation>La impresión no está disponible aquí. Exporta la página como PDF e imprímela desde otra app.</translation>
-    </message>
-    <message>
         <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
         <translation>Otro dispositivo cambió esta página. Su versión se guardó al lado: el menú de esa copia las compara o combina.</translation>
     </message>
@@ -252,6 +248,29 @@
     <message>
         <source>The page already had everything. The copy is in the trash.</source>
         <translation>La página ya lo tenía todo. La copia está en la papelera.</translation>
+    </message>
+    <message>
+        <source>Printing isn&apos;t available here. Share or export the page as a PDF and print it from another app.</source>
+        <translation>Aquí no se puede imprimir. Comparte o exporta la página como PDF e imprímela desde otra app.</translation>
+    </message>
+    <message>
+        <source>The picture couldn&apos;t be saved there.</source>
+        <translation>No se pudo guardar la imagen ahí.</translation>
+    </message>
+    <message>
+        <source>%1 is there already. Choose another name.</source>
+        <translation>%1 ya existe. Elige otro nombre.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n picture(s).</source>
+        <translation>
+            <numerusform>%n imagen exportada.</numerusform>
+            <numerusform>%n imágenes exportadas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The page couldn&apos;t be shared.</source>
+        <translation>No se pudo compartir la página.</translation>
     </message>
 </context>
 <context>
@@ -407,6 +426,10 @@
     <message>
         <source>The first %1 of %2 pages are in. For the whole PDF, import it as note pages.</source>
         <translation>Se han insertado las primeras %1 de %2 páginas. Para el PDF completo, impórtalo como páginas de notas.</translation>
+    </message>
+    <message>
+        <source>Copied as a picture.</source>
+        <translation>Copiado como imagen.</translation>
     </message>
 </context>
 <context>
@@ -850,6 +873,14 @@ Tus cambios siguen en la página abierta. Comprueba que la carpeta existe y se p
     <message>
         <source>%1 is only read, never changed.</source>
         <translation>%1 solo se lee, nunca se modifica.</translation>
+    </message>
+    <message>
+        <source>Export as a picture</source>
+        <translation>Exportar como imagen</translation>
+    </message>
+    <message>
+        <source>Pictures (*.png)</source>
+        <translation>Imágenes (*.png)</translation>
     </message>
 </context>
 <context>
@@ -1913,10 +1944,6 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <translation>Páginas y cuadernos eliminados, para restaurarlos</translation>
     </message>
     <message>
-        <source>Export PDF…</source>
-        <translation>Exportar PDF…</translation>
-    </message>
-    <message>
         <source>Print…</source>
         <translation>Imprimir…</translation>
     </message>
@@ -2112,6 +2139,41 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
         <source>Dark mode</source>
         <translation>Modo oscuro</translation>
     </message>
+    <message>
+        <source>As PDF</source>
+        <translation>Como PDF</translation>
+    </message>
+    <message>
+        <source>Page in view as a picture</source>
+        <translation>Página visible como imagen</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Compartir</translation>
+    </message>
+    <message>
+        <source>Send the page to another app</source>
+        <translation>Enviar la página a otra app</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Exportar…</translation>
+    </message>
+    <message>
+        <source>Save the page as a PDF or as pictures</source>
+        <translation>Guardar la página como PDF o como imágenes</translation>
+    </message>
+    <message>
+        <source>Picture of the page in view…</source>
+        <translation>Imagen de la página visible…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Pictures of all %n page(s)…</source>
+        <translation>
+            <numerusform>Imagen de %n página…</numerusform>
+            <numerusform>Imágenes de las %n páginas…</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Ruler</name>
@@ -2263,6 +2325,10 @@ Crea uno con el botón + o convierte una carpeta en cuaderno en Carpetas.</trans
     <message>
         <source>Send to back</source>
         <translation>Enviar al fondo</translation>
+    </message>
+    <message>
+        <source>Copy as a picture (Ctrl+Shift+C)</source>
+        <translation>Copiar como imagen (Ctrl+Mayús+C)</translation>
     </message>
 </context>
 <context>

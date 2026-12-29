@@ -175,6 +175,43 @@ Rectangle {
         }
     }
 
+    AppMenu {
+        id: exportMenu
+        property int pages: 0
+        onAboutToShow: pages = AppController.exportedPages()
+        AppMenuItem {
+            objectName: "exportPdf"
+            text: qsTr("PDF…")
+            onTriggered: ribbon.commands.exportPdf()
+        }
+        AppMenuItem {
+            objectName: "exportPictureOne"
+            text: qsTr("Picture of the page in view…")
+            onTriggered: ribbon.commands.exportPicture(Math.max(0, ribbon.canvas.currentSheet))
+        }
+        AppMenuItem {
+            // A phone or tablet's save dialog gives access to one file only.
+            visible: exportMenu.pages > 1 && Qt.platform.os !== "android" && Qt.platform.os !== "ios"
+            objectName: "exportPictureAll"
+            text: qsTr("Pictures of all %n page(s)…", "", exportMenu.pages)
+            onTriggered: ribbon.commands.exportPicture(-1)
+        }
+    }
+
+    AppMenu {
+        id: shareMenu
+        AppMenuItem {
+            objectName: "sharePdf"
+            text: qsTr("As PDF")
+            onTriggered: AppController.sharePage(true)
+        }
+        AppMenuItem {
+            objectName: "sharePicture"
+            text: qsTr("Page in view as a picture")
+            onTriggered: AppController.sharePage(false)
+        }
+    }
+
     EraserMenu {
         id: eraserMenu
         canvas: ribbon.canvas
@@ -321,9 +358,19 @@ Rectangle {
                 RibbonButton {
                     objectName: "fileExport"
                     iconName: "export"
-                    text: qsTr("Export PDF…")
+                    text: qsTr("Export…")
+                    tip: qsTr("Save the page as a PDF or as pictures")
                     enabled: ribbon.commands.canExport
-                    onClicked: ribbon.commands.exportPdf()
+                    onClicked: exportMenu.popup(this, 0, height)
+                }
+                RibbonButton {
+                    objectName: "fileShare"
+                    visible: AppController.canShare
+                    iconName: "share"
+                    text: qsTr("Share")
+                    tip: qsTr("Send the page to another app")
+                    enabled: ribbon.commands.canExport
+                    onClicked: shareMenu.popup(this, 0, height)
                 }
                 RibbonButton {
                     objectName: "filePrint"

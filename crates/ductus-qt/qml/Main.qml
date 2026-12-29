@@ -381,6 +381,7 @@ ApplicationWindow {
         function history() { historyDialog.show(AppController.currentPage) }
         function trash() { trashDialog.show() }
         function exportPdf() { exportDialog.show() }
+        function exportPicture(sheet) { exportDialog.show("", "", sheet) }
         function printPage() { AppController.print() }
         function settings() { settingsDialog.open() }
         function help() { AppController.openWebLink(Help.url("")) }
@@ -394,6 +395,11 @@ ApplicationWindow {
 
     Shortcut { sequences: [StandardKey.Undo]; onActivated: canvas.undo() }
     Key { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: canvas.redo() }
+    Shortcut {
+        sequence: "Ctrl+Shift+C"
+        enabled: canvas.selectionCount > 0
+        onActivated: canvas.copySelectionAsPicture()
+    }
     Shortcut { sequence: "Ctrl+0"; onActivated: canvas.resetView() }
     Shortcut { sequence: "Ctrl+1"; onActivated: canvas.fit = 1 }
     Shortcut { sequence: "Ctrl+2"; onActivated: canvas.fit = 2 }
@@ -903,16 +909,18 @@ ApplicationWindow {
         property string exportFolder
 
         // Named after the page or notebook, in Documents or the last export folder.
-        function show(folder, title) {
+        /// With `sheet`, that page of the open page as a picture; -1 for all of its pages.
+        function show(folder, title, sheet) {
+            const picture = sheet !== undefined
             const notebook = folder || ""
             const name = (notebook.length > 0 ? title : AppController.currentTitle)
                 .replace(/[\\/:*?"<>|]/g, "_").trim() || qsTr("Page")
             const target = exportFolder.length > 0 ? exportFolder
                          : StandardPaths.writableLocation(StandardPaths.DocumentsLocation).toString()
-            const dialog = exportDialogComponent.createObject(window, { notebook: notebook })
+            const dialog = exportDialogComponent.createObject(window, { notebook: notebook, picture: picture, sheet: sheet ?? 0 })
             // Set after creation: as creation properties the name is lost.
             dialog.currentFolder = target
-            dialog.selectedFile = target + "/" + encodeURIComponent(name) + ".pdf"
+            dialog.selectedFile = target + "/" + encodeURIComponent(name) + (picture ? ".png" : ".pdf")
             dialog.open()
         }
     }
@@ -923,14 +931,18 @@ ApplicationWindow {
             id: dialog
             /// A notebook or folder to export whole; "" for the open page.
             property string notebook
+            property bool picture: false
+            property int sheet: 0
 
-            title: qsTr("Export as PDF")
+            title: picture ? qsTr("Export as a picture") : qsTr("Export as PDF")
             fileMode: FileDialog.SaveFile
-            nameFilters: [qsTr("PDF documents (*.pdf)")]
-            defaultSuffix: "pdf"
+            nameFilters: [picture ? qsTr("Pictures (*.png)") : qsTr("PDF documents (*.pdf)")]
+            defaultSuffix: picture ? "png" : "pdf"
             onAccepted: {
                 exportDialog.exportFolder = currentFolder.toString()
-                if (notebook.length > 0)
+                if (picture)
+                    AppController.exportPicture(selectedFile.toString(), sheet)
+                else if (notebook.length > 0)
                     AppController.exportFolder(notebook, selectedFile.toString())
                 else
                     AppController.exportPdf(selectedFile.toString())

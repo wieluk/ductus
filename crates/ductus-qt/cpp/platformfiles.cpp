@@ -188,7 +188,51 @@ QString sharedLibraryPath()
     return dir.callObjectMethod("getAbsolutePath", "()Ljava/lang/String;").toString() + u"/Ductus"_s;
 }
 
+bool canShare()
+{
+    return true;
+}
+
+bool share(const QString &path, const QString &mimeType)
+{
+    const QJniObject activity = context();
+    const QString authority =
+        activity.callObjectMethod("getPackageName", "()Ljava/lang/String;").toString() + u".qtprovider"_s;
+    const QJniObject file("java/io/File", "(Ljava/lang/String;)V", QJniObject::fromString(path).object<jstring>());
+    const QJniObject uri = QJniObject::callStaticObjectMethod(
+        "androidx/core/content/FileProvider", "getUriForFile",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Landroid/net/Uri;", activity.object(),
+        QJniObject::fromString(authority).object<jstring>(), file.object());
+    QJniEnvironment env;
+    if (env.checkAndClearExceptions() || !uri.isValid())
+        return false;
+    QJniObject intent("android/content/Intent", "(Ljava/lang/String;)V",
+                      QJniObject::fromString(u"android.intent.action.SEND"_s).object<jstring>());
+    intent.callObjectMethod("setType", "(Ljava/lang/String;)Landroid/content/Intent;",
+                            QJniObject::fromString(mimeType).object<jstring>());
+    intent.callObjectMethod("putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;",
+                            QJniObject::fromString(u"android.intent.extra.STREAM"_s).object<jstring>(), uri.object());
+    // FLAG_GRANT_READ_URI_PERMISSION: only the app that is picked may read it.
+    intent.callObjectMethod("addFlags", "(I)Landroid/content/Intent;", jint(1));
+    const QJniObject chooser = QJniObject::callStaticObjectMethod(
+        "android/content/Intent", "createChooser",
+        "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;", intent.object(),
+        static_cast<jobject>(nullptr));
+    activity.callMethod<void>("startActivity", "(Landroid/content/Intent;)V", chooser.object());
+    return !env.checkAndClearExceptions();
+}
+
 #else
+
+bool canShare()
+{
+    return false;
+}
+
+bool share(const QString &, const QString &)
+{
+    return false;
+}
 
 bool hasSharedAccess()
 {
@@ -206,6 +250,14 @@ QString sharedLibraryPath()
 }
 
 #endif
+
+QString shareFolder()
+{
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/share"_s;
+    QDir(folder).removeRecursively();
+    QDir().mkpath(folder);
+    return folder;
+}
 
 bool canChooseLibrary()
 {

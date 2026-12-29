@@ -35,6 +35,13 @@ QString displayPath(const QString &path);
 /// Android: the app goes to the background, as Back does on an app's first screen.
 void moveToBack();
 
+/// Whether the system can hand a file to an app of the user's choice (Android).
+bool canShare();
+/// An empty folder for what is about to be shared.
+QString shareFolder();
+/// Shows Android's list of apps to send a file from `shareFolder` to.
+bool share(const QString &path, const QString &mimeType);
+
 } // namespace PlatformFiles
 
 #endif

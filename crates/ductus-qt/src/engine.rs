@@ -1,6 +1,6 @@
 use crate::ffi::qobject::{
-    BookmarkRow, ContentsRow, LineJob, PointerSample, PrintoutState, SheetPicture, TextRow,
-    TileInfo,
+    BookmarkRow, ContentsRow, LineJob, PointerSample, PrintoutState, SelectionPicture,
+    SheetPicture, TextRow, TileInfo,
 };
 use crate::worker::{guarded, thread};
 use ductus_canvas::{
@@ -390,6 +390,26 @@ impl CanvasEngine {
                 pixels: p.take(),
             })
             .unwrap_or_default()
+    }
+
+    pub fn is_selected(&self, id: u64) -> bool {
+        self.0.is_selected(StrokeId(id))
+    }
+
+    pub fn selection_picture(&self, scale: f64) -> SelectionPicture {
+        let Some((p, area)) = self.0.selection_picture(scale) else {
+            return SelectionPicture::default();
+        };
+        SelectionPicture {
+            x: area.x0,
+            y: area.y0,
+            scale: f64::from(p.width()) / area.width(),
+            picture: SheetPicture {
+                width: p.width(),
+                height: p.height(),
+                pixels: p.take(),
+            },
+        }
     }
 
     pub fn contents(&self) -> Vec<ContentsRow> {

@@ -1390,7 +1390,10 @@ mod tests {
             items.map(|t| (t.markdown.clone(), t.x)).collect()
         };
         assert_eq!(handle.combine_with(copy, &mut canvas).unwrap(), 1);
-        assert_eq!(texts(&canvas), [("shared".into(), 10.0), ("changed".into(), 34.0)]);
+        assert_eq!(
+            texts(&canvas),
+            [("shared".into(), 10.0), ("changed".into(), 34.0)]
+        );
         canvas.canvas_mut().undo();
         assert_eq!(texts(&canvas).len(), 1);
         std::fs::write(handle.page_file(copy), &theirs).unwrap();

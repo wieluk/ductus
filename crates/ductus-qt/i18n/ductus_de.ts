@@ -234,10 +234,6 @@
         <translation>An den Drucker gesendet.</translation>
     </message>
     <message>
-        <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
-        <translation>Drucken ist hier nicht verfügbar. Exportiere die Seite als PDF und drucke sie aus einer anderen App.</translation>
-    </message>
-    <message>
         <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
         <translation>Ein anderes Gerät hat diese Seite geändert. Dessen Version liegt daneben: Das Menü dieser Kopie vergleicht beide oder führt sie zusammen.</translation>
     </message>
@@ -252,6 +248,29 @@
     <message>
         <source>The page already had everything. The copy is in the trash.</source>
         <translation>Die Seite hatte schon alles. Die Kopie ist im Papierkorb.</translation>
+    </message>
+    <message>
+        <source>Printing isn&apos;t available here. Share or export the page as a PDF and print it from another app.</source>
+        <translation>Drucken ist hier nicht verfügbar. Teile oder exportiere die Seite als PDF und drucke sie aus einer anderen App.</translation>
+    </message>
+    <message>
+        <source>The picture couldn&apos;t be saved there.</source>
+        <translation>Das Bild konnte dort nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>%1 is there already. Choose another name.</source>
+        <translation>%1 gibt es dort schon. Wähle einen anderen Namen.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n picture(s).</source>
+        <translation>
+            <numerusform>%n Bild exportiert.</numerusform>
+            <numerusform>%n Bilder exportiert.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The page couldn&apos;t be shared.</source>
+        <translation>Die Seite konnte nicht geteilt werden.</translation>
     </message>
 </context>
 <context>
@@ -407,6 +426,10 @@
     <message>
         <source>The first %1 of %2 pages are in. For the whole PDF, import it as note pages.</source>
         <translation>Die ersten %1 von %2 Seiten sind eingefügt. Für das ganze PDF importiere es als Notizseiten.</translation>
+    </message>
+    <message>
+        <source>Copied as a picture.</source>
+        <translation>Als Bild kopiert.</translation>
     </message>
 </context>
 <context>
@@ -850,6 +873,14 @@ Deine Änderungen sind noch auf der geöffneten Seite. Prüfe, ob der Ordner vor
     <message>
         <source>%1 is only read, never changed.</source>
         <translation>%1 wird nur gelesen, nie verändert.</translation>
+    </message>
+    <message>
+        <source>Export as a picture</source>
+        <translation>Als Bild exportieren</translation>
+    </message>
+    <message>
+        <source>Pictures (*.png)</source>
+        <translation>Bilder (*.png)</translation>
     </message>
 </context>
 <context>
@@ -1913,10 +1944,6 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <translation>Gelöschte Seiten und Notizbücher, zum Wiederherstellen</translation>
     </message>
     <message>
-        <source>Export PDF…</source>
-        <translation>PDF exportieren…</translation>
-    </message>
-    <message>
         <source>Print…</source>
         <translation>Drucken…</translation>
     </message>
@@ -2112,6 +2139,41 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
         <source>Dark mode</source>
         <translation>Dunkler Modus</translation>
     </message>
+    <message>
+        <source>As PDF</source>
+        <translation>Als PDF</translation>
+    </message>
+    <message>
+        <source>Page in view as a picture</source>
+        <translation>Sichtbare Seite als Bild</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Teilen</translation>
+    </message>
+    <message>
+        <source>Send the page to another app</source>
+        <translation>Die Seite an eine andere App senden</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Exportieren…</translation>
+    </message>
+    <message>
+        <source>Save the page as a PDF or as pictures</source>
+        <translation>Die Seite als PDF oder als Bilder speichern</translation>
+    </message>
+    <message>
+        <source>Picture of the page in view…</source>
+        <translation>Bild der sichtbaren Seite…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Pictures of all %n page(s)…</source>
+        <translation>
+            <numerusform>Bild der %n Seite…</numerusform>
+            <numerusform>Bilder aller %n Seiten…</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Ruler</name>
@@ -2263,6 +2325,10 @@ Erstelle eines mit der Taste + oder mache unter Ordner einen Ordner zum Notizbuc
     <message>
         <source>Send to back</source>
         <translation>In den Hintergrund</translation>
+    </message>
+    <message>
+        <source>Copy as a picture (Ctrl+Shift+C)</source>
+        <translation>Als Bild kopieren (Strg+Umschalt+C)</translation>
     </message>
 </context>
 <context>

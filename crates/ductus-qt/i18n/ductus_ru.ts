@@ -236,10 +236,6 @@
         <translation>Отправлено на принтер.</translation>
     </message>
     <message>
-        <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
-        <translation>Печать здесь недоступна. Экспортируйте страницу в PDF и напечатайте её из другого приложения.</translation>
-    </message>
-    <message>
         <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
         <translation>Другое устройство изменило эту страницу. Его версия сохранена рядом: меню этой копии сравнит или объединит их.</translation>
     </message>
@@ -254,6 +250,30 @@
     <message>
         <source>The page already had everything. The copy is in the trash.</source>
         <translation>На странице уже было всё. Копия в корзине.</translation>
+    </message>
+    <message>
+        <source>Printing isn&apos;t available here. Share or export the page as a PDF and print it from another app.</source>
+        <translation>Печать здесь недоступна. Поделитесь страницей или экспортируйте её в PDF и напечатайте из другого приложения.</translation>
+    </message>
+    <message>
+        <source>The picture couldn&apos;t be saved there.</source>
+        <translation>Не удалось сохранить там изображение.</translation>
+    </message>
+    <message>
+        <source>%1 is there already. Choose another name.</source>
+        <translation>%1 там уже есть. Выберите другое имя.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n picture(s).</source>
+        <translation>
+            <numerusform>Экспортировано %n изображение.</numerusform>
+            <numerusform>Экспортировано %n изображения.</numerusform>
+            <numerusform>Экспортировано %n изображений.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The page couldn&apos;t be shared.</source>
+        <translation>Не удалось поделиться страницей.</translation>
     </message>
 </context>
 <context>
@@ -412,6 +432,10 @@
     <message>
         <source>The first %1 of %2 pages are in. For the whole PDF, import it as note pages.</source>
         <translation>Вставлены первые %1 из %2 страниц. Чтобы получить весь PDF, импортируйте его как страницы заметок.</translation>
+    </message>
+    <message>
+        <source>Copied as a picture.</source>
+        <translation>Скопировано как изображение.</translation>
     </message>
 </context>
 <context>
@@ -856,6 +880,14 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>%1 is only read, never changed.</source>
         <translation>%1 только читается и никогда не изменяется.</translation>
+    </message>
+    <message>
+        <source>Export as a picture</source>
+        <translation>Экспорт в изображение</translation>
+    </message>
+    <message>
+        <source>Pictures (*.png)</source>
+        <translation>Изображения (*.png)</translation>
     </message>
 </context>
 <context>
@@ -1920,10 +1952,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Удалённые страницы и блокноты для восстановления</translation>
     </message>
     <message>
-        <source>Export PDF…</source>
-        <translation>Экспорт PDF…</translation>
-    </message>
-    <message>
         <source>Print…</source>
         <translation>Печать…</translation>
     </message>
@@ -2119,6 +2147,42 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Dark mode</source>
         <translation>Тёмный режим</translation>
     </message>
+    <message>
+        <source>As PDF</source>
+        <translation>Как PDF</translation>
+    </message>
+    <message>
+        <source>Page in view as a picture</source>
+        <translation>Видимая страница как изображение</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Поделиться</translation>
+    </message>
+    <message>
+        <source>Send the page to another app</source>
+        <translation>Отправить страницу в другое приложение</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Экспорт…</translation>
+    </message>
+    <message>
+        <source>Save the page as a PDF or as pictures</source>
+        <translation>Сохранить страницу как PDF или как изображения</translation>
+    </message>
+    <message>
+        <source>Picture of the page in view…</source>
+        <translation>Изображение видимой страницы…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Pictures of all %n page(s)…</source>
+        <translation>
+            <numerusform>Изображения %n страницы…</numerusform>
+            <numerusform>Изображения %n страниц…</numerusform>
+            <numerusform>Изображения %n страниц…</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Ruler</name>
@@ -2270,6 +2334,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Send to back</source>
         <translation>На задний план</translation>
+    </message>
+    <message>
+        <source>Copy as a picture (Ctrl+Shift+C)</source>
+        <translation>Копировать как изображение (Ctrl+Shift+C)</translation>
     </message>
 </context>
 <context>

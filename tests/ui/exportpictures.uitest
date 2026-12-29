@@ -1,0 +1,25 @@
+# Pages as PNG files, and a selection as a picture on the clipboard.
+size 1280 860
+pen p=0.6 400,300 700,340
+export-picture 0 page.png
+expect-picture page.png | 700 900
+click-item tab_insert
+click-item insertText
+click 450,420
+type Beside the ink
+key Escape
+key Ctrl+A
+expect-prop canvas selectionCount 2
+shot selection
+key Ctrl+Shift+C
+expect-picture clipboard | 300 100
+import-pdf annotate tests/fixtures/lecture.pdf
+click-item tab_file
+click-item fileExport
+expect-text exportPdf PDF
+expect-text exportPictureAll 3
+shot file
+key Escape
+export-picture -1 slides.png
+expect-file slides-1.png
+expect-picture slides-3.png | 800 600

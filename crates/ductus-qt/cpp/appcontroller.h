@@ -55,6 +55,7 @@ class AppController : public QObject
     Q_PROPERTY(QString pdfProblem READ pdfProblem CONSTANT)
     /// The shown view's: 1 notes, 2 PDFs, 4 other files, 8 hide folders without those.
     Q_PROPERTY(int treeFilter READ treeFilter WRITE setTreeFilter NOTIFY treeViewChanged)
+    Q_PROPERTY(bool canShare READ canShare CONSTANT)
     Q_PROPERTY(bool canChooseDefaultApp READ canChooseDefaultApp CONSTANT)
     Q_PROPERTY(int defaultTreeFilter READ defaultTreeFilter NOTIFY treeViewChanged)
     Q_PROPERTY(bool indexing READ indexing NOTIFY indexStatusChanged)
@@ -105,6 +106,7 @@ public:
     bool importing() const { return m_importing; }
     QString indexStatus() const { return m_indexStatus; }
     int treeFilter() const { return m_notebookView ? m_notebookFilter : m_treeFilter; }
+    bool canShare() const;
     /// Installed on Windows, so that its settings list Ductus.
     bool canChooseDefaultApp() const;
     int defaultTreeFilter() const { return DefaultTreeFilter; }
@@ -234,6 +236,12 @@ public:
     Q_INVOKABLE void cancelImport();
     Q_INVOKABLE QString uniqueName(const QString &folder, const QString &name) const;
     Q_INVOKABLE bool exportPdf(const QString &fileOrUrl);
+    /// How many pages the open page has when exported.
+    Q_INVOKABLE int exportedPages();
+    /// Saves one exported page as a PNG, or with `sheet` -1 all of them, numbered.
+    Q_INVOKABLE bool exportPicture(const QString &fileOrUrl, int sheet);
+    /// Android: sends the open page to another app, as a PDF or the page in view as a picture.
+    Q_INVOKABLE void sharePage(bool asPdf);
     /// Every page of a notebook, section or folder in one PDF.
     Q_INVOKABLE bool exportFolder(const QString &folder, const QString &fileOrUrl);
     /// "pdf" for a PDF from outside the library: it needs the import choice.
@@ -343,6 +351,8 @@ private:
     /// A local copy of the file to read, or "" after saying it can't be read.
     QString readableOrError(const QString &fileOrUrl);
     /// Puts an exported PDF where the user asked, or says it couldn't.
+    /// The exported pages from `first` to `last` as PNG files, named by `target`.
+    bool writePictures(int first, int last, const std::function<QString(int)> &target);
     bool deliverPdf(const QString &written, const QString &fileOrUrl);
     void moveToSharedStorage();
     /// Among the notebooks of the Notebooks view, which have an order of their own.

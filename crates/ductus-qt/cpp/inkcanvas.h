@@ -275,6 +275,8 @@ public:
     void documentReplaced();
     /// The controller added items through the engine.
     void itemsAdded() { afterEdit(); }
+    /// Puts the selection on the clipboard as a picture with nothing behind it, for other apps.
+    Q_INVOKABLE void copySelectionAsPicture();
     quint64 documentGeneration() const { return m_documentGeneration; }
 
     Q_INVOKABLE void undo();

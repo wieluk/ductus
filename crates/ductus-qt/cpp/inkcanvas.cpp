@@ -1,5 +1,6 @@
 #include "ductus-qt/cpp/inkcanvas.h"
 #include "ductus-qt/cpp/textmarks.h"
+#include "ductus-qt/cpp/textpainter.h"
 #include "ductus-qt/cpp/platformfiles.h"
 #include "ductus-qt/cpp/rustconv.h"
 #include "ductus-qt/src/ffi.cxxqt.h"
@@ -830,6 +831,28 @@ void InkCanvas::copySelection()
     }
     m_engine->copy_selection();
     m_systemClipboardNewer = false;
+}
+
+void InkCanvas::copySelectionAsPicture()
+{
+    // 200 dpi; document units are 1/96 inch.
+    const SelectionPicture shot = m_engine->selection_picture(200.0 / 96.0);
+    if (shot.picture.width == 0)
+        return;
+    QImage image = QImage(shot.picture.pixels.data(), int(shot.picture.width), int(shot.picture.height),
+                          int(shot.picture.width) * 4, QImage::Format_RGBA8888_Premultiplied)
+                       .copy();
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.scale(shot.scale, shot.scale);
+    painter.translate(-shot.x, -shot.y);
+    for (const TextRow &text : m_engine->texts_of_page())
+        if (m_engine->is_selected(text.id))
+            paintTextBox(painter, text);
+    painter.end();
+    QGuiApplication::clipboard()->setImage(image);
+    m_systemClipboardNewer = true;
+    Q_EMIT notice(tr("Copied as a picture."), false);
 }
 
 void InkCanvas::cutSelection()

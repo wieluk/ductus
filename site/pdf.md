@@ -46,6 +46,8 @@ pages have no text to select.
 
 ## Export and print
 
-- **File, Export PDF…** saves the open page as a PDF.
+- **File, Export…** saves the open page as a PDF, or the page in view or all pages as PNG pictures.
 - **Export as PDF…** in the menu of a notebook or section exports all of its pages into one PDF.
+- **Ctrl+Shift+C** copies what you selected as a picture without paper behind it, for other apps.
+- **File, Share** on Android sends the page to another app, as a PDF or a picture. Printer apps are among them.
 - **File, Print…** prints the open page. This is not available on Android and iPad.

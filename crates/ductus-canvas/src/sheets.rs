@@ -3,7 +3,7 @@
 use crate::Canvas;
 use crate::math::math_paths;
 use ductus_core::{ItemRef, Stroke, StrokeId, Tool};
-use ductus_render::{Viewport, skia_color};
+use ductus_render::{StrokePath, Viewport, skia_color};
 use kurbo::{Point, Rect};
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -72,6 +72,40 @@ impl Canvas {
         Some(pixmap)
     }
 
+    /// The selected items on nothing, `scale` pixels per document unit, and where they lie.
+    /// Text boxes are left to the frontend.
+    pub fn selection_picture(&self, scale: f64) -> Option<(Pixmap, Rect)> {
+        /// Around the ink, in document units.
+        const MARGIN: f64 = 4.0;
+        /// Longest side, in pixels.
+        const LARGEST: f64 = 8192.0;
+        let area = self.selection_bounds()?.inflate(MARGIN, MARGIN);
+        let scale = scale.min(LARGEST / area.width().max(area.height()));
+        let pixels = |length: f64| (length * scale).ceil().max(1.0) as u32;
+        let mut pixmap = Pixmap::new(pixels(area.width()), pixels(area.height()))?;
+        let vp = Viewport {
+            origin: area.origin(),
+            scale,
+        };
+        for item in self.doc.items() {
+            if !self.selection.contains(&item.id()) {
+                continue;
+            }
+            match item {
+                ItemRef::Stroke(s) => {
+                    let path = StrokePath::new(s);
+                    ductus_render::render_strokes(&mut pixmap, &vp, path.iter(), None);
+                }
+                ItemRef::Image(i) => self.render_picture(i.id, &mut pixmap, &vp, None),
+                ItemRef::Math(m) => {
+                    ductus_render::render_strokes(&mut pixmap, &vp, math_paths(m).iter(), None);
+                }
+                ItemRef::Text(_) => {}
+            }
+        }
+        Some((pixmap, area))
+    }
+
     /// The PDF's table of contents: depth, title and sheet.
     pub fn contents(&self) -> Vec<(u8, String, usize)> {
         self.painter
@@ -131,6 +165,22 @@ mod tests {
     use crate::Canvas;
     use crate::tests::drag;
     use ductus_core::{Document, Orientation, PageKind, PageSettings, PaperSize};
+
+    #[test]
+    fn a_selections_picture_holds_only_the_selection() {
+        let mut c = Canvas::new();
+        c.set_viewport(800.0, 600.0, 1.0);
+        assert!(c.selection_picture(2.0).is_none());
+        drag(&mut c, (100.0, 100.0), (300.0, 100.0));
+        drag(&mut c, (100.0, 400.0), (300.0, 400.0));
+        c.select_all();
+        let (both, area) = c.selection_picture(2.0).unwrap();
+        assert!(area.height() > 300.0, "{area:?}");
+        assert_eq!(both.width(), (area.width() * 2.0).ceil() as u32);
+        let inked = |p: &tiny_skia::Pixmap| p.pixels().iter().filter(|c| c.alpha() > 0).count();
+        assert!(inked(&both) > 100);
+        assert_eq!(both.pixels()[0].alpha(), 0, "nothing behind the ink");
+    }
 
     #[test]
     fn a_sheet_picture_shows_its_ink_and_changes_with_it() {

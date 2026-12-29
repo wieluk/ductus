@@ -234,10 +234,6 @@
         <translation>Envoyé à l’imprimante.</translation>
     </message>
     <message>
-        <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
-        <translation>L’impression n’est pas disponible ici. Exportez la page en PDF et imprimez-la depuis une autre application.</translation>
-    </message>
-    <message>
         <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
         <translation>Un autre appareil a modifié cette page. Sa version a été gardée à côté : le menu de cette copie les compare ou les combine.</translation>
     </message>
@@ -252,6 +248,29 @@
     <message>
         <source>The page already had everything. The copy is in the trash.</source>
         <translation>La page avait déjà tout. La copie est dans la corbeille.</translation>
+    </message>
+    <message>
+        <source>Printing isn&apos;t available here. Share or export the page as a PDF and print it from another app.</source>
+        <translation>L&apos;impression n&apos;est pas disponible ici. Partagez ou exportez la page en PDF et imprimez-la depuis une autre application.</translation>
+    </message>
+    <message>
+        <source>The picture couldn&apos;t be saved there.</source>
+        <translation>L&apos;image n&apos;a pas pu être enregistrée à cet endroit.</translation>
+    </message>
+    <message>
+        <source>%1 is there already. Choose another name.</source>
+        <translation>%1 existe déjà. Choisissez un autre nom.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n picture(s).</source>
+        <translation>
+            <numerusform>%n image exportée.</numerusform>
+            <numerusform>%n images exportées.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The page couldn&apos;t be shared.</source>
+        <translation>La page n&apos;a pas pu être partagée.</translation>
     </message>
 </context>
 <context>
@@ -407,6 +426,10 @@
     <message>
         <source>The first %1 of %2 pages are in. For the whole PDF, import it as note pages.</source>
         <translation>Les %1 premières pages sur %2 sont insérées. Pour le PDF entier, importez-le comme pages de notes.</translation>
+    </message>
+    <message>
+        <source>Copied as a picture.</source>
+        <translation>Copié en tant qu&apos;image.</translation>
     </message>
 </context>
 <context>
@@ -850,6 +873,14 @@ Vos modifications sont toujours sur la page ouverte. Vérifiez que le dossier ex
     <message>
         <source>%1 is only read, never changed.</source>
         <translation>%1 est seulement lu, jamais modifié.</translation>
+    </message>
+    <message>
+        <source>Export as a picture</source>
+        <translation>Exporter en image</translation>
+    </message>
+    <message>
+        <source>Pictures (*.png)</source>
+        <translation>Images (*.png)</translation>
     </message>
 </context>
 <context>
@@ -1913,10 +1944,6 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <translation>Pages et carnets supprimés, pour les restaurer</translation>
     </message>
     <message>
-        <source>Export PDF…</source>
-        <translation>Exporter en PDF…</translation>
-    </message>
-    <message>
         <source>Print…</source>
         <translation>Imprimer…</translation>
     </message>
@@ -2112,6 +2139,41 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
         <source>Dark mode</source>
         <translation>Mode sombre</translation>
     </message>
+    <message>
+        <source>As PDF</source>
+        <translation>En PDF</translation>
+    </message>
+    <message>
+        <source>Page in view as a picture</source>
+        <translation>Page affichée en image</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Partager</translation>
+    </message>
+    <message>
+        <source>Send the page to another app</source>
+        <translation>Envoyer la page à une autre application</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Exporter…</translation>
+    </message>
+    <message>
+        <source>Save the page as a PDF or as pictures</source>
+        <translation>Enregistrer la page en PDF ou en images</translation>
+    </message>
+    <message>
+        <source>Picture of the page in view…</source>
+        <translation>Image de la page affichée…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Pictures of all %n page(s)…</source>
+        <translation>
+            <numerusform>Image de %n page…</numerusform>
+            <numerusform>Images des %n pages…</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Ruler</name>
@@ -2263,6 +2325,10 @@ Créez-en un avec le bouton + ou faites d’un dossier un carnet sous Dossiers.<
     <message>
         <source>Send to back</source>
         <translation>Mettre à l’arrière-plan</translation>
+    </message>
+    <message>
+        <source>Copy as a picture (Ctrl+Shift+C)</source>
+        <translation>Copier en tant qu&apos;image (Ctrl+Maj+C)</translation>
     </message>
 </context>
 <context>

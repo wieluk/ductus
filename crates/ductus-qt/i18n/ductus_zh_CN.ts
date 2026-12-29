@@ -232,10 +232,6 @@
         <translation>已发送到打印机。</translation>
     </message>
     <message>
-        <source>Printing isn&apos;t available here. Export the page as a PDF and print it from another app.</source>
-        <translation>此处无法打印。请把页面导出为 PDF，然后从其他应用打印。</translation>
-    </message>
-    <message>
         <source>Another device changed this page. Its version was kept beside it: the menu of that copy compares or combines them.</source>
         <translation>另一台设备更改了此页面。其版本已保留在旁边：可通过该副本的菜单比较或合并。</translation>
     </message>
@@ -250,6 +246,28 @@
     <message>
         <source>The page already had everything. The copy is in the trash.</source>
         <translation>页面已包含全部内容。副本在回收站中。</translation>
+    </message>
+    <message>
+        <source>Printing isn&apos;t available here. Share or export the page as a PDF and print it from another app.</source>
+        <translation>此处无法打印。请将页面分享或导出为 PDF，再从其他应用打印。</translation>
+    </message>
+    <message>
+        <source>The picture couldn&apos;t be saved there.</source>
+        <translation>无法将图片保存到该位置。</translation>
+    </message>
+    <message>
+        <source>%1 is there already. Choose another name.</source>
+        <translation>%1 已存在。请选择其他名称。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n picture(s).</source>
+        <translation>
+            <numerusform>已导出 %n 张图片。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The page couldn&apos;t be shared.</source>
+        <translation>无法分享该页面。</translation>
     </message>
 </context>
 <context>
@@ -402,6 +420,10 @@
     <message>
         <source>The first %1 of %2 pages are in. For the whole PDF, import it as note pages.</source>
         <translation>已插入 %2 页中的前 %1 页。如需整个 PDF，请作为笔记页面导入。</translation>
+    </message>
+    <message>
+        <source>Copied as a picture.</source>
+        <translation>已复制为图片。</translation>
     </message>
 </context>
 <context>
@@ -844,6 +866,14 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>%1 is only read, never changed.</source>
         <translation>只读取 %1，绝不更改。</translation>
+    </message>
+    <message>
+        <source>Export as a picture</source>
+        <translation>导出为图片</translation>
+    </message>
+    <message>
+        <source>Pictures (*.png)</source>
+        <translation>图片 (*.png)</translation>
     </message>
 </context>
 <context>
@@ -1906,10 +1936,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>已删除的页面和笔记本，可在此恢复</translation>
     </message>
     <message>
-        <source>Export PDF…</source>
-        <translation>导出 PDF…</translation>
-    </message>
-    <message>
         <source>Print…</source>
         <translation>打印…</translation>
     </message>
@@ -2105,6 +2131,40 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Dark mode</source>
         <translation>深色模式</translation>
     </message>
+    <message>
+        <source>As PDF</source>
+        <translation>作为 PDF</translation>
+    </message>
+    <message>
+        <source>Page in view as a picture</source>
+        <translation>当前页面作为图片</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>分享</translation>
+    </message>
+    <message>
+        <source>Send the page to another app</source>
+        <translation>将页面发送到其他应用</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>导出…</translation>
+    </message>
+    <message>
+        <source>Save the page as a PDF or as pictures</source>
+        <translation>将页面保存为 PDF 或图片</translation>
+    </message>
+    <message>
+        <source>Picture of the page in view…</source>
+        <translation>当前页面的图片…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Pictures of all %n page(s)…</source>
+        <translation>
+            <numerusform>全部 %n 页的图片…</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Ruler</name>
@@ -2256,6 +2316,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Send to back</source>
         <translation>置于底层</translation>
+    </message>
+    <message>
+        <source>Copy as a picture (Ctrl+Shift+C)</source>
+        <translation>复制为图片 (Ctrl+Shift+C)</translation>
     </message>
 </context>
 <context>

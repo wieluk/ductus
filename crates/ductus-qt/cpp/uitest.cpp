@@ -343,6 +343,23 @@ public:
             QMetaObject::invokeMethod(controller(), "printToFile", Q_RETURN_ARG(bool, ok), Q_ARG(QString, file));
             if (!ok)
                 return fail(u"printing failed"_s);
+        } else if (cmd == u"export-picture") {
+            bool ok = false;
+            QMetaObject::invokeMethod(controller(), "exportPicture", Q_RETURN_ARG(bool, ok),
+                                      Q_ARG(QString, inLibrary(rest.section(u' ', 1))), Q_ARG(int, args.value(0).toInt()));
+            if (!ok)
+                return fail(u"exporting the picture failed"_s);
+        } else if (cmd == u"expect-picture") {
+            // `expect-picture FILE | WIDTH HEIGHT`: at least this large, and not empty.
+            const QImage image = left == u"clipboard" ? QGuiApplication::clipboard()->image() : QImage(inLibrary(left));
+            if (image.width() < right.section(u' ', 0, 0).toInt() || image.height() < right.section(u' ', 1).toInt())
+                return fail(u"the picture is %1 x %2"_s.arg(image.width()).arg(image.height()));
+            bool varied = false;
+            for (int y = 0; y < image.height() && !varied; ++y)
+                for (int x = 0; x < image.width() && !varied; ++x)
+                    varied = image.pixel(x, y) != image.pixel(0, 0);
+            if (!varied)
+                return fail(u"the picture is empty"_s);
         } else if (cmd == u"expect-cursor") {
             const QCursor *cursor = QGuiApplication::overrideCursor();
             const QString actual = cursor && cursor->shape() == Qt::BlankCursor ? u"hidden"_s

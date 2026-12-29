@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What other apps may be handed: of the app's private files only downloaded updates;
+<!-- What other apps may be handed: of the app's private files only downloaded updates
+     and what was just shared;
      notes in shared storage or the app's external folder, for "Open with its program". -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="update" path="ductus-update/"/>
+    <cache-path name="share" path="share/"/>
     <external-path name="external_path" path="/"/>
     <external-files-path name="external_files_path" path="/"/>
 </paths>

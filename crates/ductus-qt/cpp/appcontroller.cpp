@@ -31,6 +31,7 @@
 #include <QPrintDialog>
 #include <QPrinter>
 #endif
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
@@ -1838,6 +1839,106 @@ bool AppController::exportPdf(const QString &fileOrUrl)
     return ok;
 }
 
+int AppController::exportedPages()
+{
+    if (!m_library || !m_active.canvas || currentPage().isEmpty())
+        return 0;
+    // Four values per page.
+    return static_cast<int>(library().export_areas(m_active.canvas->engine()).size() / 4);
+}
+
+bool AppController::writePictures(int first, int last, const std::function<QString(int)> &target)
+{
+    m_active.canvas->finishTextEditing();
+    const QByteArray overlay = textOverlay();
+    const rust::Vec<double> areas = library().export_areas(m_active.canvas->engine());
+    std::optional<rust::Box<PrintJob>> job;
+    if (!attempt([&] { job.emplace(library().print_job(m_active.canvas->engine(), bytes(overlay))); }))
+        return false;
+    const int count = qMin(int((*job)->print_page_count()), int(areas.size() / 4));
+    for (int i = qMax(0, first); i <= last && i < count; ++i) {
+        // 200 dpi (document units are 1/96 inch), but no side longer than most programs open.
+        const QSizeF size(areas[i * 4 + 2], areas[i * 4 + 3]);
+        const double scale = qMin(200.0 / 96.0, 12000.0 / qMax(size.width(), size.height()));
+        const int w = qMax(1, qRound(size.width() * scale));
+        const int h = qMax(1, qRound(size.height() * scale));
+        bool saved = false;
+        const bool drawn = attempt([&] {
+            const rust::Vec<std::uint8_t> pixels = (*job)->print_page_pixels(std::size_t(i), w, h);
+            const QImage image(pixels.data(), w, h, w * 4, QImage::Format_RGBA8888_Premultiplied);
+            saved = image.convertToFormat(QImage::Format_RGB888).save(target(i), "PNG");
+        });
+        if (!drawn)
+            return false;
+        if (!saved) {
+            Q_EMIT errorOccurred(tr("The picture couldn't be saved there."));
+            return false;
+        }
+    }
+    return true;
+}
+
+bool AppController::exportPicture(const QString &fileOrUrl, int sheet)
+{
+    const int count = exportedPages();
+    if (count == 0)
+        return false;
+    const QString file = PlatformFiles::writable(fileOrUrl);
+    if (sheet >= 0 || count == 1) {
+        const int page = qBound(0, sheet, count - 1);
+        if (!writePictures(page, page, [&](int) { return file; }))
+            return false;
+        if (!PlatformFiles::deliver(file, fileOrUrl)) {
+            Q_EMIT errorOccurred(tr("The picture couldn't be saved there."));
+            return false;
+        }
+        Q_EMIT notice(tr("Exported to %1").arg(PlatformFiles::displayName(fileOrUrl)));
+        return true;
+    }
+    const QFileInfo info(file);
+    const QString stem = info.path() + u'/' + info.completeBaseName();
+    const int digits = int(QString::number(count).size());
+    const auto name = [&](int i) { return u"%1-%2.png"_s.arg(stem).arg(i + 1, digits, 10, QChar(u'0')); };
+    // The save dialog only asked about the name without a number.
+    for (int i = 0; i < count; ++i) {
+        if (QFileInfo::exists(name(i))) {
+            Q_EMIT errorOccurred(tr("%1 is there already. Choose another name.").arg(QFileInfo(name(i)).fileName()));
+            return false;
+        }
+    }
+    if (!writePictures(0, count - 1, name))
+        return false;
+    Q_EMIT notice(tr("Exported %n picture(s).", nullptr, count));
+    return true;
+}
+
+bool AppController::canShare() const
+{
+    return PlatformFiles::canShare();
+}
+
+void AppController::sharePage(bool asPdf)
+{
+    if (exportedPages() == 0)
+        return;
+    QString name = currentTitle();
+    static const QRegularExpression unsafe(u"[\\\\/:*?\"<>|]"_s);
+    name.replace(unsafe, u"_"_s);
+    const QString file = PlatformFiles::shareFolder() + u'/' + name + (asPdf ? u".pdf"_s : u".png"_s);
+    if (asPdf) {
+        m_active.canvas->finishTextEditing();
+        const QByteArray overlay = textOverlay();
+        if (!attempt([&] { library().export_pdf(toStd(file), m_active.canvas->engine(), bytes(overlay)); }))
+            return;
+    } else {
+        const int page = qBound(0, m_active.canvas->currentSheet(), exportedPages() - 1);
+        if (!writePictures(page, page, [&](int) { return file; }))
+            return;
+    }
+    if (!PlatformFiles::share(file, asPdf ? u"application/pdf"_s : u"image/png"_s))
+        Q_EMIT errorOccurred(tr("The page couldn't be shared."));
+}
+
 bool AppController::deliverPdf(const QString &written, const QString &fileOrUrl)
 {
     if (PlatformFiles::deliver(written, fileOrUrl))
@@ -2706,7 +2807,7 @@ bool AppController::printToFile(const QString &fileOrUrl)
 #else
 void AppController::print()
 {
-    Q_EMIT notice(tr("Printing isn't available here. Export the page as a PDF and print it from another app."));
+    Q_EMIT notice(tr("Printing isn't available here. Share or export the page as a PDF and print it from another app."));
 }
 
 bool AppController::printToFile(const QString &)
