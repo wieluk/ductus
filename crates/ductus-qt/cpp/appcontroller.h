@@ -75,6 +75,8 @@ class AppController : public QObject
     /// Milliseconds after the last edit; 0 saves only on Ctrl+S, page switches and quitting.
     Q_PROPERTY(int autosaveDelay READ autosaveDelay WRITE setAutosaveDelay NOTIFY autosaveDelayChanged)
     Q_PROPERTY(bool unsaved READ unsaved NOTIFY unsavedChanged)
+    /// A page shown couldn't be written, and still isn't.
+    Q_PROPERTY(bool saveFailed READ saveFailed NOTIFY saveFailedChanged)
 
 public:
     struct View { double zoom, x, y; };
@@ -122,6 +124,7 @@ public:
     int autosaveDelay() const { return m_saveTimer.interval(); }
     void setAutosaveDelay(int ms);
     bool unsaved() const { return m_active.dirty; }
+    bool saveFailed() const { return !m_active.saveError.isEmpty() || !m_other.saveError.isEmpty(); }
     void setCanvas(InkCanvas *canvas);
 
     Q_INVOKABLE void openLibrary(const QString &pathOrUrl);
@@ -218,7 +221,10 @@ public:
     /// Every folder the sidebar shows, all the way down.
     Q_INVOKABLE void expandAll();
     /// Ctrl+S: a text box being typed in is saved too and stays open.
-    Q_INVOKABLE void save();
+    /// `tell` says so once it is written.
+    Q_INVOKABLE void save(bool tell = false);
+    /// Asks what to do about the page that couldn't be saved.
+    Q_INVOKABLE void showSaveProblem();
     void saveNow();
     /// Saves both halves; false when one can't be saved, which is then the active one.
     Q_INVOKABLE bool prepareClose();
@@ -307,6 +313,7 @@ Q_SIGNALS:
     void treeViewChanged();
     void autosaveDelayChanged();
     void unsavedChanged();
+    void saveFailedChanged();
     void revealRequested(const QString &path);
     void openProgramRequested(const QString &path, const QString &name);
     void webLinkRequested(const QString &url);
@@ -342,6 +349,8 @@ private:
         QHash<QString, View> views;
         quint64 savedRevision = 0;
         bool dirty = false;
+        /// Why it couldn't be saved; empty again once it is.
+        QString saveError;
     };
     bool attempt(const std::function<void()> &action);
     /// The call's result, or an empty one after showing its error.
@@ -485,7 +494,9 @@ private:
     void stepPages(InkCanvas *canvas, bool redo);
     void updatePageSteps();
     QTimer m_retryTimer;
-    QString m_saveError;
+    /// Say that the page is saved once it is.
+    bool m_tellSaved = false;
+    void setSaveError(Pane &pane, const QString &error);
     /// While pages are written on the saving thread.
     QTimer m_savePoll;
     void pollSaves();

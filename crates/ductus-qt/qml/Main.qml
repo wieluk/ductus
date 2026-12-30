@@ -70,8 +70,8 @@ ApplicationWindow {
     minimumWidth: 480
     minimumHeight: 320
     visible: true
-    // Only without autosave: otherwise it would flash after every stroke.
-    readonly property string pageTitle: (AppController.unsaved && AppController.autosaveDelay === 0 ? "* " : "")
+    // Only without autosave or when it fails: otherwise it would flash after every stroke.
+    readonly property string pageTitle: (AppController.unsaved && (AppController.autosaveDelay === 0 || AppController.saveFailed) ? "* " : "")
                                         + AppController.currentTitle
     title: pageTitle.length > 0 ? pageTitle + " - Ductus" : "Ductus"
     // Our own title bar holds the ribbon tabs.

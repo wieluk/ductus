@@ -33,6 +33,9 @@ devices at once, the sync tool keeps a second copy, and the sidebar marks it as 
 Ductus saves shortly after you stop writing, when you switch pages and when you quit.
 **Settings, Library** changes the delay or turns automatic saving off. **Ctrl+S** saves at once.
 
+If a page can't be saved, for example because the disk is full or the folder is gone, **Not saved** in
+the title bar stays until it is. Your changes are still on the open page, and Ductus keeps trying.
+
 ## Versions
 
 **File, Versions…** lists earlier versions of the open page. Ductus keeps one from each session

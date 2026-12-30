@@ -1,0 +1,41 @@
+# "Saved." comes once the page is on disk, a page that can't be saved says so until it is, and with
+# automatic saving off nothing is written by itself.
+size 1280 800
+click-item tab_file
+click-item closePage
+expect-prop fileSave enabled false
+click-item row_My Notebook/First page
+expect-prop fileSave enabled true
+click-item fileSave
+expect-text toastLabel Saved.
+expect-hidden saveFailedButton
+block-file My Notebook/First page.svg
+pen p=0.6 500,300 700,320
+click-item fileSave
+expect-text toastLabel Could not save
+expect-prop saveFailedButton visible true
+expect-text pageTitle * First page
+shot failed
+# Its button tells why and tries again.
+wait 7000
+expect-hidden toast
+click-item saveFailedButton
+expect-prop dialogExtra visible true
+unblock-file My Notebook/First page.svg
+click-item dialogExtra
+expect-hidden saveFailedButton
+# Switched off with a change waiting: the change waits too.
+click-item fileSettings
+click-item settingsSection3
+click-item settingsAutosave1
+click-item settingsClose
+wait 300
+pen p=0.6 500,300 700,320
+click-item fileSettings
+click-item settingsAutosave3
+click-item settingsClose
+wait 1500
+expect-not-in-file My Notebook/First page.svg | dx:ink
+expect-text pageTitle * First page
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | dx:ink

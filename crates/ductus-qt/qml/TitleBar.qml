@@ -208,6 +208,23 @@ Rectangle {
         height: parent.height
         spacing: 2
 
+        // Stays until the page is written: the message about it is soon gone.
+        RibbonButton {
+            objectName: "saveFailedButton"
+            visible: AppController.saveFailed
+            iconName: "warning"
+            text: bar.width >= 600 ? qsTr("Not saved") : ""
+            tip: qsTr("A page couldn't be saved: try again or see why")
+            onTitleBar: true
+            implicitHeight: Theme.titleHeight - 8
+            Layout.rightMargin: 6
+            onClicked: AppController.showSaveProblem()
+            background: Rectangle {
+                radius: Theme.radius
+                color: Theme.dangerFill
+            }
+        }
+
         RibbonButton {
             objectName: "updateButton"
             visible: Updater.available

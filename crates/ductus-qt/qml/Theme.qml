@@ -73,6 +73,8 @@ QtObject {
     /// Over the window behind a dialog.
     readonly property color scrim: dark ? "#99000000" : "#55000000"
     readonly property color danger: dark ? "#ff6b6b" : "#c62828"
+    /// Behind white text.
+    readonly property color dangerFill: "#c62828"
     readonly property color toast: dark ? tone(0.27, 0.957) : tone(0.13, 0.176)
     readonly property color toastText: dark ? tone(0.13, 0.131) : "#ffffff"
     readonly property color toastAction: dark ? accentLight : accentDark

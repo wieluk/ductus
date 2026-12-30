@@ -38,6 +38,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -68,6 +69,13 @@ AppController::View viewOf(const CanvasEngine &engine)
 {
     return {engine.zoom(), engine.offset_x(), engine.offset_y()};
 }
+
+/// Android and iOS end apps in the background without notice.
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+constexpr bool LeavesInBackground = true;
+#else
+constexpr bool LeavesInBackground = false;
+#endif
 
 /// Handwriting is read with about this share of the processor.
 void applyProcessorShare()
@@ -168,9 +176,12 @@ AppController::AppController(QObject *parent)
             if (m_active.canvas)
                 m_active.canvas->finishTextEditing();
 #endif
-            // Elsewhere a box stays open for typing when the user comes back.
-            queueSave();
-            finishSaves();
+            // Elsewhere a box stays open for typing when the user comes back, and with automatic
+            // saving off, looking at another window doesn't save either.
+            if (autosaveDelay() > 0 || LeavesInBackground) {
+                queueSave();
+                finishSaves();
+            }
         }
         if (state == Qt::ApplicationActive) {
             // Back from the system page that gives access to shared storage.
@@ -1584,16 +1595,42 @@ void AppController::setAutosaveDelay(int ms)
         return;
     m_saveTimer.setInterval(ms);
     QSettings().setValue(u"saving/delay"_s, ms);
-    if (ms > 0 && m_active.dirty)
+    if (ms > 0 && m_active.dirty) {
         m_saveTimer.start();
+    } else if (ms <= 0) {
+        m_saveTimer.stop();
+        m_checkpointTimer.stop();
+    }
     Q_EMIT autosaveDelayChanged();
 }
 
-void AppController::save()
+void AppController::save(bool tell)
 {
+    if (currentPage().isEmpty())
+        return;
     if (m_active.canvas)
         m_active.canvas->commitTextDraft();
+    m_tellSaved = tell;
     queueSave();
+    // Nothing to write, or it couldn't even start.
+    if (!m_savePoll.isActive() && std::exchange(m_tellSaved, false) && !m_active.dirty)
+        Q_EMIT notice(tr("Saved."));
+}
+
+void AppController::setSaveError(Pane &pane, const QString &error)
+{
+    if (pane.saveError == error)
+        return;
+    pane.saveError = error;
+    Q_EMIT saveFailedChanged();
+}
+
+void AppController::showSaveProblem()
+{
+    if (m_active.saveError.isEmpty() && !m_other.saveError.isEmpty())
+        activate(m_other.canvas);
+    if (!m_active.saveError.isEmpty())
+        Q_EMIT saveBlocked(currentTitle(), m_active.saveError);
 }
 
 void AppController::saveNow()
@@ -1608,7 +1645,7 @@ bool AppController::flushPage()
     saveNow();
     finishSaves();
     if (m_active.dirty)
-        Q_EMIT saveBlocked(currentTitle(), m_saveError);
+        Q_EMIT saveBlocked(currentTitle(), m_active.saveError);
     return !m_active.dirty;
 }
 
@@ -1618,6 +1655,7 @@ void AppController::discardChanges()
         return;
     m_recognitionUnsaved = false;
     setDirty(false);
+    setSaveError(m_active, {});
     const QString page = currentPage();
     if (!QFileInfo::exists(pageFile(page)) || !reload(m_active, page)) {
         library().close_page();
@@ -1690,16 +1728,25 @@ void AppController::pollSaves()
             // Handwriting read for search is read again when needed.
             if (!s.edited)
                 continue;
-            m_saveError = toQ(s.error);
-            Q_EMIT errorOccurred(tr("Could not save %1: %2").arg(displayName(page), m_saveError));
-            if (page == currentPage())
+            const QString error = toQ(s.error);
+            // Tried again every half minute: said once, and whenever saving was asked for.
+            if (std::exchange(m_tellSaved, false) || (m_active.saveError != error && m_other.saveError != error))
+                Q_EMIT errorOccurred(tr("Could not save %1: %2").arg(displayName(page), error));
+            if (page == currentPage()) {
                 setDirty(true);
-            else if (page == otherPage())
+                setSaveError(m_active, error);
+            } else if (page == otherPage()) {
                 m_other.dirty = true;
+                setSaveError(m_other, error);
+            }
             m_retryTimer.start();
             continue;
         }
         // An earlier save of the same page may have failed; this one holds everything.
+        if (s.edited && page == currentPage())
+            setSaveError(m_active, {});
+        else if (s.edited && page == otherPage())
+            setSaveError(m_other, {});
         if (s.edited && page == currentPage() && m_active.canvas && m_active.canvas->revision() == m_active.savedRevision)
             setDirty(false);
         else if (s.edited && page == otherPage())
@@ -1717,8 +1764,11 @@ void AppController::pollSaves()
     // An atomic save replaces the file, which ends the watch on it.
     if (!saved.empty())
         QTimer::singleShot(0, this, &AppController::renewWatch);
-    if (!busy)
-        m_savePoll.stop();
+    if (busy)
+        return;
+    m_savePoll.stop();
+    if (std::exchange(m_tellSaved, false))
+        Q_EMIT notice(tr("Saved."));
 }
 
 void AppController::finishSaves()

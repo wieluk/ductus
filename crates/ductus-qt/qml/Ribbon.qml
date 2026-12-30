@@ -334,10 +334,8 @@ Rectangle {
                     iconName: "save"
                     text: qsTr("Save")
                     tip: qsTr("Pages save automatically; this saves right now (Ctrl+S)")
-                    onClicked: {
-                        ribbon.commands.save()
-                        AppController.notice(qsTr("Saved."))
-                    }
+                    enabled: ribbon.commands.pageOpen
+                    onClicked: AppController.save(true)
                 }
                 RibbonButton {
                     objectName: "fileHistory"
