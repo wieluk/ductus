@@ -253,7 +253,7 @@ ApplicationWindow {
         }
         const half = pane
         nameBookmark = () => {
-            window.pagesPanelVisible = true
+            half.showPages(true)
             Qt.callLater(() => half.nameBookmark(added))
         }
         offeredOn = canvas
@@ -410,7 +410,7 @@ ApplicationWindow {
         sequence: "Ctrl+G"
         enabled: canvas.enabled && canvas.sheetCount > 0
         onActivated: {
-            window.pagesPanelVisible = true
+            window.pane.showPages(true)
             Qt.callLater(() => window.pane.askPage())
         }
     }
@@ -495,6 +495,8 @@ ApplicationWindow {
                 event.accepted = false
             else if (window.presenting)
                 window.stopPresenting()
+            else if (window.pane.pagesDrawer && window.pane.pagesShown)
+                window.pane.showPages(false)
             else if (window.compact && !window.drawerOpen && AppController.currentPage.length > 0)
                 window.drawerOpen = true
             else
@@ -547,7 +549,8 @@ ApplicationWindow {
                 z: 2
                 height: parent.height
                 width: window.compact ? Math.min(340, parent.width - 48)
-                                      : Math.min(window.sidebarWidth, window.width * 0.6)
+                                      : Math.min(window.sidebarWidth, window.width * 0.6,
+                                                 window.split ? pageArea.mostBeside : window.width)
                 x: window.sidebarRight ? parent.width - width : 0
                 visible: window.compact ? window.drawerOpen
                                         : window.sidebarVisible && !window.fullScreen
@@ -597,6 +600,15 @@ ApplicationWindow {
                 // The half at the window's left edge, where the pen bar sits.
                 readonly property PagePane leftPane: paneA.visible ? paneA : paneB
                 readonly property PagePane rightPane: paneB.visible ? paneB : paneA
+
+                /// Both halves of a split keep room for their bars, such as Pause and Stop.
+                readonly property int leastHalf: 210
+                readonly property real mostBeside: window.width - 2 * leastHalf - divider.width
+                readonly property real shared: width - divider.width
+                function leftShare(wanted) {
+                    const least = Math.min(leastHalf, shared / 2)
+                    return Math.round(Math.max(least, Math.min(shared - least, wanted)))
+                }
 
                 function paneAt(scenePosition) {
                     for (const pane of [paneA, paneB]) {
@@ -657,7 +669,7 @@ ApplicationWindow {
                         // In a split, the divider sets this half's share; the other half takes the rest.
                         Layout.fillWidth: !window.split
                         Layout.fillHeight: true
-                        Layout.preferredWidth: window.split ? Math.round((pageArea.width - divider.width) * window.splitRatio) : -1
+                        Layout.preferredWidth: window.split ? pageArea.leftShare(pageArea.shared * window.splitRatio) : -1
                         // An emptied half gives way; a phone shows only the active one.
                         visible: (pages.length > 0 || paneB.pages.length === 0)
                                  && (!(window.compact || window.presenting) || active || paneB.pages.length === 0)
@@ -699,8 +711,8 @@ ApplicationWindow {
                             onPositionChanged: (mouse) => {
                                 if (!pressed)
                                     return
-                                const x = mapToItem(pageArea, mouse.x, 0).x
-                                window.splitRatio = Math.max(0.2, Math.min(0.8, x / pageArea.width))
+                                const x = mapToItem(pageArea, mouse.x, 0).x / pageArea.width * pageArea.shared
+                                window.splitRatio = Math.max(0.2, Math.min(0.8, pageArea.leftShare(x) / pageArea.shared))
                             }
                             onDoubleClicked: window.splitRatio = 0.5
                             ToolTip.visible: containsMouse && !pressed
@@ -743,8 +755,10 @@ ApplicationWindow {
                     x: window.penBarRight ? parent.width - width - 10 : 10
                     // Centred on the page, below the tabs.
                     readonly property Item area: pageArea.leftPane.area
-                    y: pageArea.leftPane.areaTop + (area.height - height) / 2
-                    height: Math.min(implicitHeight, area.height - 20)
+                    // A recording's bar needs the whole width of a narrow half: this one ends above it.
+                    readonly property real below: (onRight ? pageArea.rightPane : pageArea.leftPane).barsBelow
+                    y: pageArea.leftPane.areaTop + (area.height - below - height) / 2
+                    height: Math.min(implicitHeight, area.height - below - 20)
                     clip: true
                 }
 
@@ -870,7 +884,7 @@ ApplicationWindow {
                 AppController.importPdf(file, mode === "annotate", pdfPlace.location)
         }
 
-        contentItem: Column {
+        body: Column {
             spacing: 8
             Repeater {
                 model: [
@@ -982,6 +996,7 @@ ApplicationWindow {
         id: storageDialog
         objectName: "storageDialog"
         help: "storage"
+        enterButton: null
         property bool updateWaiting: false
         title: qsTr("Keep your notes in Documents?")
         message: qsTr("In Documents/Ductus your notebooks stay when the app is removed, and backups and sync apps such as Nextcloud or Syncthing find them. Ductus needs access to your files for that (\u201cAll files access\u201d).")

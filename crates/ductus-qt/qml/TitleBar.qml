@@ -152,7 +152,11 @@ Rectangle {
                     Layout.alignment: Qt.AlignBottom
                     implicitHeight: Theme.titleHeight - 6
                     implicitWidth: tabLabel.implicitWidth + (bar.compact ? 14 : 28)
-                    focusPolicy: Qt.NoFocus
+                    // With Tab only, as the ribbon's buttons.
+                    focusPolicy: Qt.TabFocus
+                    Keys.onReturnPressed: click()
+                    Keys.onEnterPressed: click()
+                    onVisualFocusChanged: if (visualFocus) arrows.reveal(this)
                     onClicked: {
                         bar.currentTab = modelData.key
                         arrows.reveal(this)
@@ -160,6 +164,9 @@ Rectangle {
 
                     contentItem: Label {
                         id: tabLabel
+                    readonly property bool onTitleBar: !active
+                    FocusRing {}
+
                         text: tab.modelData.label
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter

@@ -1,0 +1,27 @@
+# On a phone the pages lie over the page while one is picked, and leave it whole after.
+size 1280 800
+import-pdf annotate tests/fixtures/lecture.pdf
+click-item tab_view
+click-item pagesPanelToggle
+expect-prop pagesPanel visible true
+size 360 740
+expect-hidden pagesPanel
+expect-prop canvas width 360
+key Ctrl+G
+expect-shown sheet_0
+expect-prop canvas width 360
+shot open
+key Escape
+click-item sheet_2
+expect-hidden pagesPanel
+expect-prop canvas currentSheet 2
+# Beside it closes too.
+key Ctrl+G
+expect-prop pagesPanel visible true
+click 60,500
+expect-hidden pagesPanel
+expect-prop canvas canUndo false
+# In a window with room they are beside the page as before.
+size 1280 800
+expect-prop pagesPanel visible true
+expect-apart pagesPanel | canvas

@@ -29,7 +29,7 @@ AppDialog {
     acceptButton.enabled: !inside && place.location !== AppController.parentOf(path)
     onAccepted: AppController.moveTo(path, place.location)
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: 6
         PlacePicker {
             id: place

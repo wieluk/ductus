@@ -390,6 +390,23 @@ public:
         } else if (cmd == u"expect-hidden") {
             if (findItem(m_window->contentItem(), rest))
                 return fail(rest + u" is visible"_s);
+        } else if (cmd == u"expect-shown") {
+            // All of it: inside the window and every list or bar it lies in.
+            QString cut;
+            const bool ok = waitFor([&] {
+                const QQuickItem *item = findItem(m_window->contentItem(), rest);
+                cut = item ? cutOff(item) : u"no visible item"_s;
+                return cut.isEmpty();
+            }, 2000);
+            if (!ok)
+                return fail(rest + u" isn't shown whole: "_s + cut);
+        } else if (cmd == u"expect-apart") {
+            const auto area = [&](const QString &name) {
+                const QQuickItem *item = findItem(m_window->contentItem(), name);
+                return item ? item->mapRectToScene(item->boundingRect()) : QRectF();
+            };
+            if (!waitFor([&] { return !area(left).isEmpty() && !area(right).isEmpty() && !area(left).intersects(area(right)); }, 2000))
+                return fail(left + u" and "_s + right + u" cover each other, or one is missing"_s);
         } else if (cmd == u"expect-text") {
             const QString name = args.value(0);
             const QString text = rest.section(u' ', 1);
@@ -442,6 +459,24 @@ private:
             return actual == expected;
         }, ms);
         return ok ? QString() : u"%1.%2 is %3, expected %4"_s.arg(name, property, actual, expected);
+    }
+
+    /// What cuts the item off, or nothing.
+    QString cutOff(const QQuickItem *item) const
+    {
+        const auto text = [](const QRectF &r) {
+            return u"%1,%2 %3x%4"_s.arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+        };
+        const QRectF rect = item->mapRectToScene(item->boundingRect());
+        const auto beyond = [&](const QRectF &room) { return !room.adjusted(-1, -1, 1, 1).contains(rect); };
+        if (beyond(QRectF(QPointF(0, 0), m_window->contentItem()->size())))
+            return text(rect) + u" beyond the window"_s;
+        for (const QQuickItem *in = item->parentItem(); in; in = in->parentItem()) {
+            const QRectF room = in->mapRectToScene(QRectF(0, 0, in->width(), in->height()));
+            if (in->clip() && beyond(room))
+                return text(rect) + u" beyond "_s + in->objectName() + u' ' + text(room);
+        }
+        return {};
     }
 
     static QPointF middle(const QQuickItem *item)

@@ -13,6 +13,7 @@ AppDialog {
     title: Updater.restartNeeded ? qsTr("Ductus %1 is installed").arg(Updater.latestVersion)
                                  : qsTr("Ductus %1 is available").arg(Updater.latestVersion)
     preferredWidth: 500
+    enterButton: null
     // The bar has Cancel; hiding the dialog lets the download go on.
     rejectText: Updater.downloading ? qsTr("Hide") : qsTr("Later")
     acceptText: ({ restart: qsTr("Restart now"), install: qsTr("Install"),
@@ -41,7 +42,7 @@ AppDialog {
     }
     onRejected: if (!Updater.busy) Updater.dismiss()
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: 10
         Note {
             Layout.fillWidth: true

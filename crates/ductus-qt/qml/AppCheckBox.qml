@@ -9,7 +9,12 @@ CheckBox {
     leftPadding: 0
     spacing: 8
     font.pixelSize: 13
-    focusPolicy: Qt.NoFocus
+    // With Tab only: clicking it leaves a name being typed the keyboard.
+    focusPolicy: Qt.TabFocus
+    FocusRing {
+        anchors.leftMargin: -4
+        anchors.rightMargin: -4
+    }
     indicator: Rectangle {
         y: (box.height - height) / 2
         width: 18

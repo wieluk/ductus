@@ -1,0 +1,61 @@
+# Dialogs fit windows of any size, also when it changes while they are open, and work with the keyboard.
+size 1280 800
+key Ctrl+N
+size 360 740
+expect-shown newPageName
+expect-shown dialogReject
+expect-shown newPagePaper_isometric
+size 740 360
+expect-shown newPageName
+expect-shown dialogReject
+expect-apart dialogReject | newPagePaper_blank
+shot newpage-low
+# What is scrolled away comes into view with Tab.
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+expect-shown newPagePaper_lined
+shot newpage-tabbed
+key Escape
+size 480 320
+open-file tests/fixtures/lecture.pdf
+expect-shown pdfModeConfirm
+expect-apart pdfModeConfirm | pdfModePages
+shot pdf-minimum
+key Escape
+# Three buttons that don't fit side by side go below each other.
+size 1280 800
+block-file My Notebook/First page.svg
+pen p=0.6 500,300 700,320
+size 360 740
+key Ctrl+W
+expect-apart dialogExtra | dialogReject
+expect-shown dialogExtra
+shot save-narrow
+# Enter takes the safe choice: the page and its ink stay.
+key Return
+expect-hidden dialogExtra
+expect-text pageTitle First page
+expect-prop canvas canUndo true
+unblock-file My Notebook/First page.svg
+size 1280 800
+key Ctrl+S
+expect-in-file My Notebook/First page.svg | dx:ink
+# Tab goes to Delete and shows it.
+right-click-item row_My Notebook/First page
+click-item menuDelete
+key Return
+expect-file My Notebook/First page.svg
+right-click-item row_My Notebook/First page
+click-item menuDelete
+wait 300
+key Tab
+expect-prop confirmDelete visualFocus true
+shot delete-tab
+key Return
+expect-no-file My Notebook/First page.svg

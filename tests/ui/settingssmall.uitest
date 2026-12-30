@@ -1,0 +1,23 @@
+# Settings in small windows and a longer language: every choice is whole.
+# env: LANGUAGE=de
+size 640 720
+click-item appMenuButton
+click-item menuSettings
+expect-shown pressure0
+expect-shown pressure3
+expect-shown smoothing3
+click-item settingsSection1
+expect-shown newPageStyle0
+expect-shown newPageStyle1
+expect-shown newPageKind3
+click-item settingsSection2
+expect-shown theme2
+shot wide
+# A drawer is no list to leave open.
+expect-hidden sidebarSwitch
+click-item settingsSection3
+expect-shown settingsAutosave3
+size 360 740
+expect-shown settingsAutosave0
+expect-shown settingsAutosave3
+shot phone

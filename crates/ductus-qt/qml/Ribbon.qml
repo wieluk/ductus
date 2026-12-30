@@ -671,8 +671,8 @@ Rectangle {
                     tip: qsTr("Small pictures of the pages, a PDF's contents and your bookmarks (Ctrl+G goes to a page)")
                     checkable: true
                     enabled: ribbon.canvas.sheetCount > 0 || ribbon.canvas.bookmarks.length > 0
-                    checked: enabled && ribbon.window.pagesPanelVisible
-                    onClicked: ribbon.window.pagesPanelVisible = checked
+                    checked: enabled && ribbon.window.pane.pagesShown
+                    onClicked: ribbon.window.pane.showPages(checked)
                 }
                 RibbonButton {
                     objectName: "penBarToggle"

@@ -1,0 +1,41 @@
+# Tab brings every setting into view, forwards and back, also in a low window.
+size 600 480
+click-item appMenuButton
+click-item menuSettings
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+expect-prop penTipSize0 visualFocus true
+expect-shown penTipSize0
+key Tab
+key Tab
+key Tab
+key Tab
+expect-prop shapesSwitch visualFocus true
+expect-shown shapesSwitch
+shot focused
+# And stays there when the window gets lower.
+size 600 400
+expect-shown shapesSwitch
+shot lower
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+expect-prop penTipSize0 visualFocus true
+expect-shown penTipSize0
+shot back

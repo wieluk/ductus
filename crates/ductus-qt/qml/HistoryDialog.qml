@@ -35,7 +35,7 @@ AppDialog {
     rejectText: ""
     acceptButton.objectName: "historyClose"
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: 8
         Note {
             Layout.fillWidth: true
@@ -46,6 +46,7 @@ AppDialog {
             objectName: "historyList"
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(320, Math.max(64, contentHeight))
+            FocusReveal { flick: list }
             model: dialog.versions
             delegate: Item {
                 id: item

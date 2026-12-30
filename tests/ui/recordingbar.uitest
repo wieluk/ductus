@@ -1,0 +1,26 @@
+# A recording can be paused and stopped however little room there is.
+# env: DUCTUS_FAKE_SOUND=20261229101500
+size 1280 800
+key Ctrl+N
+type Year three seminar notes on differential equations
+key Return
+click-item tab_insert
+click-item insertRecording
+wait 500
+right-click-item row_My Notebook/First page
+click-item menuOpenBeside
+expect-shown recordingStop
+size 800 720
+expect-shown recordedTime
+expect-shown recordingPause
+expect-shown recordingStop
+shot split
+size 360 740
+expect-shown recordedTime
+expect-shown recordingPage
+expect-shown recordingPause
+expect-shown recordingStop
+expect-apart penBar | recordingStop
+shot phone
+click-item recordingStop
+expect-hidden recordingStop

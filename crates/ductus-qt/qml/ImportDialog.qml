@@ -45,7 +45,7 @@ AppDialog {
     // Closed any other way: nothing is saved.
     onClosed: if (!finished) AppController.cancelImport()
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: 6
         Label {
             objectName: "importSummary"

@@ -1,0 +1,15 @@
+# "Read this page now" goes by the switch above it, right after it is switched on.
+# env: DUCTUS_MODELS_DIR=target/ui-no-models
+size 1280 800
+pen p=0.6 500,300 700,320
+click-item appMenuButton
+click-item menuSettings
+click-item settingsSection4
+mouse 1002,200 1002,570
+click-item hwrSearchSwitch
+mouse 1002,560 1002,660
+expect-shown hwrNow
+click-item hwrNow
+wait 300
+shot now
+expect-hidden toast

@@ -325,6 +325,8 @@ public:
     Q_INVOKABLE void cancelMath();
     void focusDocRect(const QRectF &rect);
     Q_INVOKABLE void focusSheet(int index);
+    /// Scrolls just far enough that this part of the canvas's area is in view.
+    Q_INVOKABLE void reveal(const QRectF &area);
     /// The same with a way back.
     Q_INVOKABLE void jumpToSheet(int index);
     Q_INVOKABLE void goBack();

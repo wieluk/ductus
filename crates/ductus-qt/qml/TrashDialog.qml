@@ -25,7 +25,7 @@ AppDialog {
     rejectText: ""
     acceptButton.objectName: "trashClose"
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: 8
         Note {
             Layout.fillWidth: true
@@ -36,6 +36,7 @@ AppDialog {
             objectName: "trashList"
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(320, Math.max(64, contentHeight))
+            FocusReveal { flick: list }
             model: dialog.rows
             delegate: Item {
                 id: item

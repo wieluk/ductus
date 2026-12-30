@@ -1,0 +1,29 @@
+# The formula editor and the text being typed stay in reach when the window gets small.
+size 1280 800
+click-item tab_insert
+click-item insertMath
+click 760,600
+click-item mathSyntax_typst
+type \frac{a}{
+expect-shown mathProblem
+size 740 360
+expect-shown mathSource
+expect-shown mathProblem
+expect-shown mathCancel
+expect-shown mathDone
+shot math
+size 480 320
+expect-shown mathSource
+expect-shown mathProblem
+expect-shown mathDone
+key Escape
+size 1280 800
+click-item tab_insert
+click-item insertText
+click 1000,700
+type Weekly
+size 740 360
+wait 200
+expect-shown newTextEdit
+expect-shown formatBold
+shot text

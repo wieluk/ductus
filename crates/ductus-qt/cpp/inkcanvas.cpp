@@ -488,6 +488,21 @@ void InkCanvas::stayHere()
     updateSheets();
 }
 
+void InkCanvas::reveal(const QRectF &area)
+{
+    constexpr qreal Margin = 24;
+    // Its start matters more than its end where both don't fit.
+    const auto shift = [](qreal from, qreal to, qreal room) {
+        return from < Margin ? Margin - from
+             : to > room - Margin ? qMax(room - Margin - to, Margin - from) : 0.0;
+    };
+    const QPointF by(shift(area.left(), area.right(), width()), shift(area.top(), area.bottom(), height()));
+    if (by.isNull())
+        return;
+    m_engine->pan_by(by.x(), by.y());
+    viewMoved();
+}
+
 void InkCanvas::turnPage(int step)
 {
     if (m_sheetCount > 0) {

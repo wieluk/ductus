@@ -23,6 +23,19 @@ ColumnLayout {
     readonly property string page: active ? AppController.currentPage : AppController.otherPage
     /// The height its recording bar takes at the bottom.
     readonly property real barHeight: soundBar.visible ? soundBar.height + 10 : 0
+    /// How much of that the pen bar has to leave free too.
+    readonly property real barsBelow: soundBar.visible && soundBar.wholeWidth ? soundBar.height + 10 : 0
+    /// Too narrow for the pages beside the page: they lie over it, until one is picked.
+    readonly property bool pagesDrawer: width < 460
+    property bool pagesOpen: false
+    readonly property bool pagesShown: pagesDrawer ? pagesOpen && active : window.pagesPanelVisible
+    function showPages(on) {
+        if (pagesDrawer)
+            pagesOpen = on
+        else
+            window.pagesPanelVisible = on
+    }
+    onPageChanged: pagesOpen = false
     /// Room the selection bar leaves for the pen bar.
     property real leftInset: 8
     property real rightInset: 8
@@ -67,18 +80,17 @@ ColumnLayout {
         onShowRequested: (path, view) => pane.window.showInSidebar(path, view)
     }
 
-    RowLayout {
+    Item {
         id: areaRow
         Layout.fillWidth: true
         Layout.fillHeight: true
-        // The pages panel goes on the side the pen bar isn't.
-        layoutDirection: pane.window.penBarRight ? Qt.RightToLeft : Qt.LeftToRight
-        spacing: 0
 
         Item {
             id: area
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            readonly property real taken: pagesPanel.visible && !pane.pagesDrawer ? pagesPanel.width : 0
+            x: pagesPanel.onLeft ? taken : 0
+            width: parent.width - taken
+            height: parent.height
             clip: true
 
             // Plain desk instead of an empty page that can't be written on.
@@ -160,7 +172,10 @@ ColumnLayout {
             SoundBar {
                 id: soundBar
                 objectName: pane.active ? "soundBar" : ""
-                anchors.horizontalCenter: parent.horizontalCenter
+                leftInset: pane.leftInset
+                rightInset: pane.rightInset
+                // The audience doesn't get to see another page.
+                pageOffered: !pane.window.presenting
                 anchors.bottom: parent.bottom
                 // Above the presenting bar.
                 anchors.bottomMargin: pane.window.presenting ? 64 : 10
@@ -200,12 +215,26 @@ ColumnLayout {
             }
         }
 
+        Rectangle {
+            anchors.fill: parent
+            visible: pane.pagesDrawer && pagesPanel.visible
+            color: "#66000000"
+            MouseArea {
+                anchors.fill: parent
+                onClicked: pane.pagesOpen = false
+            }
+        }
+
         PagesPanel {
             id: pagesPanel
             objectName: pane.active ? "pagesPanel" : ""
-            Layout.preferredWidth: 156
-            Layout.fillHeight: true
-            visible: pane.window.pagesPanelVisible && pane.canvas.enabled && !pane.window.presenting
+            // On the side the pen bar isn't.
+            x: onLeft ? 0 : parent.width - width
+            width: pane.pagesDrawer ? Math.max(136, Math.min(200, parent.width - (onLeft ? pane.rightInset : pane.leftInset)))
+                                    : 156
+            height: parent.height
+            onGone: pane.pagesOpen = false
+            visible: pane.pagesShown && pane.canvas.enabled && !pane.window.presenting
                      // On an endless page there are only bookmarks to show.
                      && (pane.canvas.sheetCount > 0 || pane.canvas.bookmarks.length > 0)
             canvas: pane.canvas

@@ -39,7 +39,7 @@ AppDialog {
     onOpened: nameField.focusAll()
     onAccepted: AppController.addNotebook(location, nameField.text, newFolder)
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: 6
         Note {
             text: qsTr("Name")

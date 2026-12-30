@@ -38,7 +38,7 @@ AppDialog {
     onOpened: field.forceActiveFocus()
     onAccepted: picked(target.path, target.title, isPdf && sheetField.acceptableInput ? parseInt(sheetField.text) - 1 : -1)
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: 8
         AppTextField {
             id: field

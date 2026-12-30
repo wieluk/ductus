@@ -86,7 +86,8 @@ Item {
             RibbonButton {
                 objectName: "pdfTextCopy"
                 iconName: "copy"
-                text: qsTr("Copy")
+                // Half of a split on a tablet has no room for the word.
+                text: overlay.width - overlay.leftInset - overlay.rightInset < 270 ? "" : qsTr("Copy")
                 tip: qsTr("Copy (Ctrl+C)")
                 onClicked: {
                     overlay.canvas.copySelection()

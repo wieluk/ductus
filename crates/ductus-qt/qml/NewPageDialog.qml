@@ -40,7 +40,7 @@ AppDialog {
         Layout.topMargin: 8
     }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: 6
         Caption {
             Layout.topMargin: 0

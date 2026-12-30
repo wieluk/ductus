@@ -20,6 +20,8 @@ Rectangle {
 
     /// A PDF's pages go after this one.
     signal insertPdfRequested(int after)
+    /// A place on the page was gone to.
+    signal gone()
 
     color: Theme.sidebar
 
@@ -91,6 +93,7 @@ Rectangle {
         picked = []
         pickedFrom = index
         canvas.focusSheet(index)
+        gone()
     }
 
     function all() { return Array.from({ length: canvas.sheetCount }, (_, i) => ({ from: i })) }
@@ -424,7 +427,10 @@ Rectangle {
                 objectName: "contents_" + index
                 width: ListView.view.width
                 height: 28
-                onClicked: panel.canvas.jumpToSheet(modelData.sheet)
+                onClicked: {
+                    panel.canvas.jumpToSheet(modelData.sheet)
+                    panel.gone()
+                }
                 contentItem: Label {
                     leftPadding: 6 + 10 * entry.modelData.depth
                     rightPadding: 6
@@ -470,7 +476,10 @@ Rectangle {
                 height: 32
                 focusPolicy: Qt.NoFocus
                 Accessible.name: name
-                onClicked: panel.canvas.focusBookmark(index)
+                onClicked: {
+                    panel.canvas.focusBookmark(index)
+                    panel.gone()
+                }
                 onPressAndHold: markMenu.popup(mark, pressX, pressY)
                 TapHandler {
                     acceptedButtons: Qt.RightButton
@@ -557,6 +566,7 @@ Rectangle {
                 onAccepted: {
                     panel.canvas.jumpToSheet(parseInt(text) - 1)
                     panel.canvas.forceActiveFocus()
+                    panel.gone()
                 }
                 onActiveFocusChanged: if (!activeFocus) follow()
                 Keys.onEscapePressed: panel.canvas.forceActiveFocus()

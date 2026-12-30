@@ -1,0 +1,64 @@
+# Tab brings the rows of a list in a dialog into view, and the list itself in a low window.
+size 1280 800
+put-file tests/fixtures/lecture.pdf | My Notebook/Algebra.pdf
+put-file tests/fixtures/lecture.pdf | My Notebook/Botany.pdf
+put-file tests/fixtures/lecture.pdf | My Notebook/Chemistry.pdf
+put-file tests/fixtures/lecture.pdf | My Notebook/Drama.pdf
+put-file tests/fixtures/lecture.pdf | My Notebook/English.pdf
+put-file tests/fixtures/lecture.pdf | My Notebook/French.pdf
+put-file tests/fixtures/lecture.pdf | My Notebook/Greek.pdf
+put-file tests/fixtures/lecture.pdf | My Notebook/History.pdf
+wait 500
+right-click-item row_My Notebook/Algebra.pdf
+click-item menuDelete
+click-item confirmDelete
+right-click-item row_My Notebook/Botany.pdf
+click-item menuDelete
+click-item confirmDelete
+right-click-item row_My Notebook/Chemistry.pdf
+click-item menuDelete
+click-item confirmDelete
+right-click-item row_My Notebook/Drama.pdf
+click-item menuDelete
+click-item confirmDelete
+right-click-item row_My Notebook/English.pdf
+click-item menuDelete
+click-item confirmDelete
+right-click-item row_My Notebook/French.pdf
+click-item menuDelete
+click-item confirmDelete
+right-click-item row_My Notebook/Greek.pdf
+click-item menuDelete
+click-item confirmDelete
+right-click-item row_My Notebook/History.pdf
+click-item menuDelete
+click-item confirmDelete
+click-item tab_file
+click-item fileTrash
+expect-prop trashList count 8
+shot open
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+expect-prop trashPurge7 visualFocus true
+expect-shown trashPurge7
+shot last
+size 600 400
+expect-shown trashPurge7
+shot low
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+key Shift+Tab
+expect-prop trashRestore1 visualFocus true
+expect-shown trashRestore1
+shot second

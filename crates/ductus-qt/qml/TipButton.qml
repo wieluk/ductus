@@ -22,13 +22,5 @@ ToolButton {
     ToolTip.delay: 600
     ToolTip.text: tip
 
-    Rectangle {
-        anchors.fill: parent
-        z: 1
-        visible: parent.visualFocus
-        radius: Theme.radius
-        color: "transparent"
-        border.width: 2
-        border.color: Theme.accent
-    }
+    FocusRing {}
 }

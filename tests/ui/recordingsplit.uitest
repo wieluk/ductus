@@ -1,0 +1,41 @@
+# Pause, Stop and the time stay whole at either end of the divider, beside a wide list of notebooks.
+# env: DUCTUS_FAKE_SOUND=20261229101500
+size 1280 800
+key Ctrl+N
+type Year three seminar notes on differential equations
+key Return
+click-item tab_insert
+click-item insertRecording
+wait 500
+right-click-item row_My Notebook/First page
+click-item menuOpenBeside
+expect-shown recordingStop
+mouse 780,450 1230,450
+size 800 720
+expect-shown recordedTime
+expect-shown recordingPage
+expect-shown recordingPause
+expect-shown recordingStop
+expect-apart penBar | recordingStop
+shot right
+size 1280 800
+mouse 277,450 620,450
+mouse 1066,450 640,450
+size 720 720
+click 440,450
+wait 200
+expect-shown recordedTime
+expect-shown recordingPause
+expect-shown recordingStop
+expect-apart penBar | recordingStop
+shot left
+# So do the player's buttons that follow.
+click-item recordingStop
+size 1280 800
+click-item insertPlayRecording
+size 720 720
+expect-shown playerPlay
+expect-shown playerSlider
+expect-shown playerMore
+expect-shown playerClose
+shot player

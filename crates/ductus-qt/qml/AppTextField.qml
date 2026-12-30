@@ -14,6 +14,7 @@ TextField {
     color: Theme.text
     placeholderTextColor: Theme.textMuted
     selectByMouse: true
+    Accessible.name: placeholderText
     background: Rectangle {
         radius: Theme.radius
         color: Theme.field

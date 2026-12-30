@@ -15,7 +15,19 @@ PopupFrame {
     /// Shown on whatever page is open: it goes on until it is stopped.
     readonly property bool recording: sound.recording && active
     readonly property bool player: sound.canvas !== null && sound.canvas === canvas
-    readonly property bool narrow: width < 520
+    /// Room the pen bar takes at the sides.
+    property real leftInset: 8
+    property real rightInset: 8
+    /// Off while the page being recorded isn't to be shown.
+    property bool pageOffered: true
+    /// Too little is left between them for its buttons: it takes the whole width, below the pen bar.
+    readonly property bool wholeWidth: parent.width - leftInset - rightInset < (recording ? 250 : 330)
+    readonly property real space: wholeWidth ? parent.width - 16 : parent.width - leftInset - rightInset
+    /// What gives way, so that Pause, Stop and the time never do.
+    readonly property bool narrow: space < 520
+    readonly property bool tight: space < 420
+    readonly property bool tiny: space < 300
+    readonly property bool pageFits: space >= 24 + time.implicitWidth + 3 * (Theme.buttonSize + recordingRow.spacing)
 
     signal pageRequested(string path)
 
@@ -28,7 +40,8 @@ PopupFrame {
     }
 
     visible: recording || player
-    width: Math.min(parent.width - 16, recording ? recordingRow.implicitWidth + 24 : 680)
+    width: Math.min(space, recording ? recordingRow.implicitWidth + 20 : 680)
+    x: (wholeWidth ? 8 : leftInset) + (space - width) / 2
     height: 48
 
     component Time: Label {
@@ -47,20 +60,25 @@ PopupFrame {
         anchors.leftMargin: 14
         anchors.rightMargin: 6
         visible: bar.recording
-        spacing: 8
+        spacing: bar.tiny ? 4 : 8
 
         Rectangle {
+            visible: bar.space >= 230
             implicitWidth: 10
             implicitHeight: 10
             radius: 5
             color: bar.sound.paused ? Theme.textDisabled : Theme.danger
         }
         Time {
+            id: time
             objectName: "recordedTime"
             text: bar.clock(bar.sound.recorded)
+            color: bar.space < 230 && !bar.sound.paused ? Theme.danger : Theme.text
+            Accessible.name: bar.sound.paused ? qsTr("Recording paused, %1").arg(text) : qsTr("Recording, %1").arg(text)
         }
         // The level, so that a mute microphone is seen at once.
         Rectangle {
+            visible: !bar.tight
             Layout.preferredWidth: 70
             Layout.preferredHeight: 5
             radius: 2.5
@@ -73,9 +91,17 @@ PopupFrame {
                 color: Theme.accent
             }
         }
+        Icon {
+            visible: bar.tight && bar.space >= 230 && silentLabel.applies
+            size: 18
+            icon: "warning"
+            color: Theme.danger
+        }
         Label {
+            id: silentLabel
             objectName: "recordingSilent"
-            visible: bar.sound.silent && !bar.sound.paused
+            readonly property bool applies: bar.sound.silent && !bar.sound.paused
+            visible: applies && !bar.tight
             text: qsTr("The microphone is silent")
             color: Theme.danger
             font.pixelSize: 13
@@ -83,9 +109,11 @@ PopupFrame {
         RibbonButton {
             objectName: "recordingPage"
             Layout.maximumWidth: 180
-            visible: bar.sound.recordingPage !== bar.page
-            text: AppController.displayName(bar.sound.recordingPage)
-            tip: qsTr("Back to the page being recorded")
+            readonly property string name: AppController.displayName(bar.sound.recordingPage)
+            visible: bar.sound.recordingPage !== bar.page && bar.pageOffered && bar.pageFits
+            iconName: bar.tight ? "page" : ""
+            text: bar.tight ? "" : name
+            tip: qsTr("Back to the page being recorded") + (bar.tight ? ": " + name : "")
             onClicked: bar.pageRequested(bar.sound.recordingPage)
         }
         RibbonButton {
@@ -97,7 +125,7 @@ PopupFrame {
         RibbonButton {
             objectName: "recordingStop"
             iconName: "stop"
-            text: qsTr("Stop")
+            text: bar.tiny ? "" : qsTr("Stop")
             tip: qsTr("End the recording and keep it with the page")
             onClicked: bar.sound.stopRecording()
         }
@@ -175,11 +203,13 @@ PopupFrame {
         }
         Time {
             objectName: "playerTime"
+            visible: bar.space >= 330
             text: bar.narrow ? bar.clock(bar.sound.position)
                              : bar.clock(bar.sound.position) + " / " + bar.clock(bar.sound.length)
         }
         RibbonButton {
             objectName: "playerSpeed"
+            visible: bar.space >= 240
             text: Number(bar.sound.speed).toLocaleString(Qt.locale(), "f", bar.sound.speed === 1.25 ? 2 : bar.sound.speed % 1 ? 1 : 0) + "×"
             tip: qsTr("Speed")
             onClicked: speedMenu.open()
@@ -202,6 +232,7 @@ PopupFrame {
         }
         RibbonButton {
             objectName: "playerImprove"
+            visible: bar.space >= 330
             iconName: "speech"
             tip: qsTr("Clearer speech: less noise and even loudness. The recording itself stays as it is.")
             checkable: true

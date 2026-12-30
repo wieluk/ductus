@@ -76,6 +76,14 @@ Item {
         })
     }
 
+    /// The window got smaller, or a tablet's keyboard came up: the line being typed stays in view.
+    function keepShown() {
+        if (activeEdit?.activeFocus)
+            canvas.reveal(activeEdit.mapToItem(overlay, activeEdit.cursorRectangle))
+    }
+    onWidthChanged: Qt.callLater(keepShown)
+    onHeightChanged: Qt.callLater(keepShown)
+
     function boxOf(id) {
         for (let i = 0; i < boxes.count; ++i)
             if (boxes.itemAt(i)?.textId === id)
@@ -354,7 +362,7 @@ Item {
         visible: overlay.activeEdit !== null && target !== null
         x: target ? Math.max(overlay.leftInset, Math.min(target.x, overlay.width - width - overlay.rightInset)) : 0
         y: target ? (target.y - height - 12 >= 8 ? target.y - height - 12
-                                                  : target.y + target.height + 12) : 0
+                     : Math.min(target.y + target.height + 12, overlay.height - height - 8)) : 0
         width: Math.min(formatRow.implicitWidth + 12, overlay.width - overlay.leftInset - overlay.rightInset)
         height: formatRow.implicitHeight + 8
 

@@ -31,6 +31,11 @@ Item {
     readonly property var shown: category === "favorites" ? favorites
         : MathSnippets.categories.find(c => c.name === category)?.items ?? []
 
+    /// The categories as shown; the settings keep the English name.
+    readonly property var names: ({ "Structures": qsTr("Structures"), "Calculus": qsTr("Calculus"), "Greek": qsTr("Greek"),
+                                    "Operators": qsTr("Operators"), "Arrows": qsTr("Arrows"),
+                                    "Sets & logic": qsTr("Sets & logic"), "Functions": qsTr("Functions") })
+
     function same(a, b) { return a.label === b.label && a.latex === b.latex && a.typst === b.typst }
     function isFavorite(item) { return favorites.some(f => same(f, item)) }
 
@@ -108,6 +113,14 @@ Item {
         sourceField.forceActiveFocus()
     }
 
+    // The window got smaller, or a tablet's keyboard came up.
+    function keepShown() {
+        if (editing)
+            canvas.reveal(canvas.mathDraftRect)
+    }
+    onWidthChanged: Qt.callLater(keepShown)
+    onHeightChanged: Qt.callLater(keepShown)
+
     Connections {
         target: maths.canvas
         function onMathRequested(position, id) {
@@ -149,10 +162,12 @@ Item {
         readonly property rect target: maths.canvas.mathDraftRect
         visible: maths.editing
         width: Math.min(460, maths.width - maths.leftInset - maths.rightInset)
-        height: column.implicitHeight + 20
+        // In a low window the presets give way; the formula, what is wrong with it and Done stay.
+        height: Math.min(column.implicitHeight + 20, maths.height - 16)
         x: Math.max(maths.leftInset, Math.min(target.x, maths.width - width - maths.rightInset))
         readonly property real below: target.y + target.height + 12
-        y: below + height <= maths.height - 8 ? below : Math.max(8, target.y - height - 12)
+        y: below + height <= maths.height - 8 ? below
+           : target.y - height - 12 >= 8 ? target.y - height - 12 : maths.height - height - 8
 
         ColumnLayout {
             id: column
@@ -188,137 +203,175 @@ Item {
                 HelpButton { topic: "formulas" }
             }
 
-            Flow {
+            Flickable {
                 Layout.fillWidth: true
-                spacing: 2
-                Repeater {
-                    model: [{ key: "favorites", label: "★ " + qsTr("Favorites") }].concat(
-                        MathSnippets.categories.map(c => ({ key: c.name, label: c.name })))
-                    delegate: AbstractButton {
-                        id: chip
-                        required property var modelData
-                        required property int index
-                        readonly property bool active: maths.category === modelData.key
-                        objectName: "mathCategory" + index
-                        implicitHeight: 24
-                        implicitWidth: chipLabel.implicitWidth + 16
-                        focusPolicy: Qt.NoFocus
-                        onClicked: maths.category = modelData.key
-                        contentItem: Label {
-                            id: chipLabel
-                            text: chip.modelData.label
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
-                            color: chip.active ? Theme.accent : Theme.textMuted
-                        }
-                        background: Rectangle {
-                            radius: 12
-                            color: chip.active ? Theme.checked : (chip.hovered ? Theme.hover : "transparent")
-                        }
-                    }
-                }
-            }
-
-            Flow {
-                Layout.fillWidth: true
-                Layout.maximumHeight: 140
+                Layout.fillHeight: true
+                Layout.preferredHeight: presets.implicitHeight
+                Layout.minimumHeight: 0
+                // A sliver is no use.
+                opacity: height < 24 ? 0 : 1
+                enabled: opacity > 0
+                contentHeight: presets.implicitHeight
+                interactive: contentHeight > height
                 clip: true
-                spacing: 2
-                Repeater {
-                    model: maths.shown
-                    delegate: RibbonButton {
-                        id: snippet
-                        required property var modelData
-                        required property int index
-                        readonly property string code: maths.syntax === "latex" ? modelData.latex
-                                                                                 : modelData.typst
-                        objectName: "mathSnippet" + index
-                        text: modelData.label
-                        implicitWidth: Math.max(38, implicitContentWidth + 12)
-                        implicitHeight: 30
-                        enabled: code.length > 0
-                        tip: code + (maths.isFavorite(modelData) ? "  ★" : "")
-                             + "\n" + qsTr("Right-click or hold: favorite")
-                        onClicked: maths.insert(modelData)
-                        TapHandler {
-                            acceptedButtons: Qt.RightButton
-                            onTapped: maths.toggleFavorite(snippet.modelData)
-                        }
-                        TapHandler {
-                            acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.TouchPad
-                            onLongPressed: maths.toggleFavorite(snippet.modelData)
-                        }
-                    }
-                }
-                Note {
-                    visible: maths.shown.length === 0
-                    text: qsTr("No favorites yet: right-click a preset, or save the formula you typed.")
-                }
-            }
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                ScrollBar.vertical: AppScrollBar {}
 
-            RowLayout {
-                visible: maths.category === "favorites" && maths.favoritesJson.length > 0
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                AbstractButton {
-                    id: resetLink
-                    objectName: "mathResetFavorites"
-                    focusPolicy: Qt.NoFocus
-                    onClicked: resetDialog.open()
-                    contentItem: Label {
-                        text: qsTr("Reset favorites…")
-                        color: resetLink.hovered ? Theme.accent : Theme.textMuted
-                        font.pixelSize: 11
-                        font.underline: resetLink.hovered
+                ColumnLayout {
+                    id: presets
+                    width: parent.width
+                    spacing: 8
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Repeater {
+                            model: [{ key: "favorites", label: "★ " + qsTr("Favorites") }].concat(
+                                MathSnippets.categories.map(c => ({ key: c.name, label: maths.names[c.name] ?? c.name })))
+                            delegate: AbstractButton {
+                                id: chip
+                                required property var modelData
+                                required property int index
+                                readonly property bool active: maths.category === modelData.key
+                                objectName: "mathCategory" + index
+                                implicitHeight: 24
+                                implicitWidth: chipLabel.implicitWidth + 16
+                                focusPolicy: Qt.NoFocus
+                                onClicked: maths.category = modelData.key
+                                contentItem: Label {
+                                    id: chipLabel
+                                    text: chip.modelData.label
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    color: chip.active ? Theme.accent : Theme.textMuted
+                                }
+                                background: Rectangle {
+                                    radius: 12
+                                    color: chip.active ? Theme.checked : (chip.hovered ? Theme.hover : "transparent")
+                                }
+                            }
+                        }
                     }
-                    background: null
+
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.maximumHeight: 140
+                        clip: true
+                        spacing: 2
+                        Repeater {
+                            model: maths.shown
+                            delegate: RibbonButton {
+                                id: snippet
+                                required property var modelData
+                                required property int index
+                                readonly property string code: maths.syntax === "latex" ? modelData.latex
+                                                                                         : modelData.typst
+                                objectName: "mathSnippet" + index
+                                text: modelData.label
+                                implicitWidth: Math.max(38, implicitContentWidth + 12)
+                                implicitHeight: 30
+                                enabled: code.length > 0
+                                tip: code + (maths.isFavorite(modelData) ? "  ★" : "")
+                                     + "\n" + qsTr("Right-click or hold: favorite")
+                                onClicked: maths.insert(modelData)
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    onTapped: maths.toggleFavorite(snippet.modelData)
+                                }
+                                TapHandler {
+                                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.TouchPad
+                                    onLongPressed: maths.toggleFavorite(snippet.modelData)
+                                }
+                            }
+                        }
+                        Note {
+                            visible: maths.shown.length === 0
+                            text: qsTr("No favorites yet: right-click a preset, or save the formula you typed.")
+                        }
+                    }
+
+                    RowLayout {
+                        visible: maths.category === "favorites" && maths.favoritesJson.length > 0
+                        Layout.fillWidth: true
+                        Item { Layout.fillWidth: true }
+                        AbstractButton {
+                            id: resetLink
+                            objectName: "mathResetFavorites"
+                            focusPolicy: Qt.NoFocus
+                            onClicked: resetDialog.open()
+                            contentItem: Label {
+                                text: qsTr("Reset favorites…")
+                                color: resetLink.hovered ? Theme.accent : Theme.textMuted
+                                font.pixelSize: 11
+                                font.underline: resetLink.hovered
+                            }
+                            background: null
+                        }
+                    }
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.max(36, sourceField.implicitHeight + 12)
+                Layout.preferredHeight: Math.max(36, Math.min(sourceField.implicitHeight + 12, maths.height * 0.35))
                 radius: 6
                 color: Theme.field
                 border.width: 1
                 border.color: sourceField.activeFocus ? Theme.accent : Theme.separator
 
-                TextEdit {
-                    id: sourceField
-                    objectName: "mathSource"
+                Flickable {
+                    id: sourceScroller
                     anchors.fill: parent
                     anchors.margins: 6
-                    wrapMode: TextEdit.Wrap
-                    font.family: "monospace"
-                    font.pixelSize: 14
-                    color: Theme.text
-                    selectByMouse: true
-                    onTextChanged: maths.update()
-                    Keys.onReturnPressed: (event) => {
-                        if (event.modifiers & Qt.ShiftModifier)
-                            event.accepted = false
-                        else
-                            maths.done()
+                    contentHeight: sourceField.implicitHeight
+                    interactive: contentHeight > height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    function follow() {
+                        const r = sourceField.cursorRectangle
+                        contentY = Math.max(0, Math.max(r.y + r.height - height, Math.min(contentY, r.y)))
                     }
-                    Keys.onEnterPressed: maths.done()
-                    // Tab jumps into the next empty {} or () left by a quick insert.
-                    Keys.onTabPressed: {
-                        const rest = sourceField.text.slice(sourceField.cursorPosition)
-                        const next = rest.search(/\{\}|\(\)/)
-                        sourceField.cursorPosition = next >= 0
-                            ? sourceField.cursorPosition + next + 1
-                            : sourceField.length
-                    }
-                    Keys.onEscapePressed: maths.cancel()
+                    onHeightChanged: follow()
 
-                    Label {
-                        visible: sourceField.length === 0
-                        text: maths.syntax === "latex" ? "\\frac{a}{b} + \\sqrt{x^2 + 1}"
-                                                       : "a/b + sqrt(x^2 + 1)"
-                        color: Theme.textDisabled
-                        font: sourceField.font
+                    TextEdit {
+                        id: sourceField
+                        objectName: "mathSource"
+                        width: sourceScroller.width
+                        height: Math.max(implicitHeight, sourceScroller.height)
+                        onCursorRectangleChanged: sourceScroller.follow()
+                        wrapMode: TextEdit.Wrap
+                        font.family: "monospace"
+                        font.pixelSize: 14
+                        color: Theme.text
+                        selectByMouse: true
+                        onTextChanged: maths.update()
+                        Keys.onReturnPressed: (event) => {
+                            if (event.modifiers & Qt.ShiftModifier)
+                                event.accepted = false
+                            else
+                                maths.done()
+                        }
+                        Keys.onEnterPressed: maths.done()
+                        // Tab jumps into the next empty {} or () left by a quick insert.
+                        Keys.onTabPressed: {
+                            const rest = sourceField.text.slice(sourceField.cursorPosition)
+                            const next = rest.search(/\{\}|\(\)/)
+                            sourceField.cursorPosition = next >= 0
+                                ? sourceField.cursorPosition + next + 1
+                                : sourceField.length
+                        }
+                        Keys.onEscapePressed: maths.cancel()
+
+                        Label {
+                            visible: sourceField.length === 0
+                            text: maths.syntax === "latex" ? "\\frac{a}{b} + \\sqrt{x^2 + 1}"
+                                                           : "a/b + sqrt(x^2 + 1)"
+                            color: Theme.textDisabled
+                            font: sourceField.font
+                        }
                     }
                 }
             }

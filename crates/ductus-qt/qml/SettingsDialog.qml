@@ -70,20 +70,18 @@ Dialog {
         /// The handwriting languages, as codes: "de,en"; "" follows the system.
         property string lang: ""
 
-        /// Settings are written a moment late, but AppController looks now.
-        function apply() {
-            setValue("search", search)
-            setValue("processor", processor)
-            setValue("lang", lang)
-            AppController.readScans()
-        }
+        // Settings are written a moment late, but AppController looks now.
+        onSearchChanged: setValue("search", search)
+        onProcessorChanged: setValue("processor", processor)
+        onLangChanged: setValue("lang", lang)
     }
-    onClosed: hwr.apply()
+    onAboutToShow: langs.sortChosen()
+    onClosed: AppController.readScans()
     Connections {
         target: Models
         function onChanged() {
             if (Models.busy === "" && !dialog.opened)
-                hwr.apply()
+                AppController.readScans()
         }
     }
 
@@ -94,6 +92,11 @@ Dialog {
         property string kind: "endless"
         property bool landscape: false
         property string pattern: "dotted"
+
+        onUseDefaultChanged: setValue("useDefault", useDefault)
+        onKindChanged: setValue("kind", kind)
+        onLandscapeChanged: setValue("landscape", landscape)
+        onPatternChanged: setValue("pattern", pattern)
     }
 
     header: RowLayout {
@@ -167,8 +170,11 @@ Dialog {
         id: setting
         property string label
         property string hint
+        /// What the control needs: it goes below where the words would be squeezed.
+        property real controlWidth: 0
+        readonly property bool stacked: dialog.narrow || width > 0 && controlWidth + columnSpacing + 220 > width
         Layout.fillWidth: true
-        columns: dialog.narrow ? 1 : 2
+        columns: stacked ? 1 : 2
         rowSpacing: 6
         columnSpacing: 12
         Described {
@@ -185,9 +191,18 @@ Dialog {
         required property string key
         /// What each option stands for; its index when left out.
         property var values: options.map((_, index) => index)
-        RowLayout {
+        controlWidth: {
+            let sum = 0
+            for (let i = 0; i < buttons.count; ++i)
+                sum += (buttons.itemAt(i)?.implicitWidth ?? 0) + (i > 0 ? 2 : 0)
+            return Math.ceil(sum)
+        }
+        Flow {
+            Layout.fillWidth: picker.stacked
+            Layout.preferredWidth: picker.controlWidth
             spacing: 2
             Repeater {
+                id: buttons
                 model: picker.options
                 delegate: RibbonButton {
                     required property string modelData
@@ -195,6 +210,8 @@ Dialog {
                     objectName: picker.objectName + index
                     text: modelData
                     choice: true
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: picker.label + ": " + modelData
                     checked: picker.on[picker.key] === picker.values[index]
                     onClicked: picker.on[picker.key] = picker.values[index]
                 }
@@ -210,9 +227,11 @@ Dialog {
         property alias valueRole: box.valueRole
         property var value
         signal picked(var value)
+        controlWidth: 240
         AppComboBox {
             id: box
             objectName: combo.boxName
+            Accessible.name: combo.label
             Layout.preferredWidth: 240
             Layout.fillWidth: dialog.narrow
             currentIndex: Math.max(0, model.findIndex(o => o[valueRole] === combo.value))
@@ -253,11 +272,28 @@ Dialog {
         AbstractButton {
             id: knob
             objectName: toggle.objectName + "Switch"
+            // Larger to a finger than it looks.
             implicitWidth: 40
-            implicitHeight: 22
+            implicitHeight: 36
+            topInset: 7
+            bottomInset: 7
+            Layout.topMargin: -7
+            Layout.bottomMargin: -7
             checkable: true
             checked: toggle.on[toggle.key]
-            focusPolicy: Qt.NoFocus
+            // With Tab only, as the other buttons.
+            focusPolicy: Qt.TabFocus
+            Keys.onReturnPressed: click()
+            Keys.onEnterPressed: click()
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: toggle.label
+            Accessible.description: toggle.hint
+            FocusRing {
+                anchors.margins: -3
+                anchors.topMargin: 4
+                anchors.bottomMargin: 4
+                radius: 14
+            }
             onClicked: toggle.on[toggle.key] = checked
             background: Rectangle {
                 radius: 11
@@ -288,6 +324,7 @@ Dialog {
             id: bar
             objectName: section.objectName + "Bar"
         }
+        FocusReveal { flick: section }
         ColumnLayout {
             id: column
             // The scroll bar gets its own strip instead of covering the options.
@@ -328,6 +365,12 @@ Dialog {
                 objectName: "settingsSection" + index
                 width: dialog.narrow ? implicitContentWidth : ListView.view.width
                 height: 36
+                focusPolicy: Qt.TabFocus
+                Keys.onReturnPressed: click()
+                Keys.onEnterPressed: click()
+                Accessible.role: Accessible.PageTab
+                onVisualFocusChanged: if (visualFocus) ListView.view.positionViewAtIndex(index, ListView.Contain)
+                FocusRing {}
                 onClicked: dialog.section = index
                 contentItem: Label {
                     leftPadding: 12
@@ -564,6 +607,7 @@ Dialog {
                 Setting {
                     label: qsTr("App color")
                     hint: qsTr("The title bar, buttons and highlights; the grays take on its tint.")
+                    controlWidth: 280
                     Flow {
                         // The colors and More colors in one row.
                         Layout.preferredWidth: 280
@@ -602,13 +646,15 @@ Dialog {
                 Heading { text: qsTr("Around the page") }
                 Toggle {
                     objectName: "sidebar"
+                    // A small window has it as a drawer, which is only ever open for a moment.
+                    visible: !dialog.window.compact
                     label: qsTr("Notebook list")
                     hint: qsTr("The sidebar with folders and notebooks (%1).").arg("Ctrl+\\")
                     on: dialog.window; key: "sidebarVisible"
                 }
                 Choice {
                     objectName: "sidebarSide"
-                    enabled: dialog.window.sidebarVisible
+                    enabled: dialog.window.sidebarVisible || dialog.window.compact
                     label: qsTr("Notebook list side")
                     hint: qsTr("Next to the page on the left or the right.")
                     options: [qsTr("Left"), qsTr("Right")]
@@ -701,6 +747,8 @@ Dialog {
                     label: qsTr("Save automatically")
                     hint: AppController.autosaveDelay > 0
                           ? qsTr("After you stop writing, and when you switch pages or quit.")
+                          : dialog.mobile
+                          ? qsTr("Only with Save, and when you switch pages or leave the app. The title shows * while changes aren't saved.")
                           : qsTr("Only with Ctrl+S, and when you switch pages or quit. The title shows * while changes aren't saved.")
                     options: [qsTr("1.5 s"), qsTr("10 s"), qsTr("1 min"), qsTr("Off")]
                     on: AppController; key: "autosaveDelay"
@@ -750,6 +798,10 @@ Dialog {
                     spacing: 6
                     readonly property var chosen: Models.chosenLanguages(hwr.lang).split(",")
                     readonly property string query: langSearch.text.trim().toLowerCase()
+                    /// The languages on top: checking one leaves the list still under the finger.
+                    property var listedFirst: []
+                    function sortChosen() { listedFirst = chosen }
+                    onQueryChanged: sortChosen()
 
                     function toggle(code) {
                         const next = chosen.includes(code) ? chosen.filter(c => c !== code) : chosen.concat([code])
@@ -774,15 +826,23 @@ Dialog {
                         Layout.fillWidth: true
                         placeholderText: qsTr("Search languages")
                     }
+                    Note {
+                        objectName: "hwrLangNone"
+                        Layout.fillWidth: true
+                        visible: langList.count === 0
+                        text: qsTr("Nothing found.")
+                    }
                     AppListView {
+                        id: langList
                         objectName: "hwrLangList"
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.min(contentHeight, 200)
+                        FocusReveal { flick: langList }
                         // Chosen languages first; the search matches English and own names.
                         model: Models.languages
                             .filter(l => langs.query.length === 0 || l.name.toLowerCase().includes(langs.query)
                                          || l.code === langs.query)
-                            .sort((a, b) => langs.chosen.includes(b.code) - langs.chosen.includes(a.code)
+                            .sort((a, b) => langs.listedFirst.includes(b.code) - langs.listedFirst.includes(a.code)
                                             || a.name.localeCompare(b.name))
                         delegate: AbstractButton {
                             id: langRow
@@ -793,6 +853,14 @@ Dialog {
                             height: 32
                             // One language at least stays.
                             enabled: !(picked && langs.chosen.length === 1)
+                            focusPolicy: Qt.TabFocus
+                            Keys.onReturnPressed: click()
+                            Keys.onEnterPressed: click()
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.name: modelData.name
+                            Accessible.checkable: true
+                            Accessible.checked: picked
+                            FocusRing {}
                             onClicked: langs.toggle(modelData.code)
                             contentItem: RowLayout {
                                 spacing: 10

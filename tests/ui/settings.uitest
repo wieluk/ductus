@@ -1,0 +1,43 @@
+# What is set counts at once; the settings fit a small window in German and work by keyboard.
+size 1280 800
+click-item appMenuButton
+click-item menuSettings
+# Sections and switches by keyboard.
+key Tab
+key Tab
+key Tab
+key Tab
+expect-prop settingsSection3 visualFocus true
+key Return
+expect-shown settingsAutosave0
+key Shift+Tab
+key Return
+expect-shown theme0
+click-item settingsSection1
+click-item newPageStyle1
+click-item newPageKind2
+click-item newPageLandscapeSwitch
+click-item settingsClose
+key Ctrl+N
+expect-prop newPageKind_a5 checked true
+expect-prop newPageTurned checked true
+key Escape
+click-item appMenuButton
+click-item menuSettings
+# The languages keep their order under the finger; nothing found says so.
+click-item settingsSection4
+click-item hwrLangSearch
+type zzzz
+expect-shown hwrLangNone
+key Ctrl+A
+type cz
+expect-hidden hwrLangNone
+key Ctrl+A
+type a
+expect-shown hwrLang_cs
+click-item hwrLang_cs
+expect-shown hwrLang_cs
+expect-prop hwrLang_cs picked true
+click-item hwrLang_cs
+expect-prop hwrLang_cs picked false
+click-item settingsClose
