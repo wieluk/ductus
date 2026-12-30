@@ -373,19 +373,15 @@ public:
                                                                                 : u"shown"_s;
             if (actual != rest)
                 return fail(u"cursor is "_s + actual);
+        } else if (cmd == u"wait-prop") {
+            // `wait-prop MS name property value`: for work that takes longer on slow machines.
+            if (const QString wrong = propertyIsnt(rest.section(u' ', 1), args.value(0).toInt()); !wrong.isEmpty())
+                return fail(wrong);
         } else if (cmd == u"expect-prop") {
             // Waits a while for it: a list adds a new row's item with its next frame, and work such
             // as a screenshot or a PDF printout finishes later.
-            const QString expected = rest.section(u' ', 2);
-            QString actual;
-            const bool ok = waitFor([&] {
-                const QQuickItem *item = findItem(m_window->contentItem(), args.value(0));
-                actual = item ? item->property(args.value(1).toUtf8().constData()).toString() : u"(no item)"_s;
-                return actual == expected;
-            }, 3000);
-            if (!ok)
-                return fail(u"%1.%2 is %3, expected %4"_s
-                                .arg(args.value(0), args.value(1), actual, expected));
+            if (const QString wrong = propertyIsnt(rest, 3000); !wrong.isEmpty())
+                return fail(wrong);
         } else if (cmd == u"shot") {
             // `shot name`: a screenshot for looking at, in the shots folder.
             QTest::qWait(50);
@@ -431,6 +427,21 @@ private:
     static bool waitFor(Condition condition, int ms)
     {
         return QTest::qWaitFor([&]() -> bool { return condition(); }, ms);
+    }
+
+    /// What is wrong when `name property value` doesn't come true within `ms`, else nothing.
+    QString propertyIsnt(const QString &wanted, int ms)
+    {
+        const QString name = wanted.section(u' ', 0, 0);
+        const QString property = wanted.section(u' ', 1, 1);
+        const QString expected = wanted.section(u' ', 2);
+        QString actual;
+        const bool ok = waitFor([&] {
+            const QQuickItem *item = findItem(m_window->contentItem(), name);
+            actual = item ? item->property(property.toUtf8().constData()).toString() : u"(no item)"_s;
+            return actual == expected;
+        }, ms);
+        return ok ? QString() : u"%1.%2 is %3, expected %4"_s.arg(name, property, actual, expected);
     }
 
     static QPointF middle(const QQuickItem *item)

@@ -10,12 +10,12 @@ pen p=0.6 450,300 450,360 480,360
 click-item pageToText
 wait 500
 click-item model_text
-wait 45000
-expect-text model_text Remove
+# How long depends on the machine and its network.
+wait-prop 240000 model_text text Remove
 shot model
 click-item settingsClose
 click-item pageToText
-wait 20000
+wait-prop 240000 pageToText enabled true
 shot text
 key Escape
 # Nobody pressed Save.
