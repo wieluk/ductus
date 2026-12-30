@@ -1,0 +1,46 @@
+# While presenting, no key brings up what the audience shouldn't see.
+size 1280 800
+import-pdf annotate tests/fixtures/lecture.pdf
+key F5
+expect-prop presentBar visible true
+key Ctrl+K
+type first
+wait 400
+expect-hidden searchResult0
+key Ctrl+\
+expect-hidden notebookTree
+key F2
+wait 300
+expect-hidden notebookTree
+key Ctrl+N
+expect-hidden newPageName
+key Ctrl+W
+wait 300
+expect-text presentPage 1 / 3
+# In full screen the search comes with its field.
+key Escape
+key F11
+key Ctrl+K
+expect-shown searchField
+type first
+wait 400
+expect-shown searchResult0
+# It lies over the page, which stays where it is; Escape closes it and nothing else.
+expect-prop canvas height 800
+key Tab
+key Escape
+expect-hidden searchField
+expect-prop penBarFullScreen visible true
+expect-prop canvas height 800
+key Ctrl+K
+expect-shown searchField
+key Escape
+expect-hidden searchField
+expect-prop penBarFullScreen visible true
+# Writing goes on where the pen is.
+key Ctrl+K
+expect-shown searchField
+pen p=0.6 500,400 700,400
+expect-hidden searchField
+expect-prop canvas canUndo true
+shot written

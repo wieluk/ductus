@@ -182,12 +182,16 @@ ApplicationWindow {
     /// Only the page, in full screen and with the laser; what was before, or null.
     property var beforePresenting: null
     readonly property bool presenting: beforePresenting !== null
+    /// An import read in the meantime: asks where to put it afterwards.
+    property var importWaiting: null
     /// Whether the notebook list can come up: full screen has it only as the drawer.
     readonly property bool sidebarShows: !presenting && (compact || !fullScreen)
 
     function present() {
         if (presenting || !canvas.enabled)
             return
+        // What it names, or its button opens, isn't for the audience.
+        toast.hide()
         beforePresenting = { canvas: canvas, tool: canvas.tool, fit: canvas.fit, zoom: canvas.zoom, fullScreen: fullScreen }
         drawerOpen = false
         canvas.clearSelection()
@@ -211,6 +215,9 @@ ApplicationWindow {
         before.canvas.focusSheet(sheet)
         if (fullScreen && !before.fullScreen)
             toggleFullScreen()
+        if (importWaiting)
+            importWaiting()
+        importWaiting = null
     }
 
     // The window manager, or F11, may end full screen as well.
@@ -293,7 +300,11 @@ ApplicationWindow {
     Connections {
         target: AppController
         function onErrorOccurred(message) { toast.show(message, true) }
-        function onOpenRequested(file) { window.openFile(file) }
+        function onOpenRequested(file) {
+            // Not in front of the audience.
+            window.stopPresenting()
+            window.openFile(file)
+        }
         function onNotice(message) { toast.show(message, false) }
         function onSaveBlocked(page, reason) {
             saveBlockedDialog.page = page
@@ -313,7 +324,11 @@ ApplicationWindow {
         function onImportReady(kind, name, pages, sections, location) {
             // "Importing…" is over: the dialog says what was read.
             toast.hide()
-            importDialog.show(kind, name, pages, sections, location)
+            const ask = () => importDialog.show(kind, name, pages, sections, location)
+            if (window.presenting)
+                window.importWaiting = ask
+            else
+                ask()
         }
         function onTrashGone(id) { toast.forgetTrash(id) }
         function onTrashed(name, trashId) { toast.offerRestore(name, trashId, qsTr("Undo")) }
@@ -433,7 +448,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+D"; enabled: canvas.enabled; onActivated: window.toggleBookmark() }
     Shortcut {
         sequence: "Ctrl+G"
-        enabled: canvas.enabled && canvas.sheetCount > 0
+        enabled: canvas.enabled && canvas.sheetCount > 0 && !window.presenting
         onActivated: {
             window.pane.showPages(true)
             Qt.callLater(() => window.pane.askPage())
@@ -465,23 +480,28 @@ ApplicationWindow {
         onActivated: canvas.turnPage(-1)
     }
     Shortcut { sequence: "F1"; onActivated: commands.help() }
-    Shortcut { sequence: "Ctrl+N"; onActivated: commands.newPage() }
-    Shortcut { sequence: "Ctrl+\\"; onActivated: window.toggleSidebar() }
+    // While presenting, no key shows another page, the notebooks or a dialog to the audience.
+    Shortcut { sequence: "Ctrl+N"; enabled: !window.presenting; onActivated: commands.newPage() }
+    Shortcut { sequence: "Ctrl+\\"; enabled: window.sidebarShows; onActivated: window.toggleSidebar() }
     // Renames the open page where it is listed, like a file manager.
     Shortcut {
         sequence: "F2"
-        enabled: AppController.currentPage.length > 0
+        enabled: AppController.currentPage.length > 0 && window.sidebarShows
         onActivated: {
             window.showInSidebar(AppController.currentPage, "")
             tree.renaming = AppController.currentPage
         }
     }
-    Shortcut { sequences: [StandardKey.Open]; onActivated: commands.openFile() }
-    Key { sequences: [StandardKey.Find]; onActivated: titleBar.focusSearch(true) }
-    Key { sequence: "Ctrl+K"; onActivated: titleBar.focusSearch(false) }
+    Shortcut { sequences: [StandardKey.Open]; enabled: !window.presenting; onActivated: commands.openFile() }
+    Key { sequences: [StandardKey.Find]; enabled: !window.presenting; onActivated: titleBar.focusSearch(true) }
+    Key { sequence: "Ctrl+K"; enabled: !window.presenting; onActivated: titleBar.focusSearch(false) }
     Shortcut { sequences: [StandardKey.Save]; onActivated: commands.save() }
-    Shortcut { sequence: "Ctrl+W"; onActivated: commands.closePage() }
-    Shortcut { sequences: [StandardKey.NextChild, "Ctrl+PgDown"]; onActivated: AppController.switchTab(1) }
+    Shortcut { sequence: "Ctrl+W"; enabled: !window.presenting; onActivated: commands.closePage() }
+    Shortcut {
+        sequences: [StandardKey.NextChild, "Ctrl+PgDown"]
+        enabled: !window.presenting
+        onActivated: AppController.switchTab(1)
+    }
     Key {
         sequences: [StandardKey.PreviousChild, "Ctrl+Shift+Tab", "Ctrl+PgUp"]
         enabled: !window.presenting
@@ -502,12 +522,13 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: canvas.selectionCount > 0 || canvas.textSelected
+        enabled: (canvas.selectionCount > 0 || canvas.textSelected) && !titleBar.searchOpen
         onActivated: canvas.clearSelection()
     }
     Shortcut {
         sequence: "Escape"
-        enabled: window.fullScreen && canvas.selectionCount === 0 && !canvas.textSelected
+        // While searching it closes the search.
+        enabled: window.fullScreen && canvas.selectionCount === 0 && !canvas.textSelected && !titleBar.searchOpen
         onActivated: window.presenting ? window.stopPresenting() : window.toggleFullScreen()
     }
 
@@ -537,6 +558,14 @@ ApplicationWindow {
             canvas: window.canvas
             compact: window.compact
             visible: !window.fullScreen || searching
+            // In full screen it lies over the page, which would else move under the pen when it goes.
+            Layout.bottomMargin: window.fullScreen ? -height : 0
+            z: 1
+            MouseArea {
+                anchors.fill: parent
+                z: -1
+                enabled: window.fullScreen
+            }
             commands: commands
             onSidebarToggled: window.toggleSidebar()
             onUpdateRequested: updateDialog.open()
@@ -810,8 +839,11 @@ ApplicationWindow {
                 Toast {
                     id: toast
                     function offerRestore(name, trashId, label) {
-                        show(qsTr("\u201c%1\u201d is in the trash.").arg(name), false, label,
-                             () => AppController.restoreFromTrash(trashId))
+                        const message = qsTr("\u201c%1\u201d is in the trash.").arg(name)
+                        // It would open another page in front of the audience.
+                        if (window.presenting)
+                            return show(message, false)
+                        show(message, false, label, () => AppController.restoreFromTrash(trashId))
                         offered = trashId
                     }
                     /// What its button would restore; gone with the message.

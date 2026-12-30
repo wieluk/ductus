@@ -22,8 +22,20 @@ Rectangle {
     implicitHeight: Theme.titleHeight
     color: Theme.titleBar
 
-    function focusSearch(page) { searchBox.focusSearch(page) }
-    function searchFor(text) { searchBox.searchFor(text) }
+    /// Asked for with a key: full screen shows the bar for as long as it takes.
+    property bool searching: false
+    readonly property bool searchOpen: searchBox.active
+    function focusSearch(page) {
+        searching = true
+        searchBox.focusSearch(page)
+    }
+    function searchFor(text) {
+        // A tapped tag would list other pages in front of the audience.
+        if (window.presenting)
+            return
+        searching = true
+        searchBox.searchFor(text)
+    }
 
     function toggleMaximized() {
         if (window.visibility === Window.Maximized)
@@ -198,7 +210,9 @@ Rectangle {
         objectName: "searchBox"
         readonly property real room: bar.width - head.width - row.implicitWidth - tail.width - 18
         readonly property real idle: room >= 150 ? Math.min(300, room, Math.max(150, bar.width / 4)) : 32
-        width: active ? Math.max(230, idle) : idle
+        // Over the tabs, but never off the window's edge.
+        width: active ? Math.min(Math.max(230, idle), bar.width - tail.width - 16) : idle
+        onActiveChanged: if (!active) bar.searching = false
         anchors.right: tail.left
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter

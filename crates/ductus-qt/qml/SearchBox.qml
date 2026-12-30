@@ -14,8 +14,8 @@ Item {
     /// The scope used when no page is open, and for Ctrl+K.
     property string libraryScope: "all"
     readonly property bool onPage: scope === "page"
-    /// In use: a compact title bar widens the field only then.
-    readonly property bool active: field.activeFocus || field.text.length > 0
+    /// In use: a compact title bar widens the field only then, and gives the tabs their room back after.
+    readonly property bool active: field.activeFocus || popup.visible
     readonly property var scopes: [
         { key: "page", icon: "page", label: qsTr("This page"),
           tip: qsTr("Text, formulas, PDF text and handwriting on the open page (Ctrl+F)") },
@@ -53,6 +53,7 @@ Item {
     }
 
     function run() {
+        debounce.stop()
         const text = field.text.trim()
         // "#" lists the tags; one written out in full, or with more words, finds its places too.
         const tags = scope !== "todos" && /^#\S*$/.test(text) ? AppController.tags(text, onPage) : []
@@ -63,6 +64,23 @@ Item {
         list.currentIndex = results.length > 0 ? 0 : -1
         if (field.activeFocus)
             popup.open()
+    }
+
+    /// The list may still be the one for what was typed a moment ago.
+    function catchUp() {
+        if (debounce.running)
+            run()
+    }
+
+    /// Tab leads into the results' own buttons; beyond them there is nothing left to show.
+    readonly property Item focused: Window.activeFocusItem
+    onFocusedChanged: {
+        if (!popup.opened || !focused || field.activeFocus)
+            return
+        for (let item = focused; item; item = item.parent)
+            if (item === popup.contentItem)
+                return
+        popup.close()
     }
 
     /// On this page the results stay open, and the next match is picked for Enter.
@@ -88,6 +106,8 @@ Item {
 
     implicitWidth: 240
     implicitHeight: 28
+    // Shrunk to its icon it may still hold what was searched for.
+    clip: true
 
     Settings {
         category: "search"
@@ -201,14 +221,34 @@ Item {
         selectByMouse: true
         onTextEdited: debounce.restart()
         onActiveFocusChanged: if (activeFocus) popup.open()
-        Keys.onDownPressed: list.currentIndex = Math.min(list.currentIndex + 1, box.results.length - 1)
-        Keys.onUpPressed: list.currentIndex = Math.max(list.currentIndex - 1, 0)
-        Keys.onReturnPressed: box.openResult(list.currentIndex, true)
-        Keys.onEnterPressed: box.openResult(list.currentIndex, true)
-        Keys.onEscapePressed: {
+        Accessible.name: qsTr("Search in: %1").arg(box.current.label)
+        Keys.onDownPressed: {
+            box.catchUp()
+            list.currentIndex = Math.min(list.currentIndex + 1, box.results.length - 1)
+        }
+        Keys.onUpPressed: {
+            box.catchUp()
+            list.currentIndex = Math.max(list.currentIndex - 1, 0)
+        }
+        Keys.onReturnPressed: {
+            box.catchUp()
+            box.openResult(list.currentIndex, true)
+        }
+        Keys.onEnterPressed: {
+            box.catchUp()
+            box.openResult(list.currentIndex, true)
+        }
+        Keys.onTabPressed: (event) => {
+            if (popup.opened)
+                scopeButtons.first.forceActiveFocus(Qt.TabFocusReason)
+            else
+                event.accepted = false
+        }
+        function leave() {
             popup.close()
             field.focus = false
         }
+        Keys.onEscapePressed: leave()
         // A text field would take Ctrl+K as "delete to the end of the line".
         Keys.onPressed: event => {
             if (event.key === Qt.Key_K && event.modifiers === Qt.ControlModifier) {
@@ -223,7 +263,7 @@ Item {
         objectName: "searchResults"
         y: box.height + 6
         // Right-aligned with the field, but never off the window's left edge.
-        x: Math.max(8 - box.mapToItem(null, 0, 0).x, Math.min(0, box.width - width))
+        x: Math.max(8 - box.x, Math.min(0, box.width - width))
         width: Math.min(480, (Overlay.overlay ? Overlay.overlay.width : 496) - 16)
         height: Math.min(480, column.implicitHeight + 16)
         padding: 8
@@ -233,13 +273,24 @@ Item {
         contentItem: ColumnLayout {
             id: column
             spacing: 4
+            // Through the field, which gets the keyboard back when the list closes.
+            Keys.onEscapePressed: {
+                field.forceActiveFocus()
+                field.leave()
+            }
 
-            RowLayout {
+            // Wraps on a phone.
+            Flow {
                 Layout.fillWidth: true
                 spacing: 4
                 Repeater {
+                    id: scopeButtons
                     model: box.scopes
+                    /// The first one Tab gets to.
+                    readonly property Item first: itemAt(AppController.currentPage.length === 0
+                                                         && box.scopes[0].key === "page" ? 1 : 0)
                     RibbonButton {
+                        id: scopeButton
                         required property var modelData
                         objectName: "searchScope_" + modelData.key
                         iconName: modelData.icon
@@ -251,12 +302,18 @@ Item {
                         icon.width: 16
                         icon.height: 16
                         onClicked: box.setScope(modelData.key)
+                        // A popup keeps Tab to itself: the field is in the round too.
+                        Keys.onBacktabPressed: (event) => {
+                            event.accepted = scopeButton === scopeButtons.first
+                            if (event.accepted)
+                                field.forceActiveFocus(Qt.BacktabFocusReason)
+                        }
                     }
                 }
-                Item { Layout.fillWidth: true }
                 HelpButton {
                     topic: "search"
                     implicitHeight: 30
+                    Keys.onTabPressed: field.forceActiveFocus(Qt.TabFocusReason)
                 }
             }
 

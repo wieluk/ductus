@@ -426,7 +426,11 @@ public:
         } else if (cmd == u"turn") {
             turn(parsePoint(args.value(0)), args.value(1).toDouble(), args.value(2).toDouble());
         } else if (cmd == u"key") {
-            QTest::keySequence(m_window, QKeySequence::fromString(args.value(0)));
+            // As a keyboard reports it.
+            if (args.value(0) == u"Shift+Tab")
+                QTest::keyClick(m_window, Qt::Key_Backtab, Qt::ShiftModifier);
+            else
+                QTest::keySequence(m_window, QKeySequence::fromString(args.value(0)));
         } else {
             return fail(u"unknown command "_s + cmd);
         }

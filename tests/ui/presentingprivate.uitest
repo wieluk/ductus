@@ -1,0 +1,76 @@
+# No message, button or dialog brings another page in front of the audience.
+size 1280 800
+key Ctrl+N
+type Private notes
+key Return
+click-item row_My Notebook/First page
+wait 300
+click-item tab_insert
+click-item insertText
+click 480,240
+type See
+key Space
+key Ctrl+K
+wait 400
+type Private
+wait 200
+expect-text linkTarget0 Private notes
+click-item linkConfirm
+wait 300
+key Escape
+import-pdf annotate tests/fixtures/lecture.pdf
+wait 500
+right-click-item row_My Notebook/Private notes
+click-item menuDelete
+click-item confirmDelete
+expect-shown toastAction
+key F5
+expect-prop presentBar visible true
+wait 300
+expect-hidden toastLabel
+expect-hidden toastAction
+shot presenting
+# An import that is read by now asks its questions afterwards.
+import-notes tests/fixtures/annotated.xopp
+wait 1000
+expect-hidden importConfirm
+key Escape
+expect-text pageTitle lecture
+expect-shown importConfirm
+key Escape
+expect-hidden importConfirm
+# A link tapped with the pen's button says that its page is in the trash, without the button
+# that opens it; a tag lists no other pages.
+click-item row_My Notebook/First page
+click-item appMenuButton
+click-item menuSettings
+click-item penButtonTool
+key H
+key Return
+expect-prop penButtonTool displayText Hand
+click-item settingsClose
+click-item insertText
+click 480,340
+type #exam
+key Escape
+key F5
+expect-prop presentBar visible true
+wait 300
+pen button=1 287,103 287,103
+expect-text toastLabel “Private notes” is in the trash.
+shot link
+expect-hidden toastAction
+pen button=1 231,203 231,203
+wait 400
+expect-hidden searchResult0
+expect-prop presentBar visible true
+# The first Escape lets go of the tapped text.
+key Escape
+key Escape
+expect-text pageTitle First page
+expect-no-file My Notebook/Private notes.svg
+# Outside a presentation both work.
+wait 300
+pen button=1 505,350 505,350
+expect-shown searchResult0
+shot outside

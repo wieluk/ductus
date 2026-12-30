@@ -1,0 +1,54 @@
+# Enter goes by what is typed, not by the results of a moment ago; Tab leads through the results' buttons and out.
+size 1280 800
+key Ctrl+N
+type Biology
+key Return
+expect-text pageTitle Biology
+key Ctrl+K
+type first
+wait 400
+expect-prop searchResult0 visible true
+key Ctrl+A
+type zoo
+key Return
+wait 400
+expect-text pageTitle Biology
+key Ctrl+A
+type first
+key Return
+expect-text pageTitle First page
+key Ctrl+K
+key Ctrl+A
+type first
+wait 400
+key Tab
+expect-prop searchScope_page visualFocus true
+expect-prop searchResult0 visible true
+key Shift+Tab
+expect-prop searchField activeFocus true
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+expect-prop help_search visualFocus true
+key Tab
+expect-prop searchField activeFocus true
+expect-prop searchResult0 visible true
+key Tab
+key Escape
+expect-hidden searchResult0
+# On a phone the results are as wide as there is room for.
+size 360 740
+key Ctrl+K
+key Ctrl+A
+type first
+wait 400
+expect-shown searchField
+expect-shown searchScope_todos
+expect-shown searchResult0
+shot phone
+key Escape
+# Left alone, the field gives the tabs their room back.
+click 200,500
+expect-hidden searchResults
