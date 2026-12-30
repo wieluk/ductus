@@ -52,10 +52,6 @@
         <translation>«%1» восстановлено.</translation>
     </message>
     <message>
-        <source>The trash is empty.</source>
-        <translation>Корзина пуста.</translation>
-    </message>
-    <message>
         <source>The earlier version is back. The one it replaced is kept as a version too.</source>
         <translation>Прежняя версия вернулась. Заменённая тоже сохранена как версия.</translation>
     </message>
@@ -282,6 +278,10 @@
             <numerusform>Добавлены %n страницы.</numerusform>
             <numerusform>Добавлено %n страниц.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Saved.</source>
+        <translation>Сохранено.</translation>
     </message>
 </context>
 <context>
@@ -901,6 +901,14 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Insert pages of a PDF</source>
         <translation>Вставить страницы PDF</translation>
     </message>
+    <message>
+        <source>Page cleared.</source>
+        <translation>Страница очищена.</translation>
+    </message>
+    <message>
+        <source>The default bar is back.</source>
+        <translation>Панель по умолчанию возвращена.</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -951,6 +959,38 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Done</source>
         <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Structures</source>
+        <translation>Структуры</translation>
+    </message>
+    <message>
+        <source>Calculus</source>
+        <translation>Анализ</translation>
+    </message>
+    <message>
+        <source>Greek</source>
+        <translation>Греческие</translation>
+    </message>
+    <message>
+        <source>Operators</source>
+        <translation>Операторы</translation>
+    </message>
+    <message>
+        <source>Arrows</source>
+        <translation>Стрелки</translation>
+    </message>
+    <message>
+        <source>Sets &amp; logic</source>
+        <translation>Множества и логика</translation>
+    </message>
+    <message>
+        <source>Functions</source>
+        <translation>Функции</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>Формула</translation>
     </message>
 </context>
 <context>
@@ -1341,6 +1381,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Conflict copy</source>
         <translation>Конфликтная копия</translation>
     </message>
+    <message>
+        <source>Name</source>
+        <translation>Имя</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1477,6 +1521,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert pages of a PDF after…</source>
         <translation>Вставить страницы PDF после…</translation>
+    </message>
+    <message>
+        <source>Name of the bookmark</source>
+        <translation>Название закладки</translation>
     </message>
 </context>
 <context>
@@ -1962,10 +2010,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pages save automatically; this saves right now (Ctrl+S)</source>
         <translation>Страницы сохраняются автоматически; это сохраняет прямо сейчас (Ctrl+S)</translation>
-    </message>
-    <message>
-        <source>Saved.</source>
-        <translation>Сохранено.</translation>
     </message>
     <message>
         <source>Versions…</source>
@@ -3067,6 +3111,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Choose in Windows settings…</source>
         <translation>Выбрать в параметрах Windows…</translation>
     </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>Ничего не найдено.</translation>
+    </message>
+    <message>
+        <source>Only with Save, and when you switch pages or leave the app. The title shows * while changes aren&apos;t saved.</source>
+        <translation>Только кнопкой «Сохранить» и при смене страницы или выходе из приложения. Пока есть несохранённые изменения, в заголовке стоит *.</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>
@@ -3233,6 +3285,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Close</source>
         <translation>Закрыть</translation>
     </message>
+    <message>
+        <source>Not saved</source>
+        <translation>Не сохранено</translation>
+    </message>
+    <message>
+        <source>A page couldn&apos;t be saved: try again or see why</source>
+        <translation>Не удалось сохранить страницу: повторите или посмотрите причину</translation>
+    </message>
 </context>
 <context>
     <name>TransferProgress</name>
@@ -3287,8 +3347,20 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>Удалить всё безвозвратно?</translation>
     </message>
     <message>
-        <source>Empty trash</source>
-        <translation>Очистить корзину</translation>
+        <source>Empty trash…</source>
+        <translation>Очистить корзину…</translation>
+    </message>
+    <message>
+        <source>Delete “%1” for good?</source>
+        <translation>Удалить «%1» безвозвратно?</translation>
+    </message>
+    <message>
+        <source>This can&apos;t be undone.</source>
+        <translation>Это нельзя отменить.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
     </message>
 </context>
 <context>
@@ -3481,6 +3553,14 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <source>Delete</source>
         <translation>Удалить</translation>
     </message>
+    <message>
+        <source>Recording, %1</source>
+        <translation>Идёт запись, %1</translation>
+    </message>
+    <message>
+        <source>Recording paused, %1</source>
+        <translation>Запись приостановлена, %1</translation>
+    </message>
 </context>
 <context>
     <name>SoundNotes</name>
@@ -3608,6 +3688,13 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Pink</source>
         <translation>Розовый</translation>
+    </message>
+</context>
+<context>
+    <name>NameField</name>
+    <message>
+        <source>Name</source>
+        <translation>Имя</translation>
     </message>
 </context>
 </TS>

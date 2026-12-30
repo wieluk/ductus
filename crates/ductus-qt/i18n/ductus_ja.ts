@@ -52,10 +52,6 @@
         <translation>「%1」を元に戻しました。</translation>
     </message>
     <message>
-        <source>The trash is empty.</source>
-        <translation>ごみ箱は空です。</translation>
-    </message>
-    <message>
         <source>The earlier version is back. The one it replaced is kept as a version too.</source>
         <translation>以前のバージョンに戻りました。置き換えられたバージョンもバージョンとして残ります。</translation>
     </message>
@@ -274,6 +270,10 @@
         <translation>
             <numerusform>%nページを追加しました。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Saved.</source>
+        <translation>保存しました。</translation>
     </message>
 </context>
 <context>
@@ -885,6 +885,14 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Insert pages of a PDF</source>
         <translation>PDFのページを挿入</translation>
     </message>
+    <message>
+        <source>Page cleared.</source>
+        <translation>ページを消去しました。</translation>
+    </message>
+    <message>
+        <source>The default bar is back.</source>
+        <translation>既定のバーに戻しました。</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -935,6 +943,38 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Done</source>
         <translation>完了</translation>
+    </message>
+    <message>
+        <source>Structures</source>
+        <translation>構造</translation>
+    </message>
+    <message>
+        <source>Calculus</source>
+        <translation>微積分</translation>
+    </message>
+    <message>
+        <source>Greek</source>
+        <translation>ギリシャ文字</translation>
+    </message>
+    <message>
+        <source>Operators</source>
+        <translation>演算子</translation>
+    </message>
+    <message>
+        <source>Arrows</source>
+        <translation>矢印</translation>
+    </message>
+    <message>
+        <source>Sets &amp; logic</source>
+        <translation>集合と論理</translation>
+    </message>
+    <message>
+        <source>Functions</source>
+        <translation>関数</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>数式</translation>
     </message>
 </context>
 <context>
@@ -1325,6 +1365,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Conflict copy</source>
         <translation>競合コピー</translation>
     </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1459,6 +1503,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert pages of a PDF after…</source>
         <translation>この後にPDFのページを挿入…</translation>
+    </message>
+    <message>
+        <source>Name of the bookmark</source>
+        <translation>ブックマークの名前</translation>
     </message>
 </context>
 <context>
@@ -1944,10 +1992,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pages save automatically; this saves right now (Ctrl+S)</source>
         <translation>ページは自動で保存されます。これは今すぐ保存します（Ctrl+S）</translation>
-    </message>
-    <message>
-        <source>Saved.</source>
-        <translation>保存しました。</translation>
     </message>
     <message>
         <source>Versions…</source>
@@ -3047,6 +3091,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Choose in Windows settings…</source>
         <translation>Windowsの設定で選ぶ…</translation>
     </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>見つかりませんでした。</translation>
+    </message>
+    <message>
+        <source>Only with Save, and when you switch pages or leave the app. The title shows * while changes aren&apos;t saved.</source>
+        <translation>「保存」を押したとき、ページを切り替えたとき、アプリを離れたときだけ。未保存の変更がある間はタイトルに * が付きます。</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>
@@ -3213,6 +3265,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Close</source>
         <translation>閉じる</translation>
     </message>
+    <message>
+        <source>Not saved</source>
+        <translation>未保存</translation>
+    </message>
+    <message>
+        <source>A page couldn&apos;t be saved: try again or see why</source>
+        <translation>保存できなかったページがあります: もう一度試すか、理由を確認してください</translation>
+    </message>
 </context>
 <context>
     <name>TransferProgress</name>
@@ -3267,8 +3327,20 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>すべて完全に削除しますか？</translation>
     </message>
     <message>
-        <source>Empty trash</source>
-        <translation>ごみ箱を空にする</translation>
+        <source>Empty trash…</source>
+        <translation>ごみ箱を空にする…</translation>
+    </message>
+    <message>
+        <source>Delete “%1” for good?</source>
+        <translation>「%1」を完全に削除しますか？</translation>
+    </message>
+    <message>
+        <source>This can&apos;t be undone.</source>
+        <translation>この操作は元に戻せません。</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>削除</translation>
     </message>
 </context>
 <context>
@@ -3461,6 +3533,14 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <source>Delete</source>
         <translation>削除</translation>
     </message>
+    <message>
+        <source>Recording, %1</source>
+        <translation>録音中、%1</translation>
+    </message>
+    <message>
+        <source>Recording paused, %1</source>
+        <translation>録音を一時停止中、%1</translation>
+    </message>
 </context>
 <context>
     <name>SoundNotes</name>
@@ -3588,6 +3668,13 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Pink</source>
         <translation>ピンク</translation>
+    </message>
+</context>
+<context>
+    <name>NameField</name>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
     </message>
 </context>
 </TS>

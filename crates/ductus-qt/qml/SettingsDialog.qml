@@ -363,6 +363,7 @@ Dialog {
                 required property string modelData
                 required property int index
                 objectName: "settingsSection" + index
+                text: modelData
                 width: dialog.narrow ? implicitContentWidth : ListView.view.width
                 height: 36
                 focusPolicy: Qt.TabFocus

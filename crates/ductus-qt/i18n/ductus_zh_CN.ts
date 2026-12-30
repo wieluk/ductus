@@ -52,10 +52,6 @@
         <translation>“%1”已恢复。</translation>
     </message>
     <message>
-        <source>The trash is empty.</source>
-        <translation>回收站是空的。</translation>
-    </message>
-    <message>
         <source>The earlier version is back. The one it replaced is kept as a version too.</source>
         <translation>早期版本已恢复。被替换的版本也会作为一个版本保留。</translation>
     </message>
@@ -274,6 +270,10 @@
         <translation>
             <numerusform>已添加 %n 页。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Saved.</source>
+        <translation>已保存。</translation>
     </message>
 </context>
 <context>
@@ -885,6 +885,14 @@ Your changes are still on the open page. Check that the folder is there and can 
         <source>Insert pages of a PDF</source>
         <translation>插入 PDF 的页面</translation>
     </message>
+    <message>
+        <source>Page cleared.</source>
+        <translation>页面已清空。</translation>
+    </message>
+    <message>
+        <source>The default bar is back.</source>
+        <translation>已恢复默认笔栏。</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -935,6 +943,38 @@ Your changes are still on the open page. Check that the folder is there and can 
     <message>
         <source>Done</source>
         <translation>完成</translation>
+    </message>
+    <message>
+        <source>Structures</source>
+        <translation>结构</translation>
+    </message>
+    <message>
+        <source>Calculus</source>
+        <translation>微积分</translation>
+    </message>
+    <message>
+        <source>Greek</source>
+        <translation>希腊字母</translation>
+    </message>
+    <message>
+        <source>Operators</source>
+        <translation>运算符</translation>
+    </message>
+    <message>
+        <source>Arrows</source>
+        <translation>箭头</translation>
+    </message>
+    <message>
+        <source>Sets &amp; logic</source>
+        <translation>集合与逻辑</translation>
+    </message>
+    <message>
+        <source>Functions</source>
+        <translation>函数</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>公式</translation>
     </message>
 </context>
 <context>
@@ -1325,6 +1365,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Conflict copy</source>
         <translation>冲突副本</translation>
     </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1459,6 +1503,10 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Insert pages of a PDF after…</source>
         <translation>在其后插入 PDF 的页面…</translation>
+    </message>
+    <message>
+        <source>Name of the bookmark</source>
+        <translation>书签名称</translation>
     </message>
 </context>
 <context>
@@ -1944,10 +1992,6 @@ Create one with the + button, or make a folder a notebook under Folders.</source
     <message>
         <source>Pages save automatically; this saves right now (Ctrl+S)</source>
         <translation>页面会自动保存；这里会立即保存（Ctrl+S）</translation>
-    </message>
-    <message>
-        <source>Saved.</source>
-        <translation>已保存。</translation>
     </message>
     <message>
         <source>Versions…</source>
@@ -3047,6 +3091,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Choose in Windows settings…</source>
         <translation>在 Windows 设置中选择…</translation>
     </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>未找到任何内容。</translation>
+    </message>
+    <message>
+        <source>Only with Save, and when you switch pages or leave the app. The title shows * while changes aren&apos;t saved.</source>
+        <translation>仅在点按“保存”、切换页面或离开应用时保存。有未保存的更改时，标题会显示 *。</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>
@@ -3213,6 +3265,14 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <source>Close</source>
         <translation>关闭</translation>
     </message>
+    <message>
+        <source>Not saved</source>
+        <translation>未保存</translation>
+    </message>
+    <message>
+        <source>A page couldn&apos;t be saved: try again or see why</source>
+        <translation>有页面无法保存：重试或查看原因</translation>
+    </message>
 </context>
 <context>
     <name>TransferProgress</name>
@@ -3267,8 +3327,20 @@ Create one with the + button, or make a folder a notebook under Folders.</source
         <translation>永久删除所有内容？</translation>
     </message>
     <message>
-        <source>Empty trash</source>
-        <translation>清空回收站</translation>
+        <source>Empty trash…</source>
+        <translation>清空回收站…</translation>
+    </message>
+    <message>
+        <source>Delete “%1” for good?</source>
+        <translation>永久删除“%1”？</translation>
+    </message>
+    <message>
+        <source>This can&apos;t be undone.</source>
+        <translation>此操作无法撤销。</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
     </message>
 </context>
 <context>
@@ -3461,6 +3533,14 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <source>Delete</source>
         <translation>删除</translation>
     </message>
+    <message>
+        <source>Recording, %1</source>
+        <translation>正在录音，%1</translation>
+    </message>
+    <message>
+        <source>Recording paused, %1</source>
+        <translation>录音已暂停，%1</translation>
+    </message>
 </context>
 <context>
     <name>SoundNotes</name>
@@ -3588,6 +3668,13 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Pink</source>
         <translation>粉色</translation>
+    </message>
+</context>
+<context>
+    <name>NameField</name>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
     </message>
 </context>
 </TS>

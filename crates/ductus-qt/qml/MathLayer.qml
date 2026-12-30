@@ -235,6 +235,7 @@ Item {
                                 required property int index
                                 readonly property bool active: maths.category === modelData.key
                                 objectName: "mathCategory" + index
+                                text: modelData.label
                                 implicitHeight: 24
                                 implicitWidth: chipLabel.implicitWidth + 16
                                 focusPolicy: Qt.NoFocus
@@ -300,10 +301,11 @@ Item {
                         AbstractButton {
                             id: resetLink
                             objectName: "mathResetFavorites"
+                            text: qsTr("Reset favorites…")
                             focusPolicy: Qt.NoFocus
                             onClicked: resetDialog.open()
                             contentItem: Label {
-                                text: qsTr("Reset favorites…")
+                                text: resetLink.text
                                 color: resetLink.hovered ? Theme.accent : Theme.textMuted
                                 font.pixelSize: 11
                                 font.underline: resetLink.hovered
@@ -339,6 +341,8 @@ Item {
                     TextEdit {
                         id: sourceField
                         objectName: "mathSource"
+                        Accessible.name: qsTr("Formula")
+                        Accessible.description: maths.problem
                         width: sourceScroller.width
                         height: Math.max(implicitHeight, sourceScroller.height)
                         onCursorRectangleChanged: sourceScroller.follow()

@@ -593,6 +593,7 @@ Rectangle {
     AppTextField {
         id: bookmarkField
         objectName: "bookmarkField"
+        Accessible.name: qsTr("Name of the bookmark")
         visible: panel.renaming >= 0
         x: rows.x + bookmarkList.x
         y: rows.y + bookmarkList.y + 32 * panel.renaming - bookmarkList.contentY + 2

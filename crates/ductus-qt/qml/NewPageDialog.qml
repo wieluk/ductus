@@ -55,6 +55,7 @@ AppDialog {
         Caption { text: qsTr("Saved in") }
         AppComboBox {
             objectName: "newPageWhere"
+            Accessible.name: qsTr("Saved in")
             Layout.fillWidth: true
             model: dialog.targets
             textRole: "name"

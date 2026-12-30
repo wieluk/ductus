@@ -27,6 +27,8 @@ ColumnLayout {
         id: field
         Layout.fillWidth: true
         wrong: box.problem.length > 0
+        Accessible.name: qsTr("Name")
+        Accessible.description: box.problem
         onAccepted: if (box.valid) box.accepted()
     }
     Label {

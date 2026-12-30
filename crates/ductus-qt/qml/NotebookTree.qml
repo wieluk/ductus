@@ -272,6 +272,7 @@ Rectangle {
                         required property int index
                         readonly property bool last: index === crumbList.count - 1
                         objectName: "crumb_" + modelData.path
+                        text: modelData.name
                         height: 28
                         implicitWidth: crumbLabel.implicitWidth + 8
                         focusPolicy: Qt.NoFocus
@@ -295,6 +296,7 @@ Rectangle {
                 AbstractButton {
                     id: switcher
                     objectName: "notebookSwitcher"
+                    text: switcherLabel.text
                     visible: AppController.notebookView
                     Layout.fillWidth: true
                     implicitHeight: 28
@@ -308,6 +310,7 @@ Rectangle {
                             color: Theme.accent
                         }
                         Label {
+                            id: switcherLabel
                             objectName: "notebookSwitcherLabel"
                             Layout.fillWidth: true
                             text: sidebar.focused ? AppController.notebookName(AppController.treeFocus)
@@ -418,6 +421,7 @@ Rectangle {
                 }
                 AbstractButton {
                     objectName: "clearRecent"
+                    text: qsTr("Clear")
                     visible: heading.section === "recent"
                     anchors.right: parent.right
                     anchors.rightMargin: 12
@@ -428,7 +432,7 @@ Rectangle {
                     onClicked: AppController.clearRecent()
                     contentItem: Label {
                         id: clearLabel
-                        text: qsTr("Clear")
+                        text: parent.text
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         color: parent.hovered ? Theme.accent : Theme.textMuted
@@ -570,9 +574,10 @@ Rectangle {
                     anchors.leftMargin: 6
                     anchors.rightMargin: 6
                     radius: Theme.radius
+                    // Faded from "transparent", which is black, a row would flash dark.
                     color: row.isCurrent || sidebar.dropTarget === row
                            || row.path === sidebar.flashPath && !row.quick && !row.placeholder ? Theme.checked
-                         : hover.hovered ? Theme.hover : "transparent"
+                         : hover.hovered ? Theme.hover : Qt.alpha(Theme.hover, 0)
                     border.width: 2
                     border.color: row.ListView.isCurrentItem && list.byKeyboard ? Theme.accent : "transparent"
                     Behavior on color { ColorAnimation { duration: 250 } }
@@ -650,6 +655,8 @@ Rectangle {
                         onActiveChanged: if (!active && activeFocus) sidebar.forceActiveFocus()
                         sourceComponent: AppTextField {
                             objectName: "renameField"
+                            Accessible.name: qsTr("Name")
+                            Accessible.description: problem
                             readonly property string problem: AppController.nameProblem(text)
                             text: row.name
                             implicitHeight: 28

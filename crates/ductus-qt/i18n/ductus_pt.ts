@@ -52,10 +52,6 @@
         <translation>“%1” voltou.</translation>
     </message>
     <message>
-        <source>The trash is empty.</source>
-        <translation>A lixeira está vazia.</translation>
-    </message>
-    <message>
         <source>The earlier version is back. The one it replaced is kept as a version too.</source>
         <translation>A versão anterior voltou. A que ela substituiu também fica guardada como versão.</translation>
     </message>
@@ -278,6 +274,10 @@
             <numerusform>%n página adicionada.</numerusform>
             <numerusform>%n páginas adicionadas.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Saved.</source>
+        <translation>Salvo.</translation>
     </message>
 </context>
 <context>
@@ -893,6 +893,14 @@ As suas alterações continuam na página aberta. Verifique se a pasta existe e 
         <source>Insert pages of a PDF</source>
         <translation>Inserir páginas de um PDF</translation>
     </message>
+    <message>
+        <source>Page cleared.</source>
+        <translation>Página limpa.</translation>
+    </message>
+    <message>
+        <source>The default bar is back.</source>
+        <translation>A barra padrão voltou.</translation>
+    </message>
 </context>
 <context>
     <name>MathLayer</name>
@@ -943,6 +951,38 @@ As suas alterações continuam na página aberta. Verifique se a pasta existe e 
     <message>
         <source>Done</source>
         <translation>Concluído</translation>
+    </message>
+    <message>
+        <source>Structures</source>
+        <translation>Estruturas</translation>
+    </message>
+    <message>
+        <source>Calculus</source>
+        <translation>Cálculo</translation>
+    </message>
+    <message>
+        <source>Greek</source>
+        <translation>Grego</translation>
+    </message>
+    <message>
+        <source>Operators</source>
+        <translation>Operadores</translation>
+    </message>
+    <message>
+        <source>Arrows</source>
+        <translation>Setas</translation>
+    </message>
+    <message>
+        <source>Sets &amp; logic</source>
+        <translation>Conjuntos e lógica</translation>
+    </message>
+    <message>
+        <source>Functions</source>
+        <translation>Funções</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>Fórmula</translation>
     </message>
 </context>
 <context>
@@ -1333,6 +1373,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <source>Conflict copy</source>
         <translation>Cópia em conflito</translation>
     </message>
+    <message>
+        <source>Name</source>
+        <translation>Nome</translation>
+    </message>
 </context>
 <context>
     <name>PagePane</name>
@@ -1468,6 +1512,10 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Insert pages of a PDF after…</source>
         <translation>Inserir páginas de um PDF depois…</translation>
+    </message>
+    <message>
+        <source>Name of the bookmark</source>
+        <translation>Nome do marcador</translation>
     </message>
 </context>
 <context>
@@ -1953,10 +2001,6 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
     <message>
         <source>Pages save automatically; this saves right now (Ctrl+S)</source>
         <translation>As páginas são salvas automaticamente; isto salva agora (Ctrl+S)</translation>
-    </message>
-    <message>
-        <source>Saved.</source>
-        <translation>Salvo.</translation>
     </message>
     <message>
         <source>Versions…</source>
@@ -3057,6 +3101,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <source>Choose in Windows settings…</source>
         <translation>Escolher nas configurações do Windows…</translation>
     </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>Nada encontrado.</translation>
+    </message>
+    <message>
+        <source>Only with Save, and when you switch pages or leave the app. The title shows * while changes aren&apos;t saved.</source>
+        <translation>Só com “Salvar” e quando você troca de página ou sai do app. O título mostra * enquanto houver alterações não salvas.</translation>
+    </message>
 </context>
 <context>
     <name>TextLayer</name>
@@ -3223,6 +3275,14 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <source>Close</source>
         <translation>Fechar</translation>
     </message>
+    <message>
+        <source>Not saved</source>
+        <translation>Não salvo</translation>
+    </message>
+    <message>
+        <source>A page couldn&apos;t be saved: try again or see why</source>
+        <translation>Não foi possível salvar uma página: tente de novo ou veja o motivo</translation>
+    </message>
 </context>
 <context>
     <name>TransferProgress</name>
@@ -3277,8 +3337,20 @@ Crie um com o botão + ou transforme uma pasta em caderno em Pastas.</translatio
         <translation>Excluir tudo definitivamente?</translation>
     </message>
     <message>
-        <source>Empty trash</source>
-        <translation>Esvaziar lixeira</translation>
+        <source>Empty trash…</source>
+        <translation>Esvaziar lixeira…</translation>
+    </message>
+    <message>
+        <source>Delete “%1” for good?</source>
+        <translation>Excluir “%1” definitivamente?</translation>
+    </message>
+    <message>
+        <source>This can&apos;t be undone.</source>
+        <translation>Isso não pode ser desfeito.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Excluir</translation>
     </message>
 </context>
 <context>
@@ -3471,6 +3543,14 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
         <source>Delete</source>
         <translation>Eliminar</translation>
     </message>
+    <message>
+        <source>Recording, %1</source>
+        <translation>Gravando, %1</translation>
+    </message>
+    <message>
+        <source>Recording paused, %1</source>
+        <translation>Gravação pausada, %1</translation>
+    </message>
 </context>
 <context>
     <name>SoundNotes</name>
@@ -3598,6 +3678,13 @@ flatpak remote-add --user --if-not-exists ductus %2 &amp;&amp; flatpak uninstall
     <message>
         <source>Pink</source>
         <translation>Rosa</translation>
+    </message>
+</context>
+<context>
+    <name>NameField</name>
+    <message>
+        <source>Name</source>
+        <translation>Nome</translation>
     </message>
 </context>
 </TS>

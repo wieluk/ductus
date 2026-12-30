@@ -305,7 +305,8 @@ PopupFrame {
                         }
                         quiet: bar.arranging
                         tip: isTool ? info.label
-                                    : (highlighter ? qsTr("Highlighter") : qsTr("Pen")) + " · " + modelData.width
+                                    : (highlighter ? qsTr("Highlighter") : qsTr("Pen")) + " · "
+                                      + Theme.colorName(Qt.color(modelData.color)) + " · " + modelData.width
 
                         // The others make room while one is dragged past them.
                         transform: Translate {

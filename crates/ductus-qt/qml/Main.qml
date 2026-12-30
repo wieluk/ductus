@@ -983,6 +983,11 @@ ApplicationWindow {
                     required property var modelData
                     readonly property bool chosen: pdfModeDialog.mode === modelData.mode
                     objectName: modelData.name
+                    text: modelData.label
+                    Accessible.description: modelData.hint
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.checkable: true
+                    Accessible.checked: chosen
                     visible: modelData.mode !== "printout" || window.canvas.enabled
                     width: pdfModeDialog.availableWidth
                     height: visible ? optionText.implicitHeight + 20 : 0

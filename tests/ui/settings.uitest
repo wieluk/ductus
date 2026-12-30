@@ -1,7 +1,10 @@
 # What is set counts at once; the settings fit a small window in German and work by keyboard.
 size 1280 800
+# Screen readers get a name for what is drawn by hand.
+expect-prop notebookSwitcher text All notebooks
 click-item appMenuButton
 click-item menuSettings
+expect-prop settingsSection3 text Library
 # Sections and switches by keyboard.
 key Tab
 key Tab
