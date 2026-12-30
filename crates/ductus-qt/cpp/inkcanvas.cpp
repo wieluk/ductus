@@ -640,10 +640,11 @@ void InkCanvas::setPageSteps(bool undo, bool redo)
     Q_EMIT historyChanged();
 }
 
-void InkCanvas::clear()
+bool InkCanvas::clear()
 {
-    m_engine->clear();
+    const bool cleared = m_engine->clear();
     afterEdit();
+    return cleared;
 }
 
 void InkCanvas::resetView()

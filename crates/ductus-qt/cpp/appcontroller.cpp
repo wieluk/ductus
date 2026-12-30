@@ -1371,6 +1371,7 @@ QString AppController::restoreFromTrash(const QString &id)
     const QString rel = resultOf([&] { return toQ(library().restore(toStd(id))); });
     if (rel.isEmpty())
         return {};
+    Q_EMIT trashGone(id);
     m_keepVisible = rel;
     refreshTree();
     refreshIndex();
@@ -1385,14 +1386,14 @@ QString AppController::restoreFromTrash(const QString &id)
 
 void AppController::purgeFromTrash(const QString &id)
 {
-    if (m_library)
-        attempt([&] { library().purge(toStd(id)); });
+    if (m_library && attempt([&] { library().purge(toStd(id)); }))
+        Q_EMIT trashGone(id);
 }
 
 void AppController::emptyTrash()
 {
     if (m_library && attempt([&] { library().empty_trash(); }))
-        Q_EMIT notice(tr("The trash is empty."));
+        Q_EMIT trashGone({});
 }
 
 QVariantList AppController::pageVersions(const QString &path)
@@ -2393,6 +2394,11 @@ QVariantList AppController::tags(const QString &start, bool onPage)
 QVariantList AppController::pagesNamed(const QString &query)
 {
     return m_search ? hitRows((*m_search)->pages_named(toStd(query), 200)) : QVariantList();
+}
+
+int AppController::pdfPages(const QString &path) const
+{
+    return m_library ? int(pdf_page_count(toStd(pageFile(path)))) : 0;
 }
 
 QString AppController::linkUrl(const QString &page, const QString &target, int sheet) const

@@ -448,16 +448,7 @@ Rectangle {
                     tip: qsTr("Pen only: touch does nothing on the page, wherever the hand rests")
                     checkable: true
                     checked: ribbon.canvas.touchMode === 2
-                    // Back to what it was, one finger or two.
-                    property int before: 0
-                    onClicked: {
-                        if (checked) {
-                            before = ribbon.canvas.touchMode
-                            ribbon.canvas.touchMode = 2
-                        } else {
-                            ribbon.canvas.touchMode = before
-                        }
-                    }
+                    onClicked: ribbon.window.togglePenOnly()
                 }
                 RibbonButton {
                     objectName: "fingerDrawing"

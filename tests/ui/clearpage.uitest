@@ -1,0 +1,52 @@
+# Clearing the page and restoring the default pen bar say so and can be taken back.
+size 1280 800
+pen p=0.6 500,300 700,320
+expect-in-file My Notebook/First page.svg | dx:ink
+click-item appMenuButton
+click-item menuClearPage
+expect-text toastLabel Page cleared.
+expect-prop canvas canRedo false
+click-item toastAction
+expect-prop canvas canRedo true
+click-item presetAdd
+click-item addPen
+click-item presetAdd
+click-item presetReset
+expect-text toastLabel The default bar is back.
+click-item toastAction
+shot bar
+# A message stays in reach above a dialog.
+click-item appMenuButton
+click-item menuClearPage
+key Ctrl+N
+expect-prop newPageName visible true
+expect-shown toastAction
+click-item toastAction
+expect-prop canvas canRedo true
+key Escape
+# With nothing to clear there is nothing to undo: the page's lines stay.
+key Ctrl+N
+type Empty
+key Return
+click-item tab_page
+click-item page_a4
+click-item pattern_music
+expect-prop canvas pagePattern music
+click-item appMenuButton
+click-item menuClearPage
+wait 300
+expect-hidden toastAction
+expect-prop canvas pagePattern music
+# The bar's Undo goes once the bar is changed again.
+click-item presetAdd
+click-item addTool_space
+expect-prop barTool_space visible true
+click-item presetAdd
+click-item presetReset
+expect-hidden barTool_space
+expect-shown toastAction
+click-item presetAdd
+click-item addTool_laser
+expect-prop barTool_laser visible true
+wait 300
+expect-hidden toastAction

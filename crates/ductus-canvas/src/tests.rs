@@ -901,3 +901,15 @@ fn dark_pages_change_the_sheet_and_not_the_desk() {
     c.set_dark_pages(false);
     assert_eq!(shades(&mut c), light);
 }
+
+#[test]
+fn clearing_says_whether_there_was_ink() {
+    let mut c = canvas();
+    assert!(!c.clear());
+    assert!(!c.can_undo());
+    draw_wave(&mut c, 50.0, 350.0, 150.0);
+    assert!(c.clear());
+    assert!(c.document().strokes().is_empty());
+    c.undo();
+    assert_eq!(c.document().strokes().len(), 1);
+}

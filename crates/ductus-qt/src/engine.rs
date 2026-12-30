@@ -258,7 +258,7 @@ impl CanvasEngine {
         set_finger_draws(on: bool);
         undo();
         redo();
-        clear();
+        clear() -> bool;
     }
 
     pub(crate) fn canvas(&self) -> &Canvas {

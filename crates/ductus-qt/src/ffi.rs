@@ -605,6 +605,7 @@ pub mod qobject {
         -> Vec<TextPage>;
         fn pdf_support_problem() -> String;
         fn pdf_text(path: &str) -> String;
+        fn pdf_page_count(path: &str) -> usize;
 
         type PrintJob;
         fn print_job(
@@ -812,7 +813,7 @@ pub mod qobject {
 
         fn undo(self: &mut CanvasEngine);
         fn redo(self: &mut CanvasEngine);
-        fn clear(self: &mut CanvasEngine);
+        fn clear(self: &mut CanvasEngine) -> bool;
         fn unload(self: &mut CanvasEngine);
         fn can_undo(self: &CanvasEngine) -> bool;
         fn can_redo(self: &CanvasEngine) -> bool;
@@ -847,8 +848,8 @@ pub use crate::convert::{ConvertHandle, open_converter};
 pub use crate::engine::{CanvasEngine, dark_page_color, new_canvas_engine};
 pub use crate::import::{ImportHandle, can_import, open_importer};
 pub use crate::library::{
-    LibraryHandle, PrintJob, is_page, merge_pdf_files, open_library, pdf_support_problem, pdf_text,
-    relocate_library,
+    LibraryHandle, PrintJob, is_page, merge_pdf_files, open_library, pdf_page_count,
+    pdf_support_problem, pdf_text, relocate_library,
 };
 pub use crate::models::{
     ModelsHandle, languages, locale_language, model_rows, open_models, remove_model, text_models,

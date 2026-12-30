@@ -65,12 +65,6 @@ Rectangle {
                 id: appMenu
                 objectName: "appMenu"
                 AppMenuItem {
-                    objectName: "menuClearPage"
-                    text: qsTr("Clear page")
-                    enabled: bar.commands.pageOpen
-                    onTriggered: bar.canvas.clear()
-                }
-                AppMenuItem {
                     objectName: "menuSettings"
                     text: qsTr("Settings…")
                     onTriggered: bar.commands.settings()
@@ -80,6 +74,14 @@ Rectangle {
                     text: qsTr("Help")
                     onTriggered: bar.commands.help()
                 }
+                AppMenuSeparator {}
+                AppMenuItem {
+                    objectName: "menuClearPage"
+                    text: qsTr("Clear page")
+                    enabled: bar.commands.pageOpen
+                    onTriggered: bar.commands.clearPage()
+                }
+                AppMenuSeparator {}
                 AppMenuItem { text: qsTr("Quit"); onTriggered: bar.commands.quit() }
             }
         }
@@ -162,11 +164,11 @@ Rectangle {
                         arrows.reveal(this)
                     }
 
-                    contentItem: Label {
-                        id: tabLabel
                     readonly property bool onTitleBar: !active
                     FocusRing {}
 
+                    contentItem: Label {
+                        id: tabLabel
                         text: tab.modelData.label
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter

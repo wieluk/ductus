@@ -62,3 +62,41 @@ expect-no-file Physics/Optics.svg
 drag-item row_Physics/Waves | row_My Notebook
 expect-file My Notebook/Waves.svg
 expect-no-file Physics/Waves.svg
+# Deleting for good asks first, and takes the offer to undo with it.
+wait 300
+right-click-item row_My Notebook/Waves
+click-item menuDelete
+click-item confirmDelete
+expect-no-file My Notebook/Waves.svg
+click-item fileTrash
+click-item trashPurge0
+shot purge
+click-item dialogReject
+expect-prop trashList count 1
+click-item trashPurge0
+click-item confirmPurge
+expect-prop trashList count 0
+click-item trashClose
+wait 300
+expect-hidden toastAction
+right-click-item row_My Notebook/Optics
+click-item menuDelete
+click-item confirmDelete
+click-item fileTrash
+click-item trashEmpty
+click-item confirmPurge
+expect-prop trashList count 0
+click-item trashClose
+# Undo in the message puts it back out of the open list, and out of the question about it.
+right-click-item row_My Notebook/First page
+click-item menuDelete
+click-item confirmDelete
+click-item fileTrash
+expect-prop trashList count 1
+click-item trashPurge0
+expect-shown confirmPurge
+click-item toastAction
+expect-file My Notebook/First page.svg
+wait 300
+expect-hidden confirmPurge
+expect-prop trashList count 0

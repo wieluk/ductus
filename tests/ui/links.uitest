@@ -16,6 +16,18 @@ shot dialog
 type lect
 wait 200
 click-item linkSheet
+# No page the PDF doesn't have.
+type 99
+expect-text linkSheets / 3
+expect-prop linkConfirm enabled false
+shot beyond
+key Backspace
+key Backspace
+# A separator is no part of a number, and doesn't cut it short.
+type 1,000
+expect-text linkSheet 1000
+expect-prop linkConfirm enabled false
+key Ctrl+A
 type 2
 click-item linkConfirm
 wait 300

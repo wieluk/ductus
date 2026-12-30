@@ -288,7 +288,8 @@ public:
 
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
-    Q_INVOKABLE void clear();
+    /// Whether there was any ink to clear.
+    Q_INVOKABLE bool clear();
     Q_INVOKABLE void resetView();
     Q_INVOKABLE void zoomBy(qreal factor);
     Q_INVOKABLE void setPageStyle(const QString &kind, bool landscape, const QString &pattern);

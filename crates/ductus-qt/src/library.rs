@@ -1322,8 +1322,17 @@ impl PrintJob {
     }
 }
 
+fn pdf_at(path: &str) -> Option<PdfFile> {
+    PdfFile::open(std::fs::read(path).ok()?).ok()
+}
+
+/// 0 for a file that can't be read.
+pub fn pdf_page_count(path: &str) -> usize {
+    pdf_at(path).map_or(0, |file| file.page_count())
+}
+
 pub fn pdf_text(path: &str) -> String {
-    let Some(file) = std::fs::read(path).ok().and_then(|b| PdfFile::open(b).ok()) else {
+    let Some(file) = pdf_at(path) else {
         return String::new();
     };
     let texts = (0..file.page_count()).filter_map(|i| file.page_text(i).ok());

@@ -9,6 +9,8 @@ PopupFrame {
     required property InkCanvas canvas
     /// JSON: { type: pen|highlighter, color, width, pattern? } or { type: tool, tool }.
     property string presetsJson: ""
+    /// The default bar replaced the one stored as `before`.
+    signal restored(string before)
     property bool onRight: false
     property bool fullScreen: false
     property bool undoRedoShown: true
@@ -24,6 +26,7 @@ PopupFrame {
     signal screenshotRequested()
     signal pictureRequested()
     signal fullScreenToggled()
+    signal penOnlyToggled()
 
     /// `mode`: the canvas tool it picks; the others act.
     readonly property var tools: [
@@ -128,7 +131,7 @@ PopupFrame {
         case "paste": canvas.paste(); break
         case "shapes": canvas.shapeAssist = !canvas.shapeAssist; break
         case "ruler": canvas.rulerVisible = !canvas.rulerVisible; break
-        case "touch": canvas.touchMode = canvas.touchMode === 2 ? 0 : 2; break
+        case "touch": penOnlyToggled(); break
         }
     }
 
@@ -570,7 +573,12 @@ PopupFrame {
         AppMenuItem {
             objectName: "presetReset"
             text: qsTr("Restore the default bar")
-            onTriggered: bar.presetsJson = ""
+            onTriggered: {
+                const before = bar.presetsJson
+                bar.presetsJson = ""
+                if (before.length > 0)
+                    bar.restored(before)
+            }
         }
     }
 

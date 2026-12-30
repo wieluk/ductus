@@ -18,6 +18,23 @@ AppDialog {
         rows = AppController.trashRows()
     }
 
+    // Not in the row's button: its row is gone by then.
+    function restore(id) {
+        if (!AppController.restoreFromTrash(id))
+            reload()
+    }
+
+    // Also when a message's Undo puts something back.
+    Connections {
+        target: AppController
+        enabled: dialog.visible
+        function onTrashGone(id) {
+            dialog.reload()
+            if (id.length === 0 || id === purgeDialog.trashId || dialog.rows.length === 0)
+                purgeDialog.close()
+        }
+    }
+
     objectName: "trashDialog"
     help: "trash"
     title: qsTr("Trash")
@@ -62,19 +79,13 @@ AppDialog {
                     RibbonButton {
                         objectName: "trashRestore" + item.index
                         text: qsTr("Restore")
-                        onClicked: {
-                            AppController.restoreFromTrash(item.modelData.id)
-                            dialog.reload()
-                        }
+                        onClicked: dialog.restore(item.modelData.id)
                     }
                     RibbonButton {
                         objectName: "trashPurge" + item.index
                         iconName: "delete"
                         tip: qsTr("Delete for good")
-                        onClicked: {
-                            AppController.purgeFromTrash(item.modelData.id)
-                            dialog.reload()
-                        }
+                        onClicked: purgeDialog.ask(item.modelData.id, item.modelData.name)
                     }
                 }
             }
@@ -86,23 +97,39 @@ AppDialog {
             }
         }
         RibbonButton {
-            id: emptyButton
             objectName: "trashEmpty"
             Layout.alignment: Qt.AlignLeft
             enabled: list.count > 0
             iconName: "delete"
-            property bool confirming: false
-            text: confirming ? qsTr("Delete everything for good?") : qsTr("Empty trash")
-            onClicked: {
-                if (!confirming) {
-                    confirming = true
-                    return
-                }
-                confirming = false
-                AppController.emptyTrash()
-                dialog.reload()
-            }
+            text: qsTr("Empty trash…")
+            onClicked: purgeDialog.ask("", "")
         }
     }
-    onClosed: emptyButton.confirming = false
+
+    // Elsewhere than the button that asked, so a double click doesn't answer it.
+    AppDialog {
+        id: purgeDialog
+        objectName: "purgeDialog"
+        /// "" for everything in the trash.
+        property string trashId
+        property string name
+        function ask(id, label) {
+            trashId = id
+            name = label
+            open()
+        }
+        parent: Overlay.overlay
+        title: trashId.length > 0 ? qsTr("Delete “%1” for good?").arg(name) : qsTr("Delete everything for good?")
+        message: qsTr("This can't be undone.")
+        acceptText: qsTr("Delete")
+        destructive: true
+        acceptButton.objectName: "confirmPurge"
+        onAccepted: {
+            if (trashId.length > 0)
+                AppController.purgeFromTrash(trashId)
+            else
+                AppController.emptyTrash()
+            dialog.reload()
+        }
+    }
 }

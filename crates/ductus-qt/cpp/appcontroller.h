@@ -280,6 +280,8 @@ public:
     Q_INVOKABLE QVariantList tags(const QString &start, bool onPage);
     /// Pages and PDFs to link to; all of them for "".
     Q_INVOKABLE QVariantList pagesNamed(const QString &query);
+    /// How many pages a PDF in the library has; 0 when it can't be read.
+    Q_INVOKABLE int pdfPages(const QString &path) const;
     /// `sheet` of a PDF, or -1.
     Q_INVOKABLE QString linkUrl(const QString &page, const QString &target, int sheet) const;
     /// The links in a text box on `page` whose page is gone.
@@ -314,6 +316,8 @@ Q_SIGNALS:
     void autosaveDelayChanged();
     void unsavedChanged();
     void saveFailedChanged();
+    /// Restored or deleted for good; "" for everything.
+    void trashGone(const QString &id);
     void revealRequested(const QString &path);
     void openProgramRequested(const QString &path, const QString &name);
     void webLinkRequested(const QString &url);

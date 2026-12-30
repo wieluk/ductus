@@ -16,3 +16,15 @@ key Ctrl+2
 expect-prop canvas currentSheet 0
 touch 700,700 700,200
 expect-prop canvas currentSheet 1
+# From the pen bar too, and "Two fingers scroll" is still set after.
+click-item appMenuButton
+click-item menuSettings
+mouse 1002,200 1002,570
+click-item touchMode1
+click-item settingsClose
+click-item presetAdd
+click-item addTool_touch
+click-item barTool_touch
+expect-prop canvas touchMode 2
+click-item barTool_touch
+expect-prop canvas touchMode 1

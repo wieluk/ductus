@@ -548,7 +548,7 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             visible: panel.hasSheets
             spacing: 6
-            AppTextField {
+            NumberField {
                 id: pageField
                 objectName: "pageField"
                 Layout.preferredWidth: 48
@@ -557,14 +557,15 @@ Rectangle {
                 rightPadding: 4
                 horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: 12
-                inputMethodHints: Qt.ImhDigitsOnly
-                validator: IntValidator { bottom: 1; top: Math.max(1, panel.canvas.sheetCount) }
+                highest: Math.max(1, panel.canvas.sheetCount)
                 Accessible.name: qsTr("Go to page")
                 text: panel.canvas.currentSheet + 1
                 // Typing replaces the binding; leaving the field brings it back.
                 function follow() { text = Qt.binding(() => panel.canvas.currentSheet + 1) }
                 onAccepted: {
-                    panel.canvas.jumpToSheet(parseInt(text) - 1)
+                    if (number === 0)
+                        return
+                    panel.canvas.jumpToSheet(number - 1)
                     panel.canvas.forceActiveFocus()
                     panel.gone()
                 }

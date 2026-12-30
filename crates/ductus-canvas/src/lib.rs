@@ -1020,13 +1020,16 @@ impl Canvas {
         }
     }
 
-    pub fn clear(&mut self) {
+    /// Whether there was any ink to clear.
+    pub fn clear(&mut self) -> bool {
         self.pointer_cancel();
         let ids = self.doc.strokes().iter().map(|s| s.id).collect();
-        if let Some(cmd) = Command::remove(&self.doc, &ids) {
-            self.tiles.invalidate_layer(TileLayer::Base);
-            self.commit(cmd);
-        }
+        let Some(cmd) = Command::remove(&self.doc, &ids) else {
+            return false;
+        };
+        self.tiles.invalidate_layer(TileLayer::Base);
+        self.commit(cmd);
+        true
     }
 
     /// Every layer's tiles: the page, the bands above text boxes, then the overlay.

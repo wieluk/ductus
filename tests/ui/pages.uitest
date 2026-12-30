@@ -13,7 +13,13 @@ expect-prop canvas currentSheet 1
 expect-text pageField 2
 key Ctrl+G
 wait 100
-type 3
+# Not a page this PDF has: nothing moves until the number is right.
+type 9
+key Return
+expect-prop canvas currentSheet 1
+key Backspace
+type 0,3
+expect-text pageField 3
 key Return
 expect-prop canvas currentSheet 2
 pen p=0.8 560,400 800,600

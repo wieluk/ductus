@@ -164,6 +164,17 @@ ApplicationWindow {
         onTriggered: AppController.takeScreenshot()
     }
 
+    /// What touch does when it isn't ignored: "Pen only" goes back to it.
+    property int touchBefore: 0
+    Connections {
+        target: window.canvas
+        function onInputSettingsChanged() {
+            if (window.canvas.touchMode !== 2)
+                window.touchBefore = window.canvas.touchMode
+        }
+    }
+    function togglePenOnly() { canvas.touchMode = canvas.touchMode === 2 ? touchBefore : 2 }
+
     function toggleFullScreen() {
         AppController.setFullScreen(window, visibility !== Window.FullScreen, maximized)
     }
@@ -171,6 +182,8 @@ ApplicationWindow {
     /// Only the page, in full screen and with the laser; what was before, or null.
     property var beforePresenting: null
     readonly property bool presenting: beforePresenting !== null
+    /// Whether the notebook list can come up: full screen has it only as the drawer.
+    readonly property bool sidebarShows: !presenting && (compact || !fullScreen)
 
     function present() {
         if (presenting || !canvas.enabled)
@@ -215,6 +228,7 @@ ApplicationWindow {
         property alias penBarRight: window.penBarRight
         property alias pagesPanelVisible: window.pagesPanelVisible
         property alias pageFit: canvasA.fit
+        property alias touchBefore: window.touchBefore
         property alias touchMode: canvasA.touchMode
         property alias sidebarRight: window.sidebarRight
         property alias holdDelay: canvasA.holdDelay
@@ -252,6 +266,10 @@ ApplicationWindow {
             return
         }
         const half = pane
+        if (presenting) {
+            toast.show(qsTr("Bookmark added."), false)
+            return
+        }
         nameBookmark = () => {
             half.showPages(true)
             Qt.callLater(() => half.nameBookmark(added))
@@ -297,6 +315,7 @@ ApplicationWindow {
             toast.hide()
             importDialog.show(kind, name, pages, sections, location)
         }
+        function onTrashGone(id) { toast.forgetTrash(id) }
         function onTrashed(name, trashId) { toast.offerRestore(name, trashId, qsTr("Undo")) }
         function onPagesDeleted(from, count) {
             window.offeredOn = from
@@ -385,6 +404,12 @@ ApplicationWindow {
         function exportPicture(sheet) { exportDialog.show("", "", sheet) }
         function printPage() { AppController.print() }
         function settings() { settingsDialog.open() }
+        function clearPage() {
+            if (!canvas.clear())
+                return
+            window.offeredOn = canvas
+            toast.show(qsTr("Page cleared."), false, qsTr("Undo"), window.undoPages)
+        }
         function help() { AppController.openWebLink(Help.url("")) }
         function insertPicture() { imageFileDialog.open() }
         function writeOnPdf() { pdfFileDialog.open() }
@@ -419,6 +444,7 @@ ApplicationWindow {
     Shortcut { sequence: "F11"; onActivated: window.toggleFullScreen() }
     Shortcut {
         sequence: "F6"
+        enabled: !window.presenting
         onActivated: {
             if (tree.rows.activeFocus)
                 canvas.forceActiveFocus()
@@ -458,6 +484,7 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.NextChild, "Ctrl+PgDown"]; onActivated: AppController.switchTab(1) }
     Key {
         sequences: [StandardKey.PreviousChild, "Ctrl+Shift+Tab", "Ctrl+PgUp"]
+        enabled: !window.presenting
         onActivated: AppController.switchTab(-1)
     }
     // Not StandardKey.Quit: on Linux that is Ctrl+Q as well.
@@ -509,7 +536,7 @@ ApplicationWindow {
             window: window
             canvas: window.canvas
             compact: window.compact
-            visible: !window.fullScreen
+            visible: !window.fullScreen || searching
             commands: commands
             onSidebarToggled: window.toggleSidebar()
             onUpdateRequested: updateDialog.open()
@@ -750,6 +777,14 @@ ApplicationWindow {
                     onPictureRequested: commands.insertPicture()
                     fullScreen: window.fullScreen
                     onFullScreenToggled: window.toggleFullScreen()
+                    onPenOnlyToggled: window.togglePenOnly()
+                    /// Only offered until the bar is changed again.
+                    property var undoReset: null
+                    onPresetsJsonChanged: toast.expire(undoReset)
+                    onRestored: (before) => {
+                        undoReset = () => penBar.presetsJson = before
+                        toast.show(qsTr("The default bar is back."), false, qsTr("Undo"), undoReset)
+                    }
                     // Full screen has no ribbon, so the bar is the way to the tools and back.
                     visible: (window.penBarVisible && window.canvas.enabled || window.fullScreen) && !window.presenting
                     x: window.penBarRight ? parent.width - width - 10 : 10
@@ -777,11 +812,27 @@ ApplicationWindow {
                     function offerRestore(name, trashId, label) {
                         show(qsTr("\u201c%1\u201d is in the trash.").arg(name), false, label,
                              () => AppController.restoreFromTrash(trashId))
+                        offered = trashId
                     }
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: parent.bottom
-                    // Above the presenting bar and a recording's.
-                    anchors.bottomMargin: (window.presenting ? 68 : 24) + Math.max(paneA.barHeight, paneB.barHeight)
+                    /// What its button would restore; gone with the message.
+                    property string offered
+                    onActionChanged: offered = ""
+                    /// `id` left the trash, or everything did for "".
+                    function forgetTrash(id) {
+                        if (offered.length > 0 && (id.length === 0 || id === offered))
+                            hide()
+                    }
+                    // Above dialogs too, whose scrim would hide it; at the top there, away from their buttons.
+                    parent: Overlay.overlay
+                    room: pageArea.width
+                    x: pageArea.x + (pageArea.width - width) / 2
+                    readonly property bool dialogOpen: [
+                        settingsDialog, trashDialog, historyDialog, moveDialog, saveBlockedDialog, deleteDialog,
+                        newPageDialog, newNotebookDialog, importDialog, pdfModeDialog, exportDialog, openProgramDialog,
+                        webLinkDialog, storageDialog, updateDialog
+                    ].some(d => d.visible)
+                    y: dialogOpen ? 12
+                       : window.height - height - (window.presenting ? 68 : 24) - Math.max(paneA.barHeight, paneB.barHeight)
                 }
             }
         }

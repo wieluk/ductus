@@ -13,6 +13,12 @@ AppDialog {
     readonly property var target: targets[list.currentIndex] || null
     readonly property bool isPdf: target !== null && AppController.isPdf(target.path)
 
+    /// Asked of the PDF only once a page is typed: a large file takes a moment.
+    readonly property bool numbered: isPdf && sheetField.text.length > 0
+    readonly property int pages: numbered ? AppController.pdfPages(target.path) : 0
+    /// 0 pages is a PDF that can't be read now.
+    readonly property bool beyond: numbered && (sheetField.number === 0 || pages > 0 && sheetField.number > pages)
+
     /// `sheet` is a page of a PDF, or -1.
     signal picked(string path, string title, int sheet)
 
@@ -34,9 +40,9 @@ AppDialog {
     title: qsTr("Link to page")
     acceptText: qsTr("Insert link")
     acceptButton.objectName: "linkConfirm"
-    acceptButton.enabled: target !== null
+    acceptButton.enabled: target !== null && !beyond
     onOpened: field.forceActiveFocus()
-    onAccepted: picked(target.path, target.title, isPdf && sheetField.acceptableInput ? parseInt(sheetField.text) - 1 : -1)
+    onAccepted: picked(target.path, target.title, isPdf ? sheetField.number - 1 : -1)
 
     body: ColumnLayout {
         spacing: 8
@@ -66,7 +72,7 @@ AppDialog {
                 height: 44
                 focusPolicy: Qt.NoFocus
                 onClicked: list.currentIndex = index
-                onDoubleClicked: dialog.accept()
+                onDoubleClicked: if (dialog.acceptButton.enabled) dialog.accept()
                 background: Rectangle {
                     radius: Theme.radius
                     color: row.ListView.isCurrentItem ? Theme.checked : row.hovered ? Theme.hover : "transparent"
@@ -101,14 +107,20 @@ AppDialog {
                 color: Theme.text
                 font.pixelSize: 13
             }
-            AppTextField {
+            NumberField {
                 id: sheetField
                 objectName: "linkSheet"
                 Layout.preferredWidth: 72
                 placeholderText: "1"
-                inputMethodHints: Qt.ImhDigitsOnly
-                validator: IntValidator { bottom: 1; top: 99999 }
+                Accessible.name: qsTr("Page of the PDF")
+                wrong: dialog.beyond
                 onAccepted: if (dialog.acceptButton.enabled) dialog.accept()
+            }
+            Note {
+                objectName: "linkSheets"
+                visible: dialog.pages > 0
+                text: "/ " + dialog.pages
+                color: dialog.beyond ? Theme.danger : Theme.textMuted
             }
         }
     }
